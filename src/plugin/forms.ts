@@ -1,0 +1,572 @@
+import { App, Modal, Notice, Setting } from 'obsidian'
+import type { Character, ColumnGroup, Gender, TimelineUnit } from '@shared/types'
+import { GENDERS } from '@shared/types'
+import { isPartialDate } from '@shared/dates'
+import { displayName, familiesIn, familyOf } from '@shared/families'
+import { hasFamilyFeatures, levelLabel, timelineLevelLabels } from '@shared/project'
+import { buildGraph } from '@shared/graph'
+import { buildColumnTree, canMoveUnder, type ColumnRef } from '@shared/columns'
+import { parseCharacterCsv } from '@shared/characterImport'
+import { OUTLINE_INDENT, parseOutline } from '@shared/outline'
+import { pluralize } from '@renderer/lib/text'
+import { api } from '../storyline/preload'
+import type { ProjectStore } from './store'
+
+/**
+ * StoryLine's entity forms: CharacterForm, TimelineForm, ColumnGroupForm,
+ * AddCharactersModal and AddOutlineModal. Same fields, same rules, same saves
+ * (through StoryLine's IPC handlers). The three entity forms are render
+ * functions, drawn inline by the Characters and Timeline split views and in a
+ * modal by the board's "+ Row" / "+ Column".
+ */
+export class Forms {
+  constructor(private readonly app: App) {}
+
+  character(store: ProjectStore, boardId: string, initial: Character | null, addToBoard = false, onDone?: () => void): void {
+    new FormModal(this.app, initial ? `Edit ${initial.name}` : 'New row', (el, close) =>
+      renderCharacterForm(el, store, boardId, initial, addToBoard, {
+        onSaved: () => (close(), onDone?.()),
+        onCancel: close,
+        autofocus: true
+      })
+    ).open()
+  }
+  timeline(store: ProjectStore, boardId: string, initial: TimelineUnit | null, defaultParent: string | null = null, onDone?: () => void): void {
+    const project = store.snapshot?.project
+    const word = project ? (timelineLevelLabels(project).at(-1) ?? 'Column') : 'Column'
+    new FormModal(this.app, initial ? `Edit ${initial.label}` : `New ${word.toLowerCase()}`, (el, close) =>
+      renderTimelineForm(el, store, boardId, initial, defaultParent, { onSaved: () => (close(), onDone?.()), onCancel: close, autofocus: true })
+    ).open()
+  }
+  colgroup(store: ProjectStore, boardId: string, initial: ColumnGroup | null, defaultParent: string | null = null, onDone?: () => void): void {
+    const word = groupWord(store, boardId, initial ? (initial.parent ?? null) : defaultParent)
+    new FormModal(this.app, initial ? `Edit ${initial.label}` : `New ${word.toLowerCase()}`, (el, close) =>
+      renderColumnGroupForm(el, store, boardId, initial, defaultParent, { onSaved: () => (close(), onDone?.()), onCancel: close, autofocus: true })
+    ).open()
+  }
+  addCharacters(store: ProjectStore, boardId: string): void {
+    new AddCharactersModal(this.app, store, boardId).open()
+  }
+  addOutline(store: ProjectStore, boardId: string): void {
+    new AddOutlineModal(this.app, store, boardId).open()
+  }
+}
+
+/** What a form does around its own Save: the inline view and the modal differ here. */
+export interface FormHooks {
+  /** After a successful save (or a rename). */
+  onSaved: () => void
+  /** Shows a Cancel button. */
+  onCancel?: () => void
+  /** Shows a Delete button (editing only). */
+  onDelete?: () => void
+  /** Shows an "Open note" button (editing only). */
+  onOpenNote?: () => void
+  /** Extra buttons before Delete, e.g. "Break into scenes…". */
+  extra?: Array<{ text: string; onClick: () => void }>
+  /** Focus the first field when drawn (modals; not the inline split view). */
+  autofocus?: boolean
+}
+
+/** A modal around a form renderer. */
+class FormModal extends Modal {
+  constructor(
+    app: App,
+    private readonly title: string,
+    private readonly draw: (el: HTMLElement, close: () => void) => void
+  ) {
+    super(app)
+  }
+  override onOpen(): void {
+    this.modalEl.addClass('zyx-plot', 'zyx-form')
+    this.setTitle(this.title)
+    this.draw(this.contentEl, () => this.close())
+  }
+  override onClose(): void {
+    this.contentEl.empty()
+  }
+}
+
+/** The common Save / Open note / extras / Delete / Cancel row. */
+function formActions(body: HTMLElement, saveLabel: string, onSave: () => void | Promise<void>, hooks: FormHooks, readOnly: boolean): void {
+  const s = new Setting(body).setClass('zyx-form-actions')
+  s.addButton((b) => b.setButtonText(saveLabel).setCta().setDisabled(readOnly).onClick(() => void onSave()))
+  if (hooks.onOpenNote) s.addButton((b) => b.setButtonText('Open note').onClick(hooks.onOpenNote!))
+  for (const x of hooks.extra ?? []) s.addButton((b) => b.setButtonText(x.text).setDisabled(readOnly).onClick(x.onClick))
+  if (hooks.onDelete) s.addButton((b) => b.setButtonText('Delete').setWarning().setDisabled(readOnly).onClick(hooks.onDelete!))
+  if (hooks.onCancel) s.addButton((b) => b.setButtonText('Cancel').onClick(hooks.onCancel!))
+}
+
+const splitTags = (s: string): string[] =>
+  s
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean)
+
+/** "Inside" picker over the board's column groups (StoryLine's ColumnParentPicker). */
+function parentPicker(
+  container: HTMLElement,
+  store: ProjectStore,
+  boardId: string,
+  value: string | null,
+  onChange: (v: string | null) => void,
+  moving?: ColumnRef
+): void {
+  const data = store.board(boardId)
+  if (!data || data.colGroups.length === 0) return
+  const tree = buildColumnTree(data.colGroups, data.timeline)
+  const options: Array<{ id: string; label: string }> = []
+  const walk = (parentId: string | null, depth: number): void => {
+    for (const item of tree.childrenOf(parentId)) {
+      if (item.kind !== 'node') continue
+      if (!moving || canMoveUnder(tree, moving, item.node.id)) options.push({ id: item.node.id, label: `${'— '.repeat(depth)}${item.node.label}` })
+      walk(item.node.id, depth + 1)
+    }
+  }
+  walk(null, 0)
+  if (options.length === 0) return
+  new Setting(container).setName('Inside').addDropdown((d) => {
+    d.addOption('', 'Top level')
+    for (const o of options) d.addOption(o.id, o.label)
+    d.setValue(value ?? '').onChange((v) => onChange(v || null))
+  })
+}
+
+/** StoryLine's CharacterForm, drawn into `body` (inline in the Characters tab, or in a modal). */
+export function renderCharacterForm(
+  body: HTMLElement,
+  store: ProjectStore,
+  boardId: string,
+  initial: Character | null,
+  addToBoard: boolean,
+  hooks: FormHooks
+): void {
+  {
+    const project = store.snapshot?.project
+    const c: Character = initial ? structuredClone(initial) : { id: '', type: 'character', name: '', colour: '#4A90D9' }
+    delete c.hasNote
+    const custom: Array<{ key: string; value: string }> = Object.entries(c.custom ?? {}).map(([key, value]) => ({ key, value: String(value) }))
+    const draw = (): void => {
+      body.empty()
+      const all = store.board(boardId)?.characters ?? []
+      const isPlot = c.rowKind === 'plot'
+      const showFamily = (project ? hasFamilyFeatures(project) : true) && !isPlot
+      const others = all.filter((x) => x.id !== c.id).sort((a, b) => displayName(a).localeCompare(displayName(b)))
+      const nameOf = (id: string): string => {
+        const x = all.find((y) => y.id === id)
+        return x ? displayName(x) : id
+      }
+
+      new Setting(body).setName('Name').addText((t) => {
+        t.setValue(c.name).onChange((v) => (c.name = v))
+        if (hooks.autofocus) window.setTimeout(() => t.inputEl.focus(), 0)
+      })
+      if (initial) {
+        new Setting(body)
+          .setDesc(`The file keeps its id (${initial.id}) when you rename: relations point at the id.`)
+          .addButton((b) =>
+            b.setButtonText('Rename the file too').onClick(async () => {
+              if (!c.name.trim() || c.name.trim() === initial.name) return
+              await store.mutate((root) => api.renameCharacter(root, boardId, initial.id, c.name.trim()))
+              hooks.onSaved()
+            })
+          )
+      }
+      new Setting(body).setName('Colour').addColorPicker((p) => p.setValue(c.colour).onChange((v) => (c.colour = v)))
+      new Setting(body)
+        .setName('Row type')
+        .setDesc(isPlot ? 'A plot row is a planning thread (an arc, the stakes, the mystery), not a person. It sits above the character rows and stays off the family tree.' : '')
+        .addDropdown((d) =>
+          d
+            .addOption('character', 'Character')
+            .addOption('plot', 'Plot (planning thread)')
+            .setValue(c.rowKind ?? 'character')
+            .onChange((v) => {
+              if (v === 'plot') c.rowKind = 'plot'
+              else delete c.rowKind
+              draw()
+            })
+        )
+      if (!isPlot) {
+        new Setting(body).setName('Role').addText((t) => t.setValue(c.role ?? '').onChange((v) => (c.role = v.trim() || undefined)))
+        new Setting(body).setName('Age').addText((t) => {
+          t.inputEl.type = 'number'
+          t.setValue(c.age != null ? String(c.age) : '').onChange((v) => (c.age = v.trim() && !Number.isNaN(Number(v)) ? Number(v) : undefined))
+        })
+        new Setting(body).setName('Species').addText((t) => t.setValue(c.species ?? '').onChange((v) => (c.species = v.trim() || undefined)))
+      }
+      new Setting(body)
+        .setName('Group')
+        .setDesc('Rows with the same group are grouped on the board.')
+        .addText((t) => t.setPlaceholder('e.g. Humans, Fae').setValue(c.group ?? '').onChange((v) => (c.group = v.trim() || undefined)))
+      new Setting(body).setName('Tags').addText((t) =>
+        t
+          .setPlaceholder('comma, separated')
+          .setValue((c.tags ?? []).join(', '))
+          .onChange((v) => {
+            const tags = splitTags(v)
+            c.tags = tags.length ? tags : undefined
+          })
+      )
+
+      if (showFamily) {
+        new Setting(body).setName('Family tree').setHeading()
+        new Setting(body).setName('Family').setDesc('Colours the family tree. Blank: taken from the surname.').addText((t) => {
+          t.setPlaceholder(familyOf({ ...c, name: c.name || c.id }) || 'e.g. Ashvale')
+            .setValue(c.family ?? '')
+            .onChange((v) => (c.family = v.trim() || undefined))
+          const listId = `zyx-families-${Math.random().toString(36).slice(2)}`
+          const dl = body.createEl('datalist', { attr: { id: listId } })
+          for (const f of familiesIn(all)) dl.createEl('option', { attr: { value: f } })
+          t.inputEl.setAttr('list', listId)
+        })
+        new Setting(body).setName('Gender').addDropdown((d) => {
+          d.addOption('', '— not set —')
+          for (const g of GENDERS) d.addOption(g, g)
+          d.setValue(c.gender ?? '').onChange((v) => (c.gender = (v || undefined) as Gender | undefined))
+        })
+        const dateSetting = (name: string, key: 'birthday' | 'died', placeholder: string): void => {
+          const s = new Setting(body).setName(name)
+          s.addText((t) =>
+            t
+              .setPlaceholder(placeholder)
+              .setValue(c[key] ?? '')
+              .onChange((v) => {
+                c[key] = v.trim() || undefined
+                s.setDesc(v.trim() && !isPartialDate(v.trim()) ? 'Use a year, year-month or full date: 1984, 1984-06 or 1984-06-12.' : '')
+              })
+          )
+        }
+        dateSetting('Born', 'birthday', '1984, 1984-06 or 1984-06-12')
+        dateSetting('Died', 'died', 'blank if living')
+        new Setting(body).setName('Maiden name').addText((t) => t.setValue(c.maidenName ?? '').onChange((v) => (c.maidenName = v.trim() || undefined)))
+        const personPicker = (name: string, key: 'father' | 'mother'): void => {
+          new Setting(body).setName(name).addDropdown((d) => {
+            d.addOption('', '— unknown —')
+            for (const o of others) d.addOption(o.id, displayName(o))
+            d.setValue(c[key] ?? '').onChange((v) => (c[key] = v || undefined))
+          })
+        }
+        personPicker('Father', 'father')
+        personPicker('Mother', 'mother')
+        const spouse = new Setting(body).setName('Spouse').setDesc((c.spouse ?? []).map(nameOf).join(', ') || 'None')
+        spouse.addDropdown((d) => {
+          d.addOption('', '— add a spouse —')
+          for (const o of others) if (!(c.spouse ?? []).includes(o.id)) d.addOption(o.id, displayName(o))
+          d.onChange((v) => {
+            if (!v) return
+            c.spouse = [...(c.spouse ?? []), v]
+            draw()
+          })
+        })
+        for (const sid of c.spouse ?? []) {
+          spouse.addExtraButton((b) =>
+            b
+              .setIcon('x')
+              .setTooltip(`Remove ${nameOf(sid)}`)
+              .onClick(() => {
+                c.spouse = (c.spouse ?? []).filter((s) => s !== sid)
+                if (c.spouse.length === 0) delete c.spouse
+                draw()
+              })
+          )
+        }
+        if (initial) {
+          // Children edit each child's file (father/mother), at once, as StoryLine does.
+          const children = buildGraph(all).childrenOf.get(initial.id) ?? []
+          const ch = new Setting(body).setName('Children').setDesc(children.map(nameOf).join(', ') || 'None')
+          ch.addDropdown((d) => {
+            d.addOption('', '— add a child —')
+            for (const o of others) if (!children.includes(o.id)) d.addOption(o.id, displayName(o))
+            d.onChange(async (v) => {
+              if (!v) return
+              await store.mutate((root) => api.setChildren(root, boardId, initial.id, [...children, v]))
+              draw()
+            })
+          })
+          for (const kid of children) {
+            ch.addExtraButton((b) =>
+              b
+                .setIcon('x')
+                .setTooltip(`Remove ${nameOf(kid)}`)
+                .onClick(async () => {
+                  await store.mutate((root) => api.setChildren(root, boardId, initial.id, children.filter((k) => k !== kid)))
+                  draw()
+                })
+            )
+          }
+        }
+      }
+
+      new Setting(body)
+        .setName('Custom fields')
+        .addButton((b) =>
+          b.setButtonText('+ Field').onClick(() => {
+            custom.push({ key: '', value: '' })
+            draw()
+          })
+        )
+      custom.forEach((f, i) => {
+        new Setting(body)
+          .addText((t) => t.setPlaceholder('key').setValue(f.key).onChange((v) => (f.key = v)))
+          .addText((t) => t.setPlaceholder('value').setValue(f.value).onChange((v) => (f.value = v)))
+          .addExtraButton((b) =>
+            b.setIcon('x').onClick(() => {
+              custom.splice(i, 1)
+              draw()
+            })
+          )
+      })
+
+      formActions(
+        body,
+        initial ? 'Save' : 'Create',
+        async () => {
+          if (!c.name.trim()) {
+            new Notice('A name is needed.')
+            return
+          }
+          await store.mutate((root) => api.saveCharacter(root, boardId, toCharacter(c, custom), addToBoard))
+          if (!store.error) hooks.onSaved()
+        },
+        hooks,
+        store.readOnly
+      )
+    }
+    draw()
+  }
+}
+
+/** The form's draft as a Character, with only the fields that hold something (StoryLine's toCharacter). */
+function toCharacter(c: Character, customRows: Array<{ key: string; value: string }>): Character {
+  const custom: Record<string, unknown> = {}
+  for (const { key, value } of customRows) if (key.trim()) custom[key.trim()] = value
+  const out: Character = { id: c.id, type: 'character', name: c.name.trim(), colour: c.colour }
+  if (c.group?.trim()) out.group = c.group.trim()
+  if (c.tags?.length) out.tags = c.tags
+  if (Object.keys(custom).length) out.custom = custom
+  if (c.rowKind === 'plot') {
+    out.rowKind = 'plot'
+    return out
+  }
+  if (c.role) out.role = c.role
+  if (c.age != null) out.age = c.age
+  if (c.species) out.species = c.species
+  if (c.family) out.family = c.family
+  if (c.gender) out.gender = c.gender
+  if (c.birthday) out.birthday = c.birthday
+  if (c.died) out.died = c.died
+  if (c.maidenName) out.maidenName = c.maidenName
+  if (c.father) out.father = c.father
+  if (c.mother) out.mother = c.mother
+  if (c.spouse?.length) out.spouse = c.spouse
+  return out
+}
+
+/** StoryLine's TimelineForm, drawn into `body`. */
+export function renderTimelineForm(
+  body: HTMLElement,
+  store: ProjectStore,
+  boardId: string,
+  initial: TimelineUnit | null,
+  defaultParent: string | null,
+  hooks: FormHooks
+): void {
+  body.empty()
+  const f = {
+    label: initial?.label ?? '',
+    summary: initial?.summary ?? '',
+    parent: initial ? (initial.parent ?? null) : defaultParent,
+    tags: (initial?.tags ?? []).join(', ')
+  }
+  new Setting(body).setName('Label').addText((t) => {
+    t.setValue(f.label).onChange((v) => (f.label = v))
+    if (hooks.autofocus) window.setTimeout(() => t.inputEl.focus(), 0)
+  })
+  new Setting(body).setName('Summary').addTextArea((t) => {
+    t.setValue(f.summary).onChange((v) => (f.summary = v))
+    t.inputEl.rows = 3
+  })
+  parentPicker(body, store, boardId, f.parent, (v) => (f.parent = v), initial ? { kind: 'unit', id: initial.id } : undefined)
+  new Setting(body).setName('Tags').addText((t) => t.setPlaceholder('comma, separated').setValue(f.tags).onChange((v) => (f.tags = v)))
+  formActions(
+    body,
+    initial ? 'Save' : 'Create',
+    async () => {
+      if (!f.label.trim()) return
+      const tags = splitTags(f.tags)
+      const unit: TimelineUnit = { ...(initial ?? {}), id: initial?.id ?? '', label: f.label.trim(), order: initial?.order ?? 0 }
+      delete unit.hasNote
+      if (f.summary.trim()) unit.summary = f.summary.trim()
+      else delete unit.summary
+      if (f.parent) unit.parent = f.parent
+      else delete unit.parent
+      if (tags.length) unit.tags = tags
+      else delete unit.tags
+      await store.mutate((root) => api.saveTimelineUnit(root, boardId, unit))
+      if (!store.error) hooks.onSaved()
+    },
+    hooks,
+    store.readOnly
+  )
+}
+
+/** What a group is called at the depth it would sit (its parent's depth + 1). */
+function groupWord(store: ProjectStore, boardId: string, parent: string | null): string {
+  const project = store.snapshot?.project
+  const data = store.board(boardId)
+  let depth = 0
+  for (let p = parent; p; p = data?.colGroups.find((g) => g.id === p)?.parent ?? null) depth++
+  return project ? levelLabel(project, depth) : 'Group'
+}
+
+/** StoryLine's ColumnGroupForm, drawn into `body`. */
+export function renderColumnGroupForm(
+  body: HTMLElement,
+  store: ProjectStore,
+  boardId: string,
+  initial: ColumnGroup | null,
+  defaultParent: string | null,
+  hooks: FormHooks
+): void {
+  body.empty()
+  let parent = initial ? (initial.parent ?? null) : defaultParent
+  const word = groupWord(store, boardId, parent)
+  let label = initial?.label ?? ''
+  new Setting(body).setName('Name').addText((t) => {
+    t.setPlaceholder(`${word} name`).setValue(label).onChange((v) => (label = v))
+    if (hooks.autofocus) window.setTimeout(() => t.inputEl.focus(), 0)
+  })
+  parentPicker(body, store, boardId, parent, (v) => (parent = v), initial ? { kind: 'node', id: initial.id } : undefined)
+  formActions(
+    body,
+    initial ? 'Save' : 'Create',
+    async () => {
+      if (!label.trim()) return
+      await store.mutate((root) =>
+        api.saveColumnGroup(root, boardId, {
+          id: initial?.id ?? '',
+          type: 'colgroup',
+          label: label.trim(),
+          order: initial?.order ?? 0,
+          ...(parent ? { parent } : {})
+        })
+      )
+      if (!store.error) hooks.onSaved()
+    },
+    hooks,
+    store.readOnly
+  )
+}
+
+/** Paste CSV / TSV to add many characters (StoryLine #175). */
+class AddCharactersModal extends Modal {
+  constructor(
+    app: App,
+    private readonly store: ProjectStore,
+    private readonly boardId: string
+  ) {
+    super(app)
+  }
+  override onOpen(): void {
+    this.modalEl.addClass('zyx-plot', 'zyx-form')
+    this.setTitle('Add multiple characters')
+    const existing = this.store.board(this.boardId)?.characters ?? []
+    const body = this.contentEl
+    body.createEl('p', {
+      cls: 'muted',
+      text: 'Paste rows from a spreadsheet, or CSV. The first line names the columns (Name, Species, Group, Family, Father, Mother, Spouse…); any other column becomes a custom field.'
+    })
+    const area = body.createEl('textarea', { cls: 'zyx-paste', attr: { rows: '10', placeholder: 'Name, Species, Group, Family\nGriffith Devoras, Mage, Council, Devoras' } })
+    const report = body.createDiv({ cls: 'zyx-report' })
+    let parsed = parseCharacterCsv('', existing)
+    const actions = new Setting(body)
+    let addBtn: HTMLButtonElement | null = null
+    actions.addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
+    actions.addButton((b) => {
+      addBtn = b.buttonEl
+      b.setButtonText('Add').setCta().setDisabled(true).onClick(async () => {
+        await this.store.mutate((root) => api.addCharacters(root, this.boardId, parsed.characters))
+        this.close()
+      })
+    })
+    area.addEventListener('input', () => {
+      parsed = parseCharacterCsv(area.value, existing)
+      report.empty()
+      if (parsed.columns.length) {
+        const cols = report.createDiv({ cls: 'zyx-columns' })
+        for (const col of parsed.columns) cols.createSpan({ cls: 'tag', text: col.field ? `${col.header} → ${col.field}` : `${col.header} (custom)` })
+      }
+      if (parsed.errors.length) {
+        const ul = report.createEl('ul', { cls: 'zyx-errors' })
+        for (const err of parsed.errors) ul.createEl('li', { text: `Line ${err.line}: ${err.message}` })
+      } else if (parsed.characters.length) {
+        report.createEl('p', { text: `${parsed.characters.length} ${parsed.characters.length === 1 ? 'character' : 'characters'} will be added.` })
+      }
+      const ok = parsed.characters.length > 0 && parsed.errors.length === 0
+      if (addBtn) addBtn.disabled = !ok
+    })
+  }
+  override onClose(): void {
+    this.contentEl.empty()
+  }
+}
+
+/** Paste an indented outline to add many columns and groups (StoryLine #172). */
+class AddOutlineModal extends Modal {
+  constructor(
+    app: App,
+    private readonly store: ProjectStore,
+    private readonly boardId: string
+  ) {
+    super(app)
+  }
+  override onOpen(): void {
+    this.modalEl.addClass('zyx-plot', 'zyx-form')
+    const project = this.store.snapshot?.project
+    const levels = project ? timelineLevelLabels(project) : ['Chapter']
+    this.setTitle(`Add multiple ${pluralize(levels[0]).toLowerCase()}`)
+    const nested = levels.length > 1
+    const body = this.contentEl
+    body.createEl('p', {
+      cls: 'muted',
+      text: nested
+        ? `One per line. Indent by ${OUTLINE_INDENT} spaces (or a tab) for each level: ${levels.join(' ▸ ')}.`
+        : 'One per line.'
+    })
+    const area = body.createEl('textarea', {
+      cls: 'zyx-paste',
+      attr: {
+        rows: '10',
+        placeholder: nested ? `${levels[0]} 1\n    ${levels[1]} 1\n    ${levels[1]} 2\n${levels[0]} 2` : `${levels[0]} 1\n${levels[0]} 2\n${levels[0]} 3`
+      }
+    })
+    const report = body.createDiv({ cls: 'zyx-report' })
+    let parsed = parseOutline('', levels.length)
+    let addBtn: HTMLButtonElement | null = null
+    new Setting(body)
+      .addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
+      .addButton((b) => {
+        addBtn = b.buttonEl
+        b.setButtonText('Add').setCta().setDisabled(true).onClick(async () => {
+          await this.store.mutate((root) => api.addColumnOutline(root, this.boardId, parsed.items))
+          this.close()
+        })
+      })
+    area.addEventListener('input', () => {
+      parsed = parseOutline(area.value, levels.length)
+      report.empty()
+      if (parsed.errors.length) {
+        const ul = report.createEl('ul', { cls: 'zyx-errors' })
+        for (const err of parsed.errors) ul.createEl('li', { text: `Line ${err.line}: ${err.message}` })
+      } else if (parsed.items.length) {
+        const parts = parsed.counts.map((n, d) => (n ? `${n} ${n === 1 ? levels[d] : pluralize(levels[d])}` : '')).filter(Boolean)
+        report.createEl('p', { text: `Will add ${parts.join(', ')}.` })
+      }
+      if (addBtn) addBtn.disabled = !(parsed.items.length > 0 && parsed.errors.length === 0)
+    })
+  }
+  override onClose(): void {
+    this.contentEl.empty()
+  }
+}

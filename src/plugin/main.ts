@@ -1,0 +1,431 @@
+import { MarkdownView, Notice, Plugin, TAbstractFile, TFile, TFolder, normalizePath, parseYaml, stringifyYaml, type WorkspaceLeaf } from 'obsidian'
+import type { ChangeType } from '@shared/changes'
+import { setIo } from '@main/data/io'
+import { setYaml } from '@main/data/frontmatter'
+import { createProject } from '@main/projectService'
+import { isProject } from '@main/data/repository'
+import { classify, hidden } from '@main/data/watcher'
+import { basename, dirname, normalize } from '@main/data/paths'
+import { setDocumentSink } from '@main/electronShim'
+import { disposeIpc, noteExternalChange, registerIpc } from '@main/ipc'
+import { setApiHost } from '../storyline/preload'
+import { readSchemaVersion } from '../core/project'
+import { SCHEMA_VERSION } from '@shared/types'
+import { createVaultIo } from './vaultIo'
+import { FolderPickerModal, ProjectPickerModal, TextPromptModal, childPath, findProjectRoots, rootLabel } from './projects'
+import { ProjectStore } from './store'
+import { ZyxSettingTab, loadSettings, type ZyxSettings } from './settings'
+import { NoteOpener } from './notes'
+import { Forms } from './forms'
+import { BOARD_VIEW, BoardView } from './board/boardView'
+import { CHARACTERS_VIEW, CharactersView } from './views/charactersView'
+import { TIMELINE_VIEW, TimelineView } from './views/timelineView'
+import { FAMILY_VIEW, FamilyView } from './views/familyView'
+import { ProjectSettingsModal } from './views/projectSettings'
+import { disposeHoverTip } from './ui/hoverTip'
+
+/** How long after our own write a vault event for that file is taken to be ours. */
+const OWN_WRITE_MS = 2500
+
+export default class ZyxPlotPlugin extends Plugin {
+  prefs!: ZyxSettings
+  notes!: NoteOpener
+  forms!: Forms
+  /** The open project (one at a time, as in StoryLine). */
+  store: ProjectStore | null = null
+  private opening: Promise<ProjectStore | null> | null = null
+  private storeListeners = new Set<() => void>()
+  /** Normalized path → time of our last write, to skip the vault event it causes. */
+  private ownWrites = new Map<string, number>()
+
+  override async onload(): Promise<void> {
+    this.prefs = loadSettings(await this.loadData())
+    this.notes = new NoteOpener(this.app, () => this.prefs.boardNoteView)
+    this.forms = new Forms(this.app)
+
+    // The StoryLine-shaped data layer reaches files and YAML only through these.
+    setIo(createVaultIo(this.app.vault.adapter, (path) => this.noteOwnWrite(path)))
+    setYaml({ parse: (text) => parseYaml(text), stringify: (data) => stringifyYaml(data) })
+    this.installApiHost()
+    setDocumentSink({ save: (markdown, name) => this.saveExport(markdown, name) })
+    registerIpc()
+
+    this.registerView(BOARD_VIEW, (leaf) => new BoardView(leaf, this))
+    this.registerView(CHARACTERS_VIEW, (leaf) => new CharactersView(leaf, this))
+    this.registerView(TIMELINE_VIEW, (leaf) => new TimelineView(leaf, this))
+    this.registerView(FAMILY_VIEW, (leaf) => new FamilyView(leaf, this))
+    this.addSettingTab(new ZyxSettingTab(this.app, this))
+    this.addRibbonIcon('layout-grid', 'Zyx Plot: open project', () => this.pickAndOpen())
+    this.registerCommands()
+    this.registerLiveReload()
+    this.registerEscapeToClose()
+
+    // Right-click a folder: open it, or create a project in it.
+    this.registerEvent(
+      this.app.workspace.on('file-menu', (menu, file) => {
+        if (file instanceof TFile && file.name === 'project.json') {
+          const root = file.parent && !file.parent.isRoot() ? file.parent.path : ''
+          menu.addItem((item) => item.setTitle('Open as Zyx Plot project').setIcon('layout-grid').onClick(() => this.open(root)))
+          return
+        }
+        if (!(file instanceof TFolder)) return
+        const root = file.isRoot() ? '' : file.path
+        const hasProject = file.children.some((c) => c.name === 'project.json')
+        menu.addItem((item) =>
+          hasProject
+            ? item.setTitle('Open as Zyx Plot project').setIcon('layout-grid').onClick(() => this.open(root))
+            : item.setTitle('New Zyx Plot project here…').setIcon('layout-grid').onClick(() => this.promptCreate(file))
+        )
+      })
+    )
+  }
+
+  override onunload(): void {
+    this.store?.dispose()
+    this.store = null
+    disposeIpc()
+    disposeHoverTip()
+  }
+
+  async saveSettings(): Promise<void> {
+    await this.saveData(this.prefs)
+    this.app.workspace.getLeavesOfType(BOARD_VIEW).forEach((l) => (l.view as BoardView).refresh())
+  }
+
+  // ── Projects ─────────────────────────────────────────────────────────────
+
+  onStoreChange(fn: () => void): () => void {
+    this.storeListeners.add(fn)
+    return () => this.storeListeners.delete(fn)
+  }
+
+  /**
+   * The store for `root`, opening the project if it isn't the open one. A
+   * project newer than this build opens read-only (guiding decision 1).
+   */
+  async ensureStore(root: string): Promise<ProjectStore | null> {
+    if (this.store && normalize(this.store.root) === normalize(root)) return this.store
+    if (this.opening) await this.opening.catch(() => null)
+    if (this.store && normalize(this.store.root) === normalize(root)) return this.store
+    this.opening = (async () => {
+      try {
+        if (!(await isProject(root))) throw new Error(`"${rootLabel(root)}" is not a Zyx Plot project (no project.json).`)
+        const version = await readSchemaVersion(root)
+        const store = new ProjectStore(root, version > SCHEMA_VERSION)
+        await store.open()
+        this.store?.dispose()
+        this.store = store
+        if (store.readOnly) new Notice(`"${rootLabel(root)}" was saved by a newer StoryLine (schema v${version}). It opens read-only.`, 10000)
+        for (const fn of [...this.storeListeners]) fn()
+        return store
+      } catch (err) {
+        this.fail(`Could not open "${rootLabel(root)}"`, err)
+        return null
+      } finally {
+        this.opening = null
+      }
+    })()
+    return this.opening
+  }
+
+  private pickAndOpen(): void {
+    const roots = findProjectRoots(this.app)
+    if (roots.length === 0) {
+      new Notice('No Zyx Plot projects in this vault yet. Use "Zyx Plot: Create project…" to start one.')
+      return
+    }
+    if (roots.length === 1) {
+      void this.open(roots[0])
+      return
+    }
+    new ProjectPickerModal(this.app, roots, (root) => void this.open(root)).open()
+  }
+
+  private promptCreate(parent: TFolder): void {
+    const parentPath = parent.isRoot() ? '' : parent.path
+    new TextPromptModal(
+      this.app,
+      { title: 'New Zyx Plot project', label: 'Project name (becomes its folder)', cta: 'Create' },
+      (name) => void this.create(childPath(parentPath, name))
+    ).open()
+  }
+
+  async create(root: string): Promise<void> {
+    try {
+      if (await isProject(root)) {
+        new Notice(`"${rootLabel(root)}" already holds a project.`)
+        return
+      }
+      await createProject(root)
+      new Notice(`Created Zyx Plot project "${rootLabel(root)}".`)
+      await this.open(root)
+    } catch (err) {
+      this.fail('Could not create the project', err)
+    }
+  }
+
+  /** Open a project on its board view. */
+  async open(root: string): Promise<void> {
+    const store = await this.ensureStore(root)
+    if (!store) return
+    await this.openView(BOARD_VIEW, root)
+  }
+
+  /** Show a project view (reusing an open one for this project). */
+  async openView(type: string, root: string, state: Record<string, unknown> = {}): Promise<WorkspaceLeaf> {
+    const existing = this.app.workspace
+      .getLeavesOfType(type)
+      .find((l) => normalize(((l.view as unknown as { root?: string | null }).root ?? '') as string) === normalize(root))
+    const leaf = existing ?? this.app.workspace.getLeaf('tab')
+    await leaf.setViewState({ type, active: true, state: { root, ...state } })
+    this.app.workspace.revealLeaf(leaf)
+    return leaf
+  }
+
+  /** The board view the user is looking at, or the first one. */
+  activeBoardView(): BoardView | null {
+    const active = this.app.workspace.getActiveViewOfType(BoardView)
+    if (active) return active
+    const leaf = this.app.workspace.getLeavesOfType(BOARD_VIEW)[0]
+    return (leaf?.view as BoardView | undefined) ?? null
+  }
+
+  /** The open project and the board the user is working on. */
+  context(): { store: ProjectStore; boardId: string } | null {
+    const view = this.activeBoardView()
+    const store = view?.activeStore ?? this.store
+    if (!store?.snapshot) {
+      new Notice('Open a Zyx Plot project first.')
+      return null
+    }
+    const boardId = store.board(view?.boardId ?? null)?.board.id
+    if (!boardId) {
+      new Notice('This project has no boards yet.')
+      return null
+    }
+    return { store, boardId }
+  }
+
+  // ── Commands ─────────────────────────────────────────────────────────────
+
+  private registerCommands(): void {
+    this.addCommand({ id: 'open-project', name: 'Open project', callback: () => this.pickAndOpen() })
+    this.addCommand({
+      id: 'create-project',
+      name: 'Create project…',
+      callback: () => new FolderPickerModal(this.app, (folder) => this.promptCreate(folder), 'Create the project inside…').open()
+    })
+    const withProject = (fn: (root: string) => void) => () => {
+      if (!this.store) {
+        this.pickAndOpen()
+        return
+      }
+      fn(this.store.root)
+    }
+    this.addCommand({ id: 'show-board', name: 'Show board', callback: withProject((root) => void this.openView(BOARD_VIEW, root)) })
+    this.addCommand({ id: 'show-characters', name: 'Show characters', callback: withProject((root) => void this.openView(CHARACTERS_VIEW, root)) })
+    this.addCommand({ id: 'show-timeline', name: 'Show timeline (columns)', callback: withProject((root) => void this.openView(TIMELINE_VIEW, root)) })
+    this.addCommand({ id: 'show-family', name: 'Show family tree', callback: withProject((root) => void this.openView(FAMILY_VIEW, root)) })
+    this.addCommand({
+      id: 'project-settings',
+      name: 'Project settings…',
+      callback: () => {
+        if (this.store) new ProjectSettingsModal(this.app, this.store, this).open()
+        else new Notice('Open a Zyx Plot project first.')
+      }
+    })
+
+    const board = (id: string, name: string, fn: (view: BoardView) => void): void => {
+      this.addCommand({
+        id,
+        name,
+        checkCallback: (checking) => {
+          const view = this.activeBoardView()
+          if (!view?.activeStore?.snapshot) return false
+          if (!checking) fn(view)
+          return true
+        }
+      })
+    }
+    board('new-board', 'New board…', (v) => void v.addBoard())
+    board('add-row', 'Add row…', () => {
+      const c = this.context()
+      if (c) this.forms.character(c.store, c.boardId, null, true)
+    })
+    board('add-column', 'Add column…', () => {
+      const c = this.context()
+      if (c) this.forms.timeline(c.store, c.boardId, null)
+    })
+    board('add-characters', 'Add multiple characters (paste)…', () => {
+      const c = this.context()
+      if (c) this.forms.addCharacters(c.store, c.boardId)
+    })
+    board('add-outline', 'Add multiple columns (paste an outline)…', () => {
+      const c = this.context()
+      if (c) this.forms.addOutline(c.store, c.boardId)
+    })
+    board('save-preset', 'Save preset…', (v) => {
+      const b = v.activeStore?.board(v.boardId)?.board
+      if (b) void v.savePreset(b)
+    })
+    board('toggle-revision', 'Toggle revision mode', (v) => v.boardUi.setRevising(!v.boardUi.revising))
+    board('reveal-all', 'Reveal every card (revision mode)', (v) => v.boardUi.revealAll(true))
+    board('hide-all', 'Hide every card again (revision mode)', (v) => v.boardUi.revealAll(false))
+    board('toggle-cards', 'Expand or collapse all cards', (v) => v.boardUi.setAll(!v.boardUi.allExpanded))
+    board('toggle-filters', 'Show or hide filters', (v) => {
+      v.boardUi.filtersOpen = !v.boardUi.filtersOpen
+      v.boardUi.changed()
+    })
+    board('zoom-in', 'Zoom in', (v) => v.zoom('in'))
+    board('zoom-out', 'Zoom out', (v) => v.zoom('out'))
+    board('zoom-reset', 'Reset zoom', (v) => v.zoom('reset'))
+  }
+
+  private noteOwnWrite(path: string): void {
+    const now = Date.now()
+    this.ownWrites.set(normalize(path), now)
+    if (this.ownWrites.size > 500) {
+      for (const [p, t] of this.ownWrites) if (now - t > OWN_WRITE_MS) this.ownWrites.delete(p)
+    }
+  }
+
+  // ── Escape closes the side note (StoryLine's side panel does) ───────────
+
+  private registerEscapeToClose(): void {
+    // Capture phase, on the window: the editor (CodeMirror) and Obsidian handle
+    // Escape themselves and mark it used, so a listener that waits for them
+    // never sees it. Listening first means this code must step aside itself
+    // whenever something on screen needs Escape — see escapeBelongsElsewhere.
+    this.registerDomEvent(
+      window,
+      'keydown',
+      (e: KeyboardEvent) => {
+        if (e.key !== 'Escape' || e.isComposing) return
+        if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+        if (!this.prefs.escapeClosesSideNote) return
+        const side = this.notes.openSideLeaf
+        if (!side) return
+        const focus = document.activeElement as HTMLElement | null
+        const inSide = !!focus && side.view.containerEl.contains(focus)
+        const inZyx = !!focus?.closest?.('.zyx-plot')
+        if (!inSide && !inZyx) {
+          console.debug('[zyx-plot] Escape: focus is outside the side note and Zyx Plot views', focus)
+          return
+        }
+        const reason = this.escapeBelongsElsewhere(side, focus, inSide)
+        if (reason) {
+          console.debug(`[zyx-plot] Escape left alone: ${reason}`)
+          return
+        }
+        if (this.notes.closeSide()) {
+          e.preventDefault()
+          e.stopPropagation()
+        }
+      },
+      { capture: true }
+    )
+  }
+
+  /** Why Escape has a job to do in front of the user (leave it alone then), or null. */
+  private escapeBelongsElsewhere(side: WorkspaceLeaf, focus: HTMLElement | null, inSide: boolean): string | null {
+    const visible = (sel: string): boolean =>
+      [...document.querySelectorAll<HTMLElement>(sel)].some((el) => el.isConnected && el.offsetParent !== null)
+    // Popups, menus, the command palette, link and tag suggestions, autocomplete,
+    // and the editor's own find/replace bar.
+    const popup = ['.modal-container', '.menu', '.prompt', '.suggestion-container', '.cm-tooltip-autocomplete', '.document-search-container', '.cm-panel.cm-search'].find(visible)
+    if (popup) return `${popup} is open`
+    if (!inSide) return null
+    // In Vim mode Escape inside the editor means "leave insert mode".
+    const vim = (this.app.vault as unknown as { getConfig?: (k: string) => unknown }).getConfig?.('vimMode') === true
+    if (vim && focus?.closest?.('.cm-editor')) return 'Vim mode, inside the editor'
+    // With text selected (or several cursors), Escape first collapses the selection.
+    const view = side.view
+    if (view instanceof MarkdownView && view.editor.somethingSelected()) return 'text is selected'
+    return null
+  }
+
+  // ── Live reload (replaces StoryLine's file watcher) ─────────────────────
+
+  private registerLiveReload(): void {
+    const report = (path: string, type: ChangeType): void => {
+      const store = this.store
+      if (!store) return
+      const root = normalize(store.root)
+      const p = normalize(path)
+      const rel = root === '' ? p : p.startsWith(root + '/') ? p.slice(root.length + 1) : null
+      if (rel === null || hidden(rel)) return
+      // Our own write comes back as a vault event; the store already has it (#130).
+      const at = this.ownWrites.get(p)
+      if (at !== undefined && Date.now() - at < OWN_WRITE_MS && type !== 'unlink') return
+      const change = classify(rel, type)
+      if (change) {
+        noteExternalChange()
+        store.externalChange(change)
+        return
+      }
+      // A folder under boards/ changing can add or remove many entities at once:
+      // report it as its board going away, so the store reloads in full (StoryLine's folderBoard rule).
+      const parts = rel.split('/')
+      if (parts[0] === 'boards' && parts.length >= 2 && parts.length <= 3 && !parts[1].startsWith('.')) {
+        noteExternalChange()
+        store.externalChange({ kind: 'board', id: parts[1], boardId: parts[1], type: 'unlink' })
+      }
+    }
+    const isFile = (f: TAbstractFile): boolean => f instanceof TFile
+    this.registerEvent(this.app.vault.on('create', (f) => report(f.path, isFile(f) ? 'add' : 'change')))
+    this.registerEvent(this.app.vault.on('modify', (f) => report(f.path, 'change')))
+    this.registerEvent(this.app.vault.on('delete', (f) => report(f.path, 'unlink')))
+    this.registerEvent(
+      this.app.vault.on('rename', (f, oldPath) => {
+        report(oldPath, 'unlink')
+        report(f.path, 'add')
+      })
+    )
+  }
+
+  // ── Host services for StoryLine's API ───────────────────────────────────
+
+  private installApiHost(): void {
+    const noop = (): (() => void) => () => {}
+    setApiHost({
+      getConfig: async () => ({ recents: [], settings: this.prefs }),
+      updateSettings: async (settings) => {
+        this.prefs = { ...this.prefs, ...settings }
+        await this.saveSettings()
+        return { recents: [], settings: this.prefs }
+      },
+      createProject: async () => null,
+      pickProject: async () => null,
+      removeRecent: async () => ({ recents: [], settings: this.prefs }),
+      pickAsset: async () => null,
+      onProjectChange: noop,
+      setMenuState: () => {},
+      onMenuCommand: noop,
+      exportStaticSite: async () => {
+        throw new Error('Publishing a static site is a StoryLine feature: open the project in StoryLine to publish it.')
+      }
+    })
+  }
+
+  /**
+   * Where a board's Markdown export goes: a note beside the project folder
+   * (never inside it, so the project stays exactly what StoryLine expects).
+   */
+  private async saveExport(markdown: string, suggestedName: string): Promise<{ path: string; bytes: number }> {
+    const root = this.store?.root ?? ''
+    const parent = dirname(root)
+    const project = basename(root) || 'Project'
+    const base = `${project} - ${suggestedName}`
+    let path = normalizePath(parent ? `${parent}/${base}.md` : `${base}.md`)
+    for (let n = 2; this.app.vault.getAbstractFileByPath(path); n++) {
+      path = normalizePath(parent ? `${parent}/${base} ${n}.md` : `${base} ${n}.md`)
+    }
+    await this.app.vault.create(path, markdown)
+    return { path, bytes: new TextEncoder().encode(markdown).length }
+  }
+
+  fail(what: string, err: unknown): void {
+    console.error(`[zyx-plot] ${what}`, err)
+    new Notice(`${what}: ${err instanceof Error ? err.message : String(err)}`, 10000)
+  }
+}

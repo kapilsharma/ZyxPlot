@@ -1,0 +1,219 @@
+// @vitest-environment jsdom
+import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+
+import { DEFAULT_SETTINGS } from '@shared/config'
+import { cardStatuses } from '@shared/cardStatus'
+import { manuscriptLevel } from '@shared/manuscript'
+import { registerIpc, disposeIpc } from '@main/ipc'
+import { api } from '../../src/storyline/preload'
+import { ProjectStore } from '../../src/plugin/store'
+import { BoardGrid, type GridHost } from '../../src/plugin/board/boardGrid'
+import { BoardUi } from '../../src/plugin/board/boardUi'
+import { renderFilterBar } from '../../src/plugin/board/filterBar'
+import { CharactersView } from '../../src/plugin/views/charactersView'
+import { TimelineView } from '../../src/plugin/views/timelineView'
+import { FamilyView } from '../../src/plugin/views/familyView'
+import { BoardView } from '../../src/plugin/board/boardView'
+import { installDomHelpers } from './obsidian-stub'
+import { EXAMPLES_DIR, hasStoryLine } from './storyline-examples'
+
+/**
+ * Smoke test for the views, in jsdom: open a StoryLine example through the real
+ * store and IPC handlers, render the board, the filter bar and the project
+ * views, and make an edit. jsdom does no layout, so the grid renders every row
+ * and column (its "unmeasured" path).
+ */
+
+installDomHelpers()
+let root = ''
+
+beforeAll(() => {
+  registerIpc()
+})
+afterAll(() => {
+  disposeIpc()
+  if (root) rmSync(root, { recursive: true, force: true })
+})
+
+function gridHost(store: ProjectStore, opened: string[]): GridHost {
+  return {
+    get readOnly() {
+      return store.readOnly
+    },
+    settings: () => DEFAULT_SETTINGS,
+    statuses: () => cardStatuses(store.snapshot!.project),
+    manuscriptLevel: () => manuscriptLevel(store.snapshot!.project),
+    saveBoard: (b) => void store.mutate((r) => api.saveBoard(r, b)),
+    createCard: (input) => store.mutate((r) => api.createCard(r, input)),
+    updateCard: (boardId, card) => void store.mutate((r) => api.updateCard(r, boardId, card)),
+    deleteCard: (boardId, id) => void store.mutate((r) => api.deleteCard(r, boardId, id)),
+    openNote: (_b, id) => opened.push(id),
+    openEntityNote: (_b, kind, id) => opened.push(`${kind}:${id}`),
+    resolveAsset: (_b, src) => `app://${src}`,
+    askText: async () => 'A new card',
+    confirm: async () => true
+  }
+}
+
+const pluginStub = { prefs: DEFAULT_SETTINGS, forms: {}, notes: {}, onStoreChange: () => () => {}, ensureStore: async () => null }
+
+describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke test)', { timeout: 60_000 }, () => {
+  let store: ProjectStore
+
+  beforeAll(async () => {
+    root = mkdtempSync(join(tmpdir(), 'zyx-ui-'))
+    cpSync(join(EXAMPLES_DIR, 'thettana'), root, { recursive: true })
+    store = new ProjectStore(root, false)
+    await store.open()
+  })
+
+  it('renders the board grid: headers, rows and every card', () => {
+    const data = store.board(null)!
+    const host = document.createElement('div')
+    document.body.append(host)
+    const grid = new BoardGrid(host, gridHost(store, []), new BoardUi())
+    grid.setData(data)
+    const el = host.querySelector('.board-grid')!
+    expect(el).not.toBeNull()
+    expect(el.querySelectorAll('.col-head').length).toBeGreaterThan(0)
+    expect(el.querySelectorAll('.row-head').length).toBeGreaterThan(0)
+    // Every card on a visible row is drawn (nothing is collapsed in the example).
+    expect(el.querySelectorAll('.board-card').length).toBeGreaterThan(0)
+    grid.destroy()
+  })
+
+  it('opens a note when a card is clicked, and collapses a column group', async () => {
+    const opened: string[] = []
+    const data = store.board(null)!
+    const host = document.createElement('div')
+    const ui = new BoardUi()
+    const grid = new BoardGrid(host, gridHost(store, opened), ui)
+    grid.setData(data)
+    const card = host.querySelector<HTMLElement>('.board-card')!
+    card.click()
+    expect(opened.length).toBe(1)
+
+    // Revision mode masks every card title.
+    ui.setRevising(true)
+    grid.render()
+    expect(host.querySelectorAll('.board-card.masked').length).toBe(host.querySelectorAll('.board-card').length)
+    ui.setRevising(false)
+    grid.render()
+
+    const chevron = host.querySelector<HTMLButtonElement>('.col-group-head .chevron')
+    if (chevron) {
+      const unsub = store.subscribe(() => grid.setData(store.board(null)))
+      chevron.click()
+      await vi.waitFor(() => expect(store.board(null)!.board.collapsedColGroups.length).toBe(1))
+      expect(host.querySelectorAll('.collapsed-cell').length).toBeGreaterThan(0)
+      unsub()
+    }
+    grid.destroy()
+  })
+
+  it('creates a card by clicking an empty cell', async () => {
+    // The previous test collapsed a column group; open them all again.
+    const b = store.board(null)!.board
+    await store.mutate((r) => api.saveBoard(r, { ...b, collapsedColGroups: [] }))
+    const data = store.board(null)!
+    const before = data.board.cards.length
+    const host = document.createElement('div')
+    const grid = new BoardGrid(host, gridHost(store, []), new BoardUi())
+    const unsub = store.subscribe(() => grid.setData(store.board(null)))
+    grid.setData(data)
+    const cell = host.querySelector<HTMLElement>('.cell[data-row][data-col]')!
+    cell.click()
+    await vi.waitFor(() => expect(store.board(null)!.board.cards.length).toBe(before + 1))
+    expect(store.board(null)!.notes.some((n) => n.title === 'A new card')).toBe(true)
+    unsub()
+    grid.destroy()
+  })
+
+  it('renders the filter bar and filters rows', () => {
+    const data = store.board(null)!
+    const ui = new BoardUi()
+    const host = document.createElement('div')
+    renderFilterBar(host, data, cardStatuses(store.snapshot!.project), ui)
+    expect(host.querySelectorAll('.filter-select').length).toBeGreaterThan(1)
+    const grid = new BoardGrid(document.createElement('div'), gridHost(store, []), ui)
+    grid.setData(data)
+    const rowsBefore = grid.scrollEl.querySelectorAll('.row-head').length
+    ui.rowFilter = new Set([data.characters[0].id])
+    grid.render()
+    expect(grid.scrollEl.querySelectorAll('.row-head').length).toBeLessThan(rowsBefore)
+    grid.destroy()
+  })
+
+  const drawView = (View: new (leaf: unknown, plugin: unknown) => unknown, state: Record<string, unknown> = {}): HTMLElement => {
+    const view = new View({}, pluginStub) as { draw: (c: HTMLElement, s: ProjectStore, d: unknown) => void; app: unknown }
+    view.app = { workspace: { requestSaveLayout: () => {} } }
+    Object.assign(view, state)
+    const container = document.createElement('div')
+    document.body.append(container)
+    view.draw(container, store, store.board(null)!)
+    return container
+  }
+
+  it('renders the Characters view', () => {
+    const c = drawView(CharactersView as never)
+    expect(c.querySelectorAll('.entity-list .entity-row').length).toBe(store.board(null)!.characters.length)
+    // Split view: list, properties and notes columns, as in StoryLine.
+    expect(c.querySelector('.editor-layout.character-layout .entity-form')).not.toBeNull()
+    expect(c.querySelector('.character-notes')).not.toBeNull()
+  })
+
+  it('renders the Timeline view as a tree', () => {
+    const c = drawView(TimelineView as never)
+    const data = store.board(null)!
+    expect(c.querySelectorAll('.tl-row').length).toBe(data.timeline.length + data.colGroups.length)
+  })
+
+  it('renders the Family view with its tree', () => {
+    const c = drawView(FamilyView as never)
+    expect(c.querySelector('.family-view')).not.toBeNull()
+    if (store.board(null)!.views.length > 0) expect(c.querySelectorAll('.node').length).toBeGreaterThan(0)
+  })
+
+  it('renders the board view: tabs, toolbar and grid', async () => {
+    const plugin = { ...pluginStub, ensureStore: async () => store }
+    const view = new BoardView({} as never, plugin as never) as unknown as {
+      app: unknown
+      contentEl: HTMLElement
+      onOpen: () => Promise<void>
+      attach: (r: string) => Promise<void>
+      register: (fn: () => void) => void
+    }
+    view.app = { workspace: { requestSaveLayout: () => {} }, vault: { adapter: { getResourcePath: (p: string) => p } } }
+    document.body.append(view.contentEl)
+    await view.onOpen()
+    await view.attach(root)
+    const c = view.contentEl
+    expect(c.querySelectorAll('.board-tab').length).toBe(store.snapshot!.boards.length + 1)
+    expect(c.querySelector('.board-toolbar')).not.toBeNull()
+    // StoryLine's project tabs: Boards, Characters, Family, <timeline label>s, Settings.
+    const tabs = [...c.querySelectorAll('.project-head .tab')].map((t) => t.textContent)
+    expect(tabs[0]).toBe('Boards')
+    expect(tabs).toContain('Family')
+    expect(tabs.at(-1)).toBe('Settings')
+    expect(c.querySelector('.project-head .tab.active')?.textContent).toBe('Boards')
+    expect(c.querySelectorAll('.board-card').length).toBeGreaterThan(0)
+  })
+
+  it('shows the selected character inline: properties and notes, no popup', () => {
+    const c0 = store.board(null)!.characters[0]
+    const c = drawView(CharactersView as never, { selectedId: c0.id })
+    expect(c.querySelector('.entity-row.active')?.textContent).toContain(c0.name)
+    expect(c.querySelectorAll('.entity-form input').length).toBeGreaterThan(0)
+    expect(c.querySelector('.character-notes-head button')).not.toBeNull()
+  })
+
+  it('shows the selected column inline in the Timeline view', () => {
+    const u0 = store.board(null)!.timeline[0]
+    const c = drawView(TimelineView as never, { selected: { kind: 'unit', id: u0.id } })
+    expect(c.querySelector('.tl-row.is-active')?.textContent).toContain(u0.label)
+    expect(c.querySelectorAll('.entity-form input').length).toBeGreaterThan(0)
+  })
+})

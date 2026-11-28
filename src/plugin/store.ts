@@ -1,0 +1,114 @@
+import type { ProjectSnapshot, SnapshotReply, BoardData } from '@shared/ipc'
+import type { ProjectChange } from '@shared/changes'
+import { applyReply, planReload, type HeldSnapshot } from '@shared/patch'
+import { api } from '../storyline/preload'
+
+/**
+ * The open project, as the views see it. A vanilla-TS port of the parts of
+ * StoryLine's React store (`renderer/src/store.tsx`) that hold project data:
+ * every mutation goes through StoryLine's `AppApi` (its IPC handlers, run
+ * in-process) and the reply — a whole snapshot or a patch — is merged with the
+ * same `applyReply`. External edits arrive as `ProjectChange`s and are batched
+ * and reloaded with `planReload`, as StoryLine's live reload does.
+ *
+ * One project is open at a time: StoryLine's main process holds one project
+ * index, and the plugin keeps that rule.
+ */
+export class ProjectStore {
+  private held: HeldSnapshot | null = null
+  private listeners = new Set<() => void>()
+  private pending: ProjectChange[] = []
+  private timer: number | null = null
+  /** The last error from a user action, shown by the views. */
+  error: string | null = null
+
+  constructor(
+    readonly root: string,
+    /** True when the project's schema is newer than this build: never write. */
+    readonly readOnly: boolean
+  ) {}
+
+  get snapshot(): ProjectSnapshot | null {
+    return this.held?.snapshot ?? null
+  }
+
+  board(boardId: string | null): BoardData | null {
+    const snap = this.snapshot
+    if (!snap) return null
+    return snap.boards.find((b) => b.board.id === boardId) ?? snap.boards[0] ?? null
+  }
+
+  /** Read the project (runs StoryLine's migrations for an older schema). */
+  async open(): Promise<void> {
+    await this.receive(await api.openProject(this.root))
+  }
+
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn)
+    return () => this.listeners.delete(fn)
+  }
+
+  private emit(): void {
+    for (const fn of [...this.listeners]) fn()
+  }
+
+  /** Merge a reply; a patch for a version not held is a gap, so read the project whole. */
+  async receive(reply: SnapshotReply): Promise<void> {
+    let next = applyReply(this.held, reply)
+    if (!next && reply.kind === 'patch') next = applyReply(null, await api.reloadProject(reply.root))
+    if (!next) return
+    this.held = next
+    this.emit()
+  }
+
+  /**
+   * Run a mutation and merge its reply. Errors are kept in `error` (and
+   * reported), not thrown, the way StoryLine's `run` sets its error bar.
+   */
+  async mutate(fn: (root: string) => Promise<SnapshotReply>): Promise<void> {
+    if (this.readOnly) {
+      this.fail(new Error('This project was saved by a newer StoryLine, so Zyx Plot opens it read-only.'))
+      return
+    }
+    this.error = null
+    try {
+      await this.receive(await fn(this.root))
+    } catch (err) {
+      this.fail(err)
+    }
+  }
+
+  private fail(err: unknown): void {
+    this.error = err instanceof Error ? err.message : String(err)
+    console.error('[zyx-plot]', err)
+    this.emit()
+  }
+
+  /**
+   * An external edit (vault event). Batched over 150 ms, then reloaded focused
+   * or in full, exactly as StoryLine's store does with its watcher events.
+   */
+  externalChange(change: ProjectChange): void {
+    this.pending.push(change)
+    if (this.timer !== null) window.clearTimeout(this.timer)
+    this.timer = window.setTimeout(() => {
+      this.timer = null
+      const batch = this.pending
+      this.pending = []
+      const snap = this.snapshot
+      if (!snap) return
+      const warn = (e: unknown): void => console.warn('[zyx-plot] live reload failed (ignored):', e)
+      const plan = planReload(snap, batch)
+      if (plan.mode === 'full') {
+        api.reloadProject(this.root).then((r) => this.receive(r)).catch(warn)
+      } else if (plan.changes.length > 0) {
+        api.reloadChanges(this.root, plan.changes).then((r) => this.receive(r)).catch(warn)
+      }
+    }, 150)
+  }
+
+  dispose(): void {
+    if (this.timer !== null) window.clearTimeout(this.timer)
+    this.listeners.clear()
+  }
+}

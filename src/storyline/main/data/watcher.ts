@@ -1,0 +1,64 @@
+import type { ChangeType, ProjectChange } from '@shared/changes'
+import { basename } from './paths'
+
+/**
+ * Zyx Plot: only the path classification is kept. StoryLine's `ProjectWatcher`
+ * (a native recursive fs.watch) is replaced by Obsidian's vault events
+ * (src/plugin/liveReload.ts), which feed the same `classify`. Paths are always
+ * `/`-separated in the vault, so `sep` is `/`.
+ */
+const sep = '/'
+
+/**
+ * Map a changed file path (relative to root) to an entity change, if any.
+ * Layout since v0.2.0 is per-board:
+ *   project.json
+ *   boards/<id>/board.json
+ *   boards/<id>/{characters,timeline,colgroups,notes}/<file>.md
+ *   boards/<id>/views/<file>.json          ← family trees (v0.6.0)
+ */
+export function classify(rel: string, type: ChangeType): ProjectChange | null {
+  if (rel === 'project.json') return { kind: 'project', id: 'project', type }
+
+  const parts = rel.split(sep)
+  // Everything else lives under boards/<boardId>/…
+  if (parts[0] !== 'boards' || parts.length < 3) return null
+  const boardId = parts[1]
+  if (boardId.startsWith('.')) return null
+
+  // boards/<id>/board.json
+  if (parts.length === 3 && parts[2] === 'board.json') {
+    return { kind: 'board', id: boardId, boardId, type }
+  }
+
+  // boards/<id>/<sub>/<file>.{md,json}
+  if (parts.length === 4) {
+    const sub = parts[2]
+    const file = parts[3]
+    const stem = (ext: string): string => basename(file, ext)
+    if (sub === 'characters' && file.endsWith('.md')) return { kind: 'character', id: stem('.md'), boardId, type }
+    if (sub === 'timeline' && file.endsWith('.md')) return { kind: 'timeline', id: stem('.md'), boardId, type }
+    if (sub === 'colgroups' && file.endsWith('.md')) return { kind: 'colgroup', id: stem('.md'), boardId, type }
+    if (sub === 'notes' && file.endsWith('.md')) return { kind: 'note', id: stem('.md'), boardId, type }
+    if (sub === 'views' && file.endsWith('.json')) return { kind: 'view', id: stem('.json'), boardId, type }
+  }
+  return null
+}
+
+/** Dot-folders (`.git`, `.zn-story-line-backup-*`, …) are never project content. */
+export const hidden = (rel: string): boolean => rel.split(sep).some((seg) => seg.startsWith('.') && seg.length > 1)
+
+/**
+ * A path that isn't an entity file but sits where whole folders of them live —
+ * `boards/<id>` or `boards/<id>/<folder>`. A change there (a folder copied in,
+ * deleted or renamed) can add or remove any number of entities at once, which
+ * no focused reload can describe, so it is reported as its board going away:
+ * `planReload` turns that into a full reload, which reads the board afresh if
+ * it is in fact still there. Returns the board id, or null.
+ */
+export function folderBoard(rel: string): string | null {
+  const parts = rel.split(sep)
+  return parts[0] === 'boards' && (parts.length === 2 || parts.length === 3) && !parts[1].startsWith('.')
+    ? parts[1]
+    : null
+}

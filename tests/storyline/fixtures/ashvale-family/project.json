@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 4,
+  "name": "Ashvale Family — Test Fixture",
+  "timelineLabel": "Chapter",
+  "boards": [
+    "family"
+  ],
+  "created": "2026-08-11",
+  "lastOpened": "2026-08-11",
+  "families": {
+    "Ashvale": "#3B6FD4",
+    "Calder": "#C2413B",
+    "Renmoor": "#2E8B67"
+  }
+}

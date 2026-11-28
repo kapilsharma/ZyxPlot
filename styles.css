@@ -1,0 +1,1810 @@
+/*
+ * Zyx Plot styles.
+ *
+ * The board rules below are StoryLine's (renderer/src/index.css, commit 3c4a7ed),
+ * scoped under .zyx-plot so they never touch the rest of Obsidian. StoryLine's
+ * colour variables are mapped onto Obsidian's, so every Obsidian theme works.
+ */
+.zyx-plot {
+  --bg: var(--background-primary);
+  --panel: var(--background-secondary);
+  --border: var(--background-modifier-border);
+  --fg: var(--text-normal);
+  --muted: var(--text-muted);
+  --accent: var(--interactive-accent);
+  --danger: var(--text-error);
+  --card-bg: var(--background-primary);
+  --card-bg-expanded: var(--background-secondary-alt);
+  --tip-bg: var(--background-modifier-message, #2c2d31);
+  --tip-fg: var(--text-on-accent, #f2f2f4);
+  --tip-border: var(--background-modifier-border);
+  --manuscript-colour: #9a7444;
+}
+.theme-dark .zyx-plot {
+  --manuscript-colour: #c9a06a;
+}
+
+/*
+ * Sizes are in px, not rem: StoryLine's CSS used rem against a 16px root, and
+ * Obsidian's root font size is different (and user-adjustable), which made the
+ * card padding grow and clip the second line of a card's title. The px values
+ * are StoryLine's rem values × 16, so the board measures exactly as in StoryLine.
+ */
+.zyx-plot,
+.zyx-plot *,
+.zyx-plot *::before,
+.zyx-plot *::after {
+  box-sizing: border-box;
+}
+
+/* ── StoryLine board (ported) ── */
+.zyx-plot .boards-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.zyx-plot .board-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 16px 0;
+  border-bottom: 1px solid var(--border);
+}
+.zyx-plot .board-tab {
+  padding: 6.4px 12.8px;
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: 6px 6px 0 0;
+  background: var(--panel);
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13.6px;
+  user-select: none;
+}
+.zyx-plot .board-tab.active {
+  background: var(--bg);
+  color: var(--fg);
+  font-weight: 600;
+  margin-bottom: -1px;
+}
+.zyx-plot .board-tab.add {
+  border-radius: 6px;
+  font-size: 16px;
+  line-height: 1;
+}
+.zyx-plot .board-tab.dragging {
+  opacity: 0.5;
+}
+.zyx-plot .board-main {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.zyx-plot .board-scroll {
+  flex: 1;
+  overflow: auto;
+  position: relative;
+  /* Without this the grid's `min-width: max-content` wins the flex negotiation
+     and the panel gets squeezed off the right-hand edge. */
+  min-width: 0;
+}
+.zyx-plot .board-grid {
+  display: grid;
+  position: relative;
+  min-width: max-content;
+}
+.zyx-plot .grid-corner {
+  position: sticky;
+  left: 0;
+  top: 0;
+  z-index: 5;
+  background: var(--bg);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+/* Drag the row-header column's right edge to resize it (issue #80).
+
+   The rail spans the full height of the grid so the whole boundary is grabbable,
+   and sticks to the left so it stays on the edge as the board scrolls sideways.
+   It sits above the header cells but takes no pointer events of its own — only
+   the strip does — so dragging a row to reorder it still works underneath. */
+.zyx-plot .header-resize-rail {
+  position: sticky;
+  left: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+.zyx-plot .header-resize {
+  position: absolute;
+  top: 0;
+  right: -5px;
+  width: 10px;
+  height: 100%;
+  cursor: col-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+/* The line itself, drawn over the border on hover — the cursor says the edge is
+   draggable, this says exactly which edge. */
+.zyx-plot .header-resize::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 2px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 0.12s ease-out;
+}
+.zyx-plot .header-resize:hover::after,
+.zyx-plot .header-resize:active::after {
+  opacity: 0.7;
+}
+.zyx-plot .col-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 6.4px;
+  font-size: 13.12px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 4;
+  cursor: context-menu;
+}
+.zyx-plot .row-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* Right padding leaves room for the expand button (issue #80). */
+  padding: 0 17.6px 0 11.2px;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  left: 0;
+  background: var(--bg);
+  z-index: 3;
+  cursor: context-menu;
+}
+.zyx-plot .row-name {
+  min-width: 0;
+  overflow: hidden;
+}
+/* A character with a note (issue #41): the name opens a read-only preview, and
+   the 📝 is what says so before the click. */
+.zyx-plot .row-name.row-note {
+  display: flex;
+  align-items: center;
+  gap: 5.6px;
+  min-width: 0;
+  flex: 1;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+/* Two lines by default, so a name wider than the column stays readable instead
+   of being cut off after one (issue #80); the expand button lifts the clamp.
+   Names are often a single long word (surnames, place names), so the break has
+   to be allowed mid-word or such a name still shows only its first line. */
+.zyx-plot .row-name-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+.zyx-plot .row-head.expanded .row-name-text {
+  -webkit-line-clamp: unset;
+}
+/* Expanded, the row is as tall as the name needs; sit the header at the top so
+   the name starts on the row's first line rather than floating in the middle. */
+.zyx-plot .row-head.expanded {
+  align-items: flex-start;
+  padding-top: 7.2px;
+}
+.zyx-plot .row-note-icon {
+  font-size: 0.75em;
+  opacity: 0.65;
+  flex: none;
+}
+.zyx-plot .row-name.row-note:hover .row-name-text {
+  text-decoration: underline;
+}
+.zyx-plot .row-name.row-note:hover .row-note-icon {
+  opacity: 1;
+}
+/* Mirrors .card-expand — shown only on a name that actually overflows, and only
+   on hover so the column isn't peppered with buttons. */
+.zyx-plot .row-expand {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  border: none;
+  background: none;
+  padding: 0;
+  line-height: 1;
+  font-size: 11.2px;
+  color: var(--muted);
+  cursor: pointer;
+  opacity: 0;
+}
+.zyx-plot .row-head:hover .row-expand,
+.zyx-plot .row-head.expanded .row-expand {
+  opacity: 1;
+}
+.zyx-plot .row-expand:hover {
+  color: var(--accent);
+}
+/* Same marker as .row-note-icon, reused in the character tab's list (issue #55). */
+.zyx-plot .entity-note-icon {
+  font-size: 0.75em;
+  opacity: 0.65;
+  flex: none;
+}
+.zyx-plot .entity-row:hover .entity-note-icon,
+.zyx-plot .entity-row.active .entity-note-icon {
+  opacity: 1;
+}
+.zyx-plot .cell {
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+}
+.zyx-plot .cell:hover {
+  background: var(--panel);
+}
+/* The Manuscript row (issue #204): set apart from the rows below by a heavier
+   rule, and an empty cell says what a click does. */
+.zyx-plot .row-head.manuscript-head {
+  cursor: default;
+  font-weight: 600;
+  border-bottom: 2px solid var(--manuscript-colour);
+}
+.zyx-plot .manuscript-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 2px solid var(--manuscript-colour);
+}
+.zyx-plot .manuscript-cell:hover::after {
+  content: '+ Write';
+  color: var(--manuscript-colour);
+  font-size: 13.6px;
+}
+.zyx-plot .manuscript-cell.read-only {
+  cursor: default;
+}
+.zyx-plot .manuscript-cell.read-only:hover {
+  background: none;
+}
+.zyx-plot .manuscript-cell.read-only:hover::after {
+  content: none;
+}
+.zyx-plot .thread {
+  align-self: center;
+  height: 3px;
+  background: var(--thread);
+  opacity: 0.55;
+  margin: 0 -1px;
+  z-index: 1;
+  pointer-events: none;
+}
+.zyx-plot .board-card {
+  align-self: center;
+  margin: 0 6px;
+  background: var(--card-bg);
+  border: 2px solid var(--card-border);
+  border-radius: 7px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  padding: 6.4px 8.8px;
+  font-size: var(--card-font, 13px);
+  cursor: pointer;
+  z-index: 2;
+  display: flex;
+  align-items: stretch;
+  gap: 4.8px;
+  overflow: hidden;
+  position: relative;
+}
+.zyx-plot .board-card.has-progress::after {
+  /* % complete (#165): a strip along the bottom edge, red→green by value. A
+     pseudo-element so it costs the board no DOM; the card clips its corners. */
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: var(--pct);
+  background: color-mix(in oklch, var(--progress-100) var(--pct), var(--progress-0));
+  pointer-events: none;
+}
+.zyx-plot .board-card.expanded {
+  align-items: flex-start;
+  background: var(--card-bg-expanded);
+}
+.zyx-plot .board-card:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+.zyx-plot .card-expand {
+  position: absolute;
+  top: 2px;
+  right: 9px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-size: 0.85em;
+  color: var(--muted);
+  line-height: 1;
+  padding: 2px;
+  z-index: 3;
+}
+/* Marks a card with hover text (issue #116): bottom of the same right-hand
+   strip as ⤢, so it takes no width from the title. Dimmed like the 📝 until the
+   card is hovered; pointer-events off so it never blocks a click or a resize. */
+.zyx-plot .card-hover-icon {
+  position: absolute;
+  bottom: 3px;
+  right: 9px;
+  font-size: 0.75em;
+  line-height: 1;
+  opacity: 0.65;
+  pointer-events: none;
+  z-index: 3;
+}
+.zyx-plot .board-card:hover .card-hover-icon {
+  opacity: 1;
+}
+.zyx-plot .card-expand:hover {
+  color: var(--fg);
+}
+.zyx-plot .card-content {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 3.2px;
+  padding-right: 14px;
+}
+.zyx-plot .card-title {
+  font-size: var(--card-font, 13px);
+  font-weight: 600;
+  line-height: 1.25;
+  overflow: hidden;
+  /* Clip without a forced ellipsis: show as much of the title as fits. */
+  overflow-wrap: anywhere;
+}
+.zyx-plot .link-icon {
+  font-size: 0.8em;
+}
+/* An image card (issue #218): the picture at the configured height, the title
+   beside it, under it, or left off. The padding here plus the 2px border is
+   IMAGE_CARD_CHROME in grid-utils.ts — change them together. */
+.zyx-plot .board-card.image-card {
+  padding: 3px;
+}
+.zyx-plot .card-image-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 6.4px;
+  overflow: hidden;
+}
+.zyx-plot .card-image-body.title-right {
+  align-items: center;
+}
+/* Title off: the picture alone, centred in the card. */
+.zyx-plot .card-image-body.title-none {
+  justify-content: center;
+}
+/* A wide picture leaves room under it; picture and caption sit centred as one. */
+.zyx-plot .card-image-body.title-below {
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+}
+/* Sized by its own shape within both limits — a square on a narrow card is
+   held by the width, a tall one by the height — and never stretched. */
+.zyx-plot .card-image {
+  flex: none;
+  width: auto;
+  height: auto;
+  max-height: var(--card-image-h, 120px);
+  max-width: 100%;
+  min-width: 0;
+  align-self: center;
+  border-radius: 4px;
+}
+.zyx-plot .card-image-body.title-right .card-image {
+  /* Leave the title room to be read on a one-column card. */
+  max-width: 60%;
+}
+.zyx-plot .card-image-body.title-right .card-title {
+  flex: 1;
+  min-width: 0;
+  max-height: 100%;
+  padding-right: 14px;
+}
+.zyx-plot .card-image-body.title-below .card-image {
+  align-self: center;
+}
+.zyx-plot .card-image-body.title-below .card-title {
+  padding: 0 14px 0 2.4px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.zyx-plot .board-card.expanded .card-image-body.title-below .card-title {
+  white-space: normal;
+}
+/* Title off: the status / 📝 / 🔗 markers sit over the picture's corner. */
+.zyx-plot .card-image-badges {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--card-bg);
+  font-size: var(--card-font, 13px);
+  line-height: 1.25;
+  pointer-events: none;
+}
+/* Marks a card whose note has a body (issue #46) — same 📝 the board uses for a
+   character with a note, so the two read as one convention. */
+.zyx-plot .card-note-icon {
+  font-size: 0.8em;
+  opacity: 0.65;
+}
+.zyx-plot .board-card:hover .card-note-icon {
+  opacity: 1;
+}
+/* A card's hover text (issue #111). Fixed and portalled to the body, so the
+   board's scroll box cannot clip it; pointer-events off so it never steals the
+   mouse from the card it describes. */
+.zyx-plot .card-hover-tip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 320px;
+  padding: 6.4px 9.6px;
+  border: 1px solid var(--tip-border);
+  border-radius: 6px;
+  background: var(--tip-bg);
+  color: var(--tip-fg);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  font-size: 13.6px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+/* The card's status (issue #108). Full strength, unlike the 📝: it is the
+   thing an author scans the board for. */
+.zyx-plot .card-status-icon {
+  font-size: 0.9em;
+}
+.zyx-plot .card-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 19.2px;
+  margin: 0 0 9.6px;
+}
+.zyx-plot .card-meta-row > .card-status-select {
+  margin: 0;
+}
+.zyx-plot .progress-colors {
+  display: flex;
+  align-items: center;
+  gap: 9.6px;
+}
+.zyx-plot .progress-preview {
+  width: 128px;
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right in oklch, var(--progress-0), var(--progress-100));
+}
+.zyx-plot .card-progress-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.zyx-plot .card-status-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 9.6px;
+}
+.zyx-plot .status-icon-input {
+  width: 51.2px;
+  text-align: center;
+}
+.zyx-plot .resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: ew-resize;
+}
+.zyx-plot .resize-handle.left {
+  left: -1px;
+}
+.zyx-plot .resize-handle.right {
+  right: -1px;
+}
+.zyx-plot .context-menu {
+  position: fixed;
+  z-index: 200;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+}
+.zyx-plot .context-menu button {
+  border: none;
+  background: none;
+  text-align: left;
+  padding: 7.2px 9.6px;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 13.6px;
+  color: var(--fg);
+}
+.zyx-plot .context-menu button:hover {
+  background: var(--panel);
+}
+.zyx-plot .context-menu button.danger {
+  color: var(--danger);
+}
+
+.zyx-plot .context-menu button:disabled {
+  color: var(--muted);
+  background: none;
+  cursor: default;
+}
+/* A toolbar button that drops a menu below it (#164), right-aligned so it
+   stays on screen at the window's edge. */
+.zyx-plot .context-menu-sep {
+  height: 1px;
+  margin: 3.2px 4.8px;
+  background: var(--border);
+}
+.zyx-plot .col-group-head {
+  display: flex;
+  align-items: center;
+  gap: 4.8px;
+  padding: 0 8px;
+  font-size: 12.48px;
+  font-weight: 600;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.zyx-plot .col-group-head:hover {
+  color: var(--accent);
+}
+/* Upper levels read as stronger than the ones below them (Issue #104), so a Part
+   stands out above its Chapters without any colour having to carry the meaning. */
+.zyx-plot .col-group-head.depth-0 {
+  font-size: 13.76px;
+  border-bottom-width: 2px;
+}
+.zyx-plot .col-group-head.depth-2 {
+  font-size: 11.84px;
+  font-weight: 500;
+}
+/* The chevron and the label are separate targets: one folds the group, the other
+   opens its note. Both are quiet until hovered. */
+.zyx-plot .col-group-head .chevron,
+.zyx-plot .col-group-label,
+.zyx-plot .col-name {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.zyx-plot .col-group-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.zyx-plot .level-list {
+  list-style: none;
+  margin: 0 0 6.4px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4.8px;
+}
+.zyx-plot .level-row {
+  display: flex;
+  align-items: center;
+  gap: 6.4px;
+}
+.zyx-plot .level-actions {
+  display: flex;
+  gap: 6.4px;
+  margin-bottom: 6.4px;
+}
+.zyx-plot .col-group-label:hover,
+.zyx-plot .col-name.col-note:hover {
+  text-decoration: underline;
+}
+.zyx-plot .col-name.col-note {
+  text-align: center;
+}
+.zyx-plot .row-group-head {
+  display: flex;
+  align-items: center;
+  font-size: 13.12px;
+  font-weight: 600;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  z-index: 3;
+  cursor: pointer;
+}
+/* The bar spans the full grid width; pin its label to the left so the group
+   name stays visible when scrolling horizontally (issue #6). */
+.zyx-plot .row-group-label {
+  position: sticky;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4.8px;
+  padding: 0 11.2px;
+  background: var(--panel);
+}
+.zyx-plot .row-group-head:hover {
+  color: var(--accent);
+}
+.zyx-plot .col-head.collapsed,
+.zyx-plot .row-head.collapsed {
+  background: var(--panel);
+  cursor: pointer;
+  font-size: 12.8px;
+  color: var(--muted);
+}
+.zyx-plot .row-head.collapsed {
+  font-weight: 600;
+  color: var(--fg);
+}
+.zyx-plot .chevron {
+  font-size: 11.2px;
+  color: var(--muted);
+}
+.zyx-plot .collapsed-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: repeating-linear-gradient(
+    45deg,
+    transparent,
+    transparent 6px,
+    var(--panel) 6px,
+    var(--panel) 12px
+  );
+  cursor: pointer;
+}
+.zyx-plot .marker {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 11.2px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── Draggable row/group headers (custom sort) ── */
+.zyx-plot .row-head.draggable,
+.zyx-plot .row-group-head.draggable {
+  cursor: grab;
+}
+.zyx-plot .row-head.draggable:active,
+.zyx-plot .row-group-head.draggable:active {
+  cursor: grabbing;
+}
+.zyx-plot .row-head.draggable:hover {
+  background: var(--panel);
+}
+.zyx-plot .board-card.masked {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--card-bg),
+    var(--card-bg) 6px,
+    rgba(127, 127, 127, 0.14) 6px,
+    rgba(127, 127, 127, 0.14) 12px
+  );
+}
+.zyx-plot .board-card.masked .card-title {
+  justify-content: center;
+  text-align: center;
+}
+.zyx-plot .card-masked {
+  letter-spacing: 0.15em;
+  opacity: 0.65;
+  user-select: none;
+}
+.zyx-plot .swatch {
+  /* Explicit, because a swatch is not always a flex child: the character form's
+     family preview sits inline in a paragraph, where a bare span would ignore
+     width and height and render as nothing at all. */
+  display: inline-block;
+  vertical-align: middle;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+
+/* ── StoryLine family tree (ported from renderer/src/tree.css) ── */
+/*
+ * Family tab (Issue 29) — the infinite tree canvas.
+ *
+ * Every rule is scoped under `.family-view` on purpose. The tree arrived from a
+ * standalone app whose stylesheet owned generic names — `.tabs`, `.tab`,
+ * `.panel`, `.field`, `.chip`, `.swatch`, `.empty` — several of which already
+ * mean something else here. Scoping keeps both meanings intact rather than
+ * renaming half of each app.
+ *
+ * The variables below bridge the two palettes: the tree was written against
+ * `--surface`/`--text-dim`, this app uses `--panel`/`--muted`. Mapping them here
+ * is what lets the canvas files stay byte-identical to their tested originals.
+ */
+
+.zyx-plot .family-view {
+  --surface: var(--panel);
+  --surface-2: var(--card-bg-expanded);
+  --text: var(--fg);
+  --text-dim: var(--muted);
+  --accent-text: #ffffff;
+  --warn-bg: #fff5e0;
+  --warn-border: #e8c37a;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 8px rgba(0, 0, 0, 0.04);
+  --edge: #9aa0a8;
+  --radius: 8px;
+
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+/* Nested under the board picker, height comes from the flex parent, not 100% —
+   otherwise the canvas overflows by exactly the picker's height. */
+.zyx-plot .board-scoped-tab > .family-view {
+  flex: 1;
+  height: auto;
+}
+
+.theme-dark .zyx-plot .family-view {
+  --warn-bg: #3a3020;
+  --warn-border: #6b5528;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 10px rgba(0, 0, 0, 0.3);
+  --edge: #6a707a;
+}
+
+/* The tree's own buttons and inputs are unclassed (`<button>Tree settings`),
+   so they need a base style inside this scope. */
+.zyx-plot .family-view button {
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.zyx-plot .family-view button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.zyx-plot .family-view button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.zyx-plot .family-view button.danger {
+  color: var(--danger);
+}
+.zyx-plot .family-view select,
+.zyx-plot .family-view input:not([type='checkbox']):not([type='color']) {
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+.zyx-plot .family-view .tree-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+}
+.zyx-plot .family-view .tree-toolbar.view-tabs {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+.zyx-plot .family-view .tree-toolbar .check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--text-dim);
+}
+.zyx-plot .family-view .tree-toolbar .check input {
+  width: auto;
+}
+
+/* The global `.tabs` is the project header's nav, which pushes itself right with
+   `margin-left: auto`. The view strip belongs at the left of its own toolbar. */
+.zyx-plot .family-view .tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-left: 0;
+}
+.zyx-plot .family-view .tab {
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  color: var(--text-dim);
+}
+.zyx-plot .family-view .tab[aria-selected='true'] {
+  background: var(--bg);
+  border-bottom-color: var(--bg);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/*
+ * The canvas fills whatever is left under the tabs and toolbar. This has to be
+ * a flex *container*, not just a flex item: `.viewport` sizes itself with
+ * flex: 1, and its only child is absolutely positioned, so in a block parent it
+ * would collapse to height 0 and hide the whole tree behind overflow: hidden.
+ */
+.zyx-plot .family-view .tree-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.zyx-plot .family-view .viewport {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  cursor: grab;
+  background: var(--bg);
+}
+.zyx-plot .family-view .viewport.panning,
+.zyx-plot .family-view .viewport.dragging {
+  cursor: grabbing;
+}
+.zyx-plot .family-view .world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.zyx-plot .family-view .edges {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.zyx-plot .family-view .edge {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 1.5;
+}
+.zyx-plot .family-view .edge.ghost {
+  stroke-dasharray: 4 4;
+  opacity: 0.7;
+}
+
+.zyx-plot .family-view .node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 6px 10px;
+  background: var(--surface);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  cursor: grab;
+  overflow: hidden;
+  text-align: left;
+}
+.zyx-plot .family-view .viewport.dragging .node {
+  cursor: grabbing;
+}
+.zyx-plot .family-view .node.ghost {
+  border-style: dashed;
+  opacity: 0.65;
+  background: transparent;
+  box-shadow: none;
+}
+.zyx-plot .family-view .node .name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.zyx-plot .family-view .node .dates {
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.zyx-plot .family-view .node.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* A hand-positioned node keeps a small marker, so it is obvious which ones no
+   longer follow the automatic layout. */
+.zyx-plot .family-view .node.pinned::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0.65;
+}
+
+/* ── Tracing a family: selecting a node lights its connectors ──────────── */
+
+.zyx-plot .family-view .edge.lit {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.zyx-plot .family-view .edge.dim {
+  opacity: 0.18;
+}
+.zyx-plot .family-view .node.dim {
+  opacity: 0.32;
+}
+.zyx-plot .family-view .node.lit {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent), var(--shadow);
+}
+
+.zyx-plot .family-view .tree-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--text-dim);
+  text-align: center;
+  padding: 24px;
+}
+.zyx-plot .family-view > .tree-empty {
+  position: static;
+  flex: 1;
+}
+.zyx-plot .family-view .tree-empty p {
+  margin: 0;
+  max-width: 46ch;
+}
+
+/* ── Tree settings / problems panel ────────────────────────────────────── */
+
+.zyx-plot .family-view .tree-panel {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  width: 320px;
+  max-height: 75%;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 12px 14px;
+  z-index: 20;
+}
+.zyx-plot .family-view .tree-panel h3 {
+  margin: 0 0 12px;
+}
+.zyx-plot .family-view .tree-panel .item {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.zyx-plot .family-view .tree-panel .item:last-child {
+  border-bottom: none;
+}
+.zyx-plot .family-view .tree-panel .buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.zyx-plot .family-view .field {
+  margin-bottom: 12px;
+}
+.zyx-plot .family-view .field label:not(.check) {
+  display: block;
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+}
+.zyx-plot .family-view .field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.zyx-plot .family-view .hint {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin: 4px 0 0;
+}
+.zyx-plot .family-view .warn {
+  font-size: 12px;
+  margin-top: 4px;
+  padding: 6px 8px;
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  border-radius: 6px;
+}
+
+.zyx-plot .family-view .context-menu {
+  position: fixed;
+  z-index: 200;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+}
+.zyx-plot .family-view .context-menu button {
+  border: none;
+  background: none;
+  text-align: left;
+  border-radius: 4px;
+  padding: 6px 10px;
+}
+.zyx-plot .family-view .context-menu button:hover {
+  background: var(--surface-2);
+}
+
+/* Both bars can be up at once (a person *and* a connector), so they stack.
+   Anchoring each one to the bottom centre put them on top of each other, where
+   the upper bar silently swallowed the lower one's buttons. */
+.zyx-plot .family-view .selection-bars {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 30;
+  max-width: 90%;
+  /* The container spans the viewport width; only the bars themselves are hit. */
+  pointer-events: none;
+}
+.zyx-plot .family-view .selection-bar {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 14px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: var(--shadow);
+  max-width: 100%;
+}
+.zyx-plot .family-view .selection-bar .hint {
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.zyx-plot .family-view .selection-bar button {
+  padding: 3px 10px;
+}
+
+/* ── Editable connectors (draw.io style) ───────────────────────────────── */
+
+/* The visible line is thin; a fat transparent twin makes it clickable. */
+.zyx-plot .family-view .edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+.zyx-plot .family-view .edges .edge-hit,
+.zyx-plot .family-view .edges .handle {
+  pointer-events: all;
+}
+
+.zyx-plot .family-view .edge.selected {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+/* A hand-routed connector stays subtly marked, like a moved node does. */
+.zyx-plot .family-view .edge.routed {
+  stroke-dasharray: none;
+  stroke-width: 2;
+}
+
+.zyx-plot .family-view .handle {
+  fill: var(--surface);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  cursor: grab;
+}
+.zyx-plot .family-view .handle.waypoint {
+  fill: var(--accent);
+}
+.zyx-plot .family-view .handle.virtual {
+  opacity: 0.55;
+}
+.zyx-plot .family-view .handle.virtual:hover {
+  opacity: 1;
+}
+
+/* The ✕ that removes a bend. A gesture alone is not discoverable enough, and
+   pointer capture prevents a double-click from reaching the handle at all. */
+.zyx-plot .family-view .handle.remove {
+  cursor: pointer;
+  opacity: 0.75;
+}
+.zyx-plot .family-view .handle.remove:hover {
+  opacity: 1;
+}
+.zyx-plot .family-view .handle.remove circle {
+  fill: var(--surface);
+  stroke: var(--danger);
+  stroke-width: 1.5;
+}
+.zyx-plot .family-view .handle.remove path {
+  stroke: var(--danger);
+  stroke-width: 1.6;
+  fill: none;
+  stroke-linecap: round;
+}
+
+/* ── Family legend ─────────────────────────────────────────────────────── */
+
+.zyx-plot .family-view .legend {
+  padding-top: 4px;
+  padding-bottom: 6px;
+}
+.zyx-plot .family-view .legend .entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+.zyx-plot .family-view .legend .swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex: 0 0 auto;
+}
+
+/* ── Timeline family tree: year gridlines + rulers (Issue 30) ── */
+.zyx-plot .family-view .year-gridlines {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+.zyx-plot .family-view .year-gridline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--border);
+}
+.zyx-plot .family-view .year-ruler {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 52px;
+  pointer-events: none;
+  z-index: 6;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+}
+.zyx-plot .family-view .year-ruler.left {
+  left: 0;
+  border-right: 1px solid var(--border);
+}
+.zyx-plot .family-view .year-ruler.right {
+  right: 0;
+  border-left: 1px solid var(--border);
+  text-align: right;
+}
+.zyx-plot .family-view .year-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  padding: 0 6px;
+  transform: translateY(-50%);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+/* ── Zyx Plot's own pieces (Obsidian views, toolbars, lists, popups) ── */
+.zyx-plot.boards-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0;
+  overflow: hidden;
+}
+.zyx-plot .zyx-board-header {
+  flex: none;
+}
+.zyx-plot .board-main {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.zyx-plot .board-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 6.4px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.zyx-plot .zyx-spacer {
+  flex: 1;
+}
+.zyx-plot .zyx-btn {
+  padding: 3.2px 8.8px;
+  font-size: 13.6px;
+  height: auto;
+}
+.zyx-plot .zyx-btn.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.zyx-plot .board-tab {
+  height: auto;
+  box-shadow: none;
+}
+.zyx-plot .board-tab.add {
+  padding: 4.8px 11.2px;
+}
+.zyx-plot .zyx-banner {
+  padding: 6.4px 16px;
+  background: var(--background-modifier-message, var(--panel));
+  border-bottom: 1px solid var(--border);
+  font-size: 13.6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.zyx-plot .zyx-banner.zyx-error {
+  color: var(--text-error);
+}
+.zyx-plot .placeholder {
+  padding: 32px;
+  text-align: center;
+}
+.zyx-plot .muted {
+  color: var(--text-muted);
+}
+.zyx-plot .link-btn {
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  color: var(--text-accent);
+  cursor: pointer;
+  height: auto;
+}
+
+/* Project views (Characters, Timeline, Family) */
+.zyx-plot.zyx-project-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.zyx-plot .zyx-view-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.zyx-plot .zyx-view-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.zyx-plot .board-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 0 9.6px;
+}
+.zyx-plot .zyx-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.zyx-plot .zyx-list-head h2 {
+  margin: 3.2px 0 9.6px;
+}
+.zyx-plot .zyx-list-actions {
+  display: flex;
+  gap: 6.4px;
+  flex-wrap: wrap;
+}
+.zyx-plot .zyx-search {
+  width: 100%;
+  margin: 4.8px 0;
+}
+.zyx-plot .zyx-chips {
+  display: flex;
+  gap: 4.8px;
+  flex-wrap: wrap;
+  margin: 4.8px 0 9.6px;
+}
+.zyx-plot .tag-chip {
+  height: auto;
+  padding: 2.4px 9.6px;
+  border-radius: 999px;
+  font-size: 12.8px;
+}
+.zyx-plot .tag-chip.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.zyx-plot .zyx-entity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.zyx-plot .zyx-entity-row {
+  display: flex;
+  align-items: center;
+  gap: 3.2px;
+  border-bottom: 1px solid var(--border);
+}
+.zyx-plot .zyx-entity-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: none;
+  border: none;
+  box-shadow: none;
+  text-align: left;
+  justify-content: flex-start;
+  padding: 7.2px 4.8px;
+  height: auto;
+  cursor: pointer;
+}
+.zyx-plot .zyx-entity-main:hover {
+  background: var(--background-modifier-hover);
+}
+.zyx-plot .zyx-faint {
+  opacity: 0.3;
+}
+.zyx-plot .order-num {
+  color: var(--text-muted);
+  min-width: 1.6em;
+  font-variant-numeric: tabular-nums;
+}
+.zyx-plot .tl-group .tl-label {
+  font-weight: 600;
+}
+.zyx-plot .tl-row.drop-before {
+  box-shadow: inset 0 2px 0 var(--interactive-accent);
+}
+.zyx-plot .tl-row.drop-after {
+  box-shadow: inset 0 -2px 0 var(--interactive-accent);
+}
+.zyx-plot .tl-row.drop-inside {
+  background: var(--background-modifier-hover);
+  outline: 1px dashed var(--interactive-accent);
+}
+.zyx-plot .tl-root-drop {
+  display: none;
+  padding: 9.6px;
+  text-align: center;
+  color: var(--text-muted);
+  border: 1px dashed var(--border);
+  margin-top: 8px;
+}
+.zyx-plot .zyx-tree.is-dragging .tl-root-drop {
+  display: block;
+}
+
+/* Note popup and forms */
+.zyx-plot.zyx-note-popup {
+  width: min(720px, 92vw);
+}
+.zyx-plot .zyx-note-image {
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: 6px;
+  display: block;
+  margin: 6.4px 0;
+}
+.zyx-plot .zyx-tag-row {
+  display: flex;
+  gap: 4.8px;
+  flex-wrap: wrap;
+  margin: 4.8px 0;
+}
+.zyx-plot .zyx-note-hover {
+  font-size: 14.4px;
+}
+.zyx-plot .zyx-note-body {
+  border-top: 1px solid var(--border);
+  padding-top: 9.6px;
+  user-select: text;
+}
+.zyx-plot.zyx-form .setting-item {
+  padding: 7.2px 0;
+}
+.zyx-plot .zyx-paste {
+  width: 100%;
+  font-family: var(--font-monospace);
+  font-size: 13.6px;
+}
+.zyx-plot .zyx-errors {
+  color: var(--text-error);
+}
+.zyx-plot .zyx-columns {
+  display: flex;
+  gap: 4.8px;
+  flex-wrap: wrap;
+  margin: 6.4px 0;
+}
+.zyx-plot .zyx-image-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+  margin-bottom: 9.6px;
+}
+.zyx-plot .zyx-image-thumb {
+  height: 96px;
+  padding: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.zyx-plot .zyx-image-thumb.current {
+  outline: 2px solid var(--interactive-accent);
+}
+.zyx-plot .zyx-image-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* Hover tip host lives on the body. */
+.zyx-tip-host {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1000;
+}
+
+/* Obsidian gives every <button> a shadow and a fixed height; the board's small
+   in-grid buttons (chevrons, labels, expand) are styled by StoryLine's rules. */
+.zyx-plot .board-grid button,
+.zyx-plot .family-view .node,
+.zyx-plot .family-view .tab {
+  box-shadow: none;
+  height: auto;
+}
+.zyx-plot .board-grid .chevron,
+.zyx-plot .board-grid .col-group-label,
+.zyx-plot .board-grid .col-name,
+.zyx-plot .board-grid .row-name.row-note,
+.zyx-plot .board-grid .row-expand,
+.zyx-plot .board-grid .card-expand {
+  background: none;
+  border: none;
+  padding: 0;
+}
+.zyx-plot .board-grid .row-head {
+  position: sticky;
+}
+
+/* Project header with the tabs (StoryLine's .project-head / .tabs / .tab). */
+.zyx-plot .project-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 9.6px 16px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.zyx-plot .project-title {
+  margin: 0;
+  font-size: 16.8px;
+}
+.zyx-plot .project-head .tabs {
+  display: flex;
+  gap: 4px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+.zyx-plot .project-head .tab {
+  border: none;
+  background: none;
+  box-shadow: none;
+  height: auto;
+  padding: 6.4px 11.2px;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 14.4px;
+}
+.zyx-plot .project-head .tab:hover {
+  background: var(--panel);
+  color: var(--fg);
+}
+.zyx-plot .project-head .tab.active {
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+.zyx-plot .zyx-view-body > .project-head {
+  margin-bottom: 9.6px;
+}
+
+/* ── Split views (StoryLine's .editor-layout: list | form | notes) ── */
+.zyx-plot .editor-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) 1fr;
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--border);
+}
+.zyx-plot .editor-layout.character-layout {
+  grid-template-columns: minmax(180px, 18%) minmax(280px, 34%) 1fr;
+}
+.zyx-plot .entity-list {
+  border-right: 1px solid var(--border);
+  padding: 12.8px;
+  overflow: auto;
+  min-height: 0;
+}
+.zyx-plot .entity-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6.4px;
+  flex-wrap: wrap;
+  margin-bottom: 9.6px;
+}
+.zyx-plot .entity-list-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.zyx-plot .entity-list-actions {
+  display: flex;
+  gap: 4.8px;
+  flex-wrap: wrap;
+}
+.zyx-plot .entity-list-actions button {
+  font-size: 12.8px;
+  padding: 3.2px 8px;
+  height: auto;
+}
+.zyx-plot .entity-list .search {
+  width: 100%;
+  margin-bottom: 8px;
+}
+.zyx-plot .entity-list .tag-filter {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-bottom: 9.6px;
+}
+.zyx-plot .entity-list ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2.4px;
+}
+.zyx-plot .entity-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  height: auto;
+  text-align: left;
+  border: none;
+  box-shadow: none;
+  background: none;
+  color: var(--fg);
+  padding: 6.4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.zyx-plot .entity-row:hover {
+  background: var(--panel);
+}
+.zyx-plot .entity-row.active {
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+.zyx-plot .entity-row .small {
+  margin-left: auto;
+  opacity: 0.7;
+  font-size: 12px;
+}
+.zyx-plot .entity-note-icon {
+  font-size: 0.75em;
+  opacity: 0.65;
+}
+.zyx-plot .entity-form {
+  padding: 12.8px 19.2px;
+  overflow: auto;
+  min-height: 0;
+}
+.zyx-plot .entity-form h3 {
+  margin-top: 0;
+}
+.zyx-plot .zyx-form-actions .setting-item-control {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.zyx-plot .character-notes {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  padding: 12.8px 19.2px;
+  overflow: auto;
+}
+.zyx-plot .character-notes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9.6px;
+}
+.zyx-plot .character-notes-head h2 {
+  margin: 0;
+  font-size: 16px;
+}
+.zyx-plot .character-notes-body {
+  flex: 1;
+  overflow: auto;
+  user-select: text;
+}
+.zyx-plot .zyx-tree .tl-row.is-active .zyx-entity-main {
+  background: var(--accent);
+  color: var(--text-on-accent);
+  border-radius: 6px;
+}
+/* The project views fill the pane; the split takes what the header leaves. */
+.zyx-plot .zyx-view-main {
+  overflow: hidden;
+}
+
+/*
+ * The board grid reproduces StoryLine's text metrics exactly. Card heights are
+ * fixed (that is what keeps row virtualization exact), so the text inside must
+ * measure the same as in StoryLine: same font stack, same 16px base, and none
+ * of the alignment / wrapping / line-height Obsidian's own elements pass down.
+ */
+.zyx-plot .board-grid {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
+  font-size: 16px;
+  line-height: normal;
+  text-align: left;
+  white-space: normal;
+  letter-spacing: normal;
+  -webkit-font-smoothing: auto;
+}
+.zyx-plot .board-grid .board-card,
+.zyx-plot .board-grid .card-content,
+.zyx-plot .board-grid .card-title {
+  text-align: left;
+  white-space: normal;
+}
+.zyx-plot .board-grid .card-title {
+  line-height: 1.25;
+  margin: 0;
+}
+/* Buttons inside the grid (a name or label with a note) behave like StoryLine's:
+   they wrap, keep the surrounding font, and take no Obsidian button chrome. */
+.zyx-plot .board-grid button {
+  font: inherit;
+  white-space: normal;
+  line-height: inherit;
+  min-height: 0;
+  height: auto;
+  box-shadow: none;
+  border-radius: 0;
+  color: inherit;
+  cursor: pointer;
+}
+.zyx-plot .board-grid .col-head {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  line-height: 1.25;
+}
+.zyx-plot .board-grid .col-name.col-note {
+  text-align: center;
+  justify-content: center;
+  display: inline;
+}
+.zyx-plot .board-grid .row-name.row-note {
+  text-align: left;
+  justify-content: flex-start;
+}
+.zyx-plot .board-grid .col-group-label {
+  white-space: nowrap;
+}
+.zyx-plot .board-grid .row-expand,
+.zyx-plot .board-grid .card-expand {
+  font-size: 11.2px;
+  line-height: 1;
+  padding: 0;
+}
+.zyx-plot .board-grid .card-expand {
+  font-size: 0.85em;
+  padding: 2px;
+}

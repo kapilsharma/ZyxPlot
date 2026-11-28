@@ -1,0 +1,452 @@
+import { ItemView, Menu, Notice, Setting, Modal, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
+import type { Board, Card } from '@shared/types'
+import { isPlotRow } from '@shared/types'
+import type { NewCardInput } from '@shared/ipc'
+import { cardStatuses } from '@shared/cardStatus'
+import { manuscriptLevel } from '@shared/manuscript'
+import { rowLabel } from '@shared/project'
+import { stepZoom } from '@shared/menu'
+import { moveAfter, moveBefore } from '@renderer/lib/reorder'
+import {
+  addBoardMember,
+  colGroupLevels,
+  columnLevelItems,
+  nonMembers,
+  rowGroupNames,
+  withAllRowGroups,
+  withColumnsAtLevel
+} from '@renderer/components/board/grid-utils'
+import { api } from '../../storyline/preload'
+import type ZyxPlotPlugin from '../main'
+import type { ProjectStore } from '../store'
+import { askText, confirmAction } from '../ui/prompt'
+import { el } from '../ui/dom'
+import { BoardGrid, type GridHost } from './boardGrid'
+import { BoardUi } from './boardUi'
+import { renderFilterBar } from './filterBar'
+import { join, normalize } from '@main/data/paths'
+import { detachedNotice } from '../views/projectView'
+import { renderProjectNav } from '../views/projectNav'
+
+export const BOARD_VIEW = 'zyx-plot-board'
+const MIME_BOARD = 'application/x-znstoryline-board'
+
+interface BoardViewState extends Record<string, unknown> {
+  root?: string
+  boardId?: string | null
+}
+
+/**
+ * The Boards tab of StoryLine as an Obsidian view: board tabs, the two
+ * toolbars (BoardsView + BoardToolbar), the optional filter bar and the grid.
+ */
+export class BoardView extends ItemView {
+  root: string | null = null
+  boardId: string | null = null
+  private store: ProjectStore | null = null
+  private unsubscribe: (() => void) | null = null
+  private ui = new BoardUi()
+  private grid: BoardGrid | null = null
+  private headerEl!: HTMLElement
+  private mainEl!: HTMLElement
+
+  constructor(
+    leaf: WorkspaceLeaf,
+    private readonly plugin: ZyxPlotPlugin
+  ) {
+    super(leaf)
+    this.ui.onChange(() => this.refresh())
+  }
+
+  getViewType(): string {
+    return BOARD_VIEW
+  }
+  getDisplayText(): string {
+    const name = this.store?.snapshot?.project.name
+    return name ? `${name} — board` : 'Zyx Plot board'
+  }
+  override getIcon(): string {
+    return 'layout-grid'
+  }
+
+  override getState(): Record<string, unknown> {
+    return { root: this.root, boardId: this.boardId }
+  }
+
+  override async setState(state: BoardViewState, result: ViewStateResult): Promise<void> {
+    if (typeof state.root === 'string') {
+      this.boardId = typeof state.boardId === 'string' ? state.boardId : null
+      await this.attach(state.root)
+    }
+    await super.setState(state, result)
+  }
+
+  override async onOpen(): Promise<void> {
+    const c = this.contentEl
+    c.empty()
+    c.addClass('zyx-plot', 'boards-view')
+    this.headerEl = c.createDiv({ cls: 'zyx-board-header' })
+    this.mainEl = c.createDiv({ cls: 'board-main' })
+    this.grid = new BoardGrid(this.mainEl, this.gridHost(), this.ui)
+    this.register(() => this.grid?.destroy())
+    this.register(this.plugin.onStoreChange(() => this.followStore()))
+    this.refresh()
+  }
+
+  override async onClose(): Promise<void> {
+    this.unsubscribe?.()
+    this.unsubscribe = null
+  }
+
+  /** Another project was opened: let go of ours rather than reopening it (see ProjectView). */
+  private followStore(): void {
+    const current = this.plugin.store
+    if (current && this.root !== null && normalize(current.root) === normalize(this.root)) {
+      void this.attach(this.root)
+      return
+    }
+    this.unsubscribe?.()
+    this.unsubscribe = null
+    this.store = null
+    this.refresh()
+  }
+
+  /** Point the view at a project (opening it in the plugin if needed). */
+  async attach(root: string): Promise<void> {
+    this.root = root
+    const store = await this.plugin.ensureStore(root)
+    if (store !== this.store) {
+      this.unsubscribe?.()
+      this.store = store
+      this.unsubscribe = store ? store.subscribe(() => this.refresh()) : null
+    }
+    this.refresh()
+  }
+
+  selectBoard(boardId: string): void {
+    if (boardId === this.boardId) return
+    this.boardId = boardId
+    this.ui.resetForBoard()
+    this.app.workspace.requestSaveLayout()
+    this.refresh()
+  }
+
+  // ── Rendering ──────────────────────────────────────────────────────────
+
+  refresh(): void {
+    if (!this.headerEl) return
+    const store = this.store
+    const snap = store?.snapshot ?? null
+    this.headerEl.empty()
+    if (!store || !snap) {
+      this.grid?.setData(null)
+      if (this.root !== null && this.plugin.store && normalize(this.plugin.store.root) !== normalize(this.root)) {
+        detachedNotice(this.headerEl, this.root, () => void this.attach(this.root!))
+        return
+      }
+      this.headerEl.createEl('p', { cls: 'muted placeholder', text: this.root === null ? 'No project open.' : 'Loading…' })
+      return
+    }
+    const data = store.board(this.boardId)
+    if (data && data.board.id !== this.boardId) this.boardId = data.board.id
+    ;(this.leaf as unknown as { updateHeader?: () => void }).updateHeader?.()
+    renderProjectNav(this.headerEl, { plugin: this.plugin, store, leaf: this.leaf, current: 'boards', boardId: this.boardId })
+
+    if (store.readOnly) {
+      this.headerEl.createDiv({
+        cls: 'zyx-banner',
+        text: 'Read-only: this project was saved by a newer StoryLine. Update Zyx Plot to edit it.'
+      })
+    }
+    if (store.error) {
+      const bar = this.headerEl.createDiv({ cls: 'zyx-banner zyx-error' })
+      bar.createSpan({ text: store.error })
+      bar.createEl('button', { text: '✕', cls: 'clickable-icon' }).addEventListener('click', () => {
+        store.error = null
+        this.refresh()
+      })
+    }
+    this.renderTabs(store)
+    if (data) {
+      if (this.ui.filtersOpen) renderFilterBar(this.headerEl, data, cardStatuses(snap.project), this.ui)
+      this.renderToolbar(store)
+    } else {
+      this.headerEl.createEl('p', { cls: 'muted placeholder', text: 'No boards. Create one with the + above.' })
+    }
+    this.grid?.setData(data)
+  }
+
+  private renderTabs(store: ProjectStore): void {
+    const snap = store.snapshot!
+    const tabs = this.headerEl.createDiv({ cls: 'board-tabs' })
+    const ids = snap.boards.map((b) => b.board.id)
+    for (const { board: b } of snap.boards) {
+      const tab = el('div', {
+        cls: ['board-tab', b.id === this.boardId && 'active'],
+        text: b.name,
+        attr: { draggable: store.readOnly ? undefined : 'true' },
+        title: 'Drag to reorder · double-click or right-click to rename · right-click to delete',
+        on: {
+          click: () => this.selectBoard(b.id),
+          dblclick: () => void this.renameBoard(b),
+          contextmenu: (e) => {
+            e.preventDefault()
+            const m = new Menu()
+            m.addItem((i) => i.setTitle('Rename').setIcon('pencil').onClick(() => void this.renameBoard(b)))
+            m.addItem((i) => i.setTitle('Delete').setIcon('trash').setWarning(true).onClick(() => void this.deleteBoard(b)))
+            m.showAtMouseEvent(e)
+          },
+          dragstart: (e) => {
+            e.dataTransfer?.setData(MIME_BOARD, b.id)
+            if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+            tab.addClass('dragging')
+          },
+          dragend: () => tab.removeClass('dragging'),
+          dragover: (e) => {
+            if (e.dataTransfer?.types.includes(MIME_BOARD)) e.preventDefault()
+          },
+          drop: (e) => {
+            const dragged = e.dataTransfer?.getData(MIME_BOARD)
+            if (!dragged || dragged === b.id) return
+            const rect = tab.getBoundingClientRect()
+            const after = e.clientX > rect.left + rect.width / 2
+            const next = after ? moveAfter(ids, dragged, b.id) : moveBefore(ids, dragged, b.id)
+            if (next.some((id, i) => id !== ids[i])) void store.mutate((root) => api.reorderBoards(root, next))
+          }
+        }
+      })
+      tabs.append(tab)
+    }
+    tabs.append(el('button', { cls: 'board-tab add', text: '+', title: 'New board', on: { click: () => void this.addBoard() } }))
+  }
+
+  private renderToolbar(store: ProjectStore): void {
+    const snap = store.snapshot!
+    const data = store.board(this.boardId)!
+    const board = data.board
+    const ro = store.readOnly
+    const bar = this.headerEl.createDiv({ cls: 'board-toolbar' })
+    const btn = (text: string, title: string, onClick: () => void, opts: { active?: boolean; disabled?: boolean; cls?: string } = {}): HTMLButtonElement => {
+      const b = bar.createEl('button', { cls: ['zyx-btn', opts.cls ?? '', opts.active ? 'is-active' : ''].join(' '), text, attr: { title } })
+      b.disabled = !!opts.disabled
+      b.addEventListener('click', onClick)
+      return b
+    }
+
+    // Presets / add row and column / off-board characters / hidden chips (BoardsView).
+    if (board.presets.length > 0) {
+      const sel = bar.createEl('select', { cls: 'dropdown preset-select' })
+      sel.createEl('option', { text: 'Presets…', value: '' })
+      for (const p of board.presets) sel.createEl('option', { text: p.name, value: p.name })
+      sel.disabled = ro
+      sel.addEventListener('change', () => {
+        const preset = board.presets.find((p) => p.name === sel.value)
+        if (preset) this.saveBoard({ ...board, hiddenRows: [...preset.hiddenRows], hiddenCols: [...preset.hiddenCols] })
+      })
+    }
+    btn('Save preset', 'Save which rows and columns are hidden, by name', () => void this.savePreset(board), { disabled: ro })
+    btn('+ Column', 'New column', () => this.plugin.forms.timeline(store, board.id, null), { disabled: ro })
+    btn('+ Row', 'New row', () => this.plugin.forms.character(store, board.id, null, true), { disabled: ro })
+    const offBoard = nonMembers(board, data.characters)
+    if (offBoard.length > 0 && !ro) {
+      const word = rowLabel(snap.project).toLowerCase()
+      const sel = bar.createEl('select', { cls: 'dropdown preset-select', attr: { title: `Put a ${word} that is already in this project onto this board` } })
+      sel.createEl('option', { text: `Add ${word}… (${offBoard.length})`, value: '' })
+      for (const c of offBoard) sel.createEl('option', { text: c.name, value: c.id })
+      sel.addEventListener('change', () => sel.value && this.saveBoard(addBoardMember(board, data.characters, sel.value)))
+    }
+    const hiddenRows = board.hiddenRows.map((id) => data.characters.find((c) => c.id === id)).filter((c) => !!c)
+    const hiddenCols = board.hiddenCols.map((id) => data.timeline.find((t) => t.id === id)).filter((t) => !!t)
+    if (hiddenRows.length + hiddenCols.length > 0) {
+      const chips = bar.createDiv({ cls: 'hidden-chips' })
+      chips.createSpan({ cls: 'muted', text: 'Hidden:' })
+      for (const c of hiddenRows)
+        chips.createEl('button', { cls: 'chip', text: `${c.name} ✕` }).addEventListener('click', () =>
+          this.saveBoard({ ...board, hiddenRows: board.hiddenRows.filter((r) => r !== c.id) })
+        )
+      for (const t of hiddenCols)
+        chips.createEl('button', { cls: 'chip', text: `${t.label} ✕` }).addEventListener('click', () =>
+          this.saveBoard({ ...board, hiddenCols: board.hiddenCols.filter((x) => x !== t.id) })
+        )
+    }
+
+    bar.createDiv({ cls: 'zyx-spacer' })
+
+    // BoardToolbar: row-kind toggles, revision mode, groups, expand, filters, export, zoom.
+    const setFlag = (key: 'hidePlotRows' | 'hideCharacterRows' | 'hideManuscriptRow', on: boolean): void => {
+      const next = { ...board }
+      if (on) next[key] = true
+      else delete next[key]
+      this.saveBoard(next)
+    }
+    if (manuscriptLevel(snap.project) !== null) {
+      const hide = board.hideManuscriptRow ?? false
+      btn('📖', hide ? 'Show the Manuscript row' : 'Hide the Manuscript row', () => setFlag('hideManuscriptRow', !hide), { active: hide, disabled: ro })
+    }
+    if (data.characters.some(isPlotRow)) {
+      const hidePlot = board.hidePlotRows ?? false
+      const hideChars = board.hideCharacterRows ?? false
+      btn('📋', hidePlot ? 'Show plot rows' : 'Hide plot rows', () => setFlag('hidePlotRows', !hidePlot), { active: hidePlot, disabled: ro })
+      btn('👥', hideChars ? 'Show character rows' : 'Hide character rows', () => setFlag('hideCharacterRows', !hideChars), { active: hideChars, disabled: ro })
+    }
+    const empty = board.cards.length === 0
+    btn('🎓', this.ui.revising ? 'Leave revision mode' : 'Revision mode — hide card titles until clicked', () => this.ui.setRevising(!this.ui.revising), {
+      active: this.ui.revising,
+      disabled: empty
+    })
+    if (this.ui.revising) {
+      btn('👁', 'Reveal every card', () => this.ui.revealAll(true), { disabled: empty })
+      btn('⊘', 'Hide every card again', () => this.ui.revealAll(false), { disabled: empty })
+    }
+    const hasRowGroups = rowGroupNames(board, data.characters).length > 0
+    const levelItems = columnLevelItems(snap.project, colGroupLevels(data.colGroups))
+    const groupsBtn = btn('⊟', 'Collapse or expand all row and column groups', () => {}, { disabled: ro || (!hasRowGroups && levelItems.length === 0) })
+    groupsBtn.onclick = (e) => {
+      const m = new Menu()
+      m.addItem((i) => i.setTitle('Collapse all rows').setDisabled(!hasRowGroups).onClick(() => this.saveBoard(withAllRowGroups(board, data.characters, true))))
+      m.addItem((i) => i.setTitle('Expand all rows').setDisabled(!hasRowGroups).onClick(() => this.saveBoard(withAllRowGroups(board, data.characters, false))))
+      m.addSeparator()
+      for (const { depth, label } of levelItems)
+        m.addItem((i) => i.setTitle(label).onClick(() => this.saveBoard(withColumnsAtLevel(board, data.colGroups, depth))))
+      m.addItem((i) =>
+        i.setTitle('Expand all columns').setDisabled(levelItems.length === 0).onClick(() => this.saveBoard(withColumnsAtLevel(board, data.colGroups, null)))
+      )
+      m.showAtMouseEvent(e)
+    }
+    btn(this.ui.allExpanded ? '⤡' : '⤢', this.ui.allExpanded ? 'Collapse all cards' : 'Expand all cards', () => this.ui.setAll(!this.ui.allExpanded), { disabled: empty })
+    btn('🔍', this.ui.filtersOpen ? 'Hide filters' : 'Filters', () => {
+      this.ui.filtersOpen = !this.ui.filtersOpen
+      this.ui.changed()
+    }, { active: this.ui.filtersOpen || this.ui.filterActive })
+    btn('−', 'Zoom out', () => this.zoom('out'), { disabled: ro })
+    btn(`${Math.round((board.zoom || 1) * 100)}%`, 'Reset zoom (Ctrl/Cmd + scroll also zooms)', () => this.zoom('reset'), { disabled: ro })
+    btn('+', 'Zoom in', () => this.zoom('in'), { disabled: ro })
+    btn('📤', 'Export board to a Markdown note…', () => new ExportModal(this.plugin, store, board.id).open())
+  }
+
+  // ── Board actions (shared with commands) ───────────────────────────────
+
+  get activeStore(): ProjectStore | null {
+    return this.store
+  }
+
+  saveBoard(next: Board): void {
+    void this.store?.mutate((root) => api.saveBoard(root, next))
+  }
+
+  zoom(direction: 'in' | 'out' | 'reset'): void {
+    const data = this.store?.board(this.boardId)
+    if (data) this.saveBoard({ ...data.board, zoom: stepZoom(data.board.zoom || 1, direction) })
+  }
+
+  async addBoard(): Promise<void> {
+    const name = await askText(this.app, { title: 'New board', placeholder: 'Board name', cta: 'Create' })
+    if (name && name.trim()) {
+      const before = new Set(this.store?.snapshot?.boards.map((b) => b.board.id))
+      await this.store?.mutate((root) => api.createBoard(root, name.trim()))
+      const created = this.store?.snapshot?.boards.find((b) => !before.has(b.board.id))
+      if (created) this.selectBoard(created.board.id)
+    }
+  }
+  async renameBoard(b: Board): Promise<void> {
+    const name = await askText(this.app, { title: 'Rename board', value: b.name, cta: 'Rename' })
+    if (name && name.trim() && name.trim() !== b.name) await this.store?.mutate((root) => api.renameBoard(root, b.id, name.trim()))
+  }
+  async deleteBoard(b: Board): Promise<void> {
+    const ok = await confirmAction(this.app, {
+      title: 'Delete board',
+      message: `Delete board "${b.name}"? Card placements are lost; notes are kept.`,
+      cta: 'Delete',
+      danger: true
+    })
+    if (ok) await this.store?.mutate((root) => api.deleteBoard(root, b.id))
+  }
+  async savePreset(board: Board): Promise<void> {
+    const name = await askText(this.app, { title: 'Save preset', placeholder: 'Preset name', cta: 'Save' })
+    if (!name || !name.trim()) return
+    const presets = board.presets.filter((p) => p.name !== name.trim())
+    presets.push({ name: name.trim(), hiddenRows: [...board.hiddenRows], hiddenCols: [...board.hiddenCols] })
+    this.saveBoard({ ...board, presets })
+  }
+
+  get boardUi(): BoardUi {
+    return this.ui
+  }
+
+  private gridHost(): GridHost {
+    const isReadOnly = (): boolean => this.store?.readOnly ?? true
+    return {
+      get readOnly() {
+        return isReadOnly()
+      },
+      settings: () => this.plugin.prefs,
+      statuses: () => {
+        const p = this.store?.snapshot?.project
+        return p ? cardStatuses(p) : []
+      },
+      manuscriptLevel: () => {
+        const p = this.store?.snapshot?.project
+        return p ? manuscriptLevel(p) : null
+      },
+      saveBoard: (b) => this.saveBoard(b),
+      createCard: async (input: NewCardInput) => {
+        await this.store?.mutate((root) => api.createCard(root, input))
+      },
+      updateCard: (boardId: string, card: Card) => void this.store?.mutate((root) => api.updateCard(root, boardId, card)),
+      deleteCard: (boardId: string, cardId: string) => void this.store?.mutate((root) => api.deleteCard(root, boardId, cardId)),
+      openNote: (boardId, noteId) => this.store && this.plugin.notes.openNote(this.store, boardId, noteId),
+      openEntityNote: (boardId, kind, id) => this.store && this.plugin.notes.openEntity(this.store, boardId, kind, id),
+      resolveAsset: (boardId, src) => this.app.vault.adapter.getResourcePath(join(this.root ?? '', 'boards', boardId, src)),
+      askText: (opts) => askText(this.app, opts),
+      confirm: (opts) => confirmAction(this.app, opts)
+    }
+  }
+}
+
+/** Export one board to a Markdown note (StoryLine's ExportDialog, #125). */
+class ExportModal extends Modal {
+  constructor(
+    private readonly plugin: ZyxPlotPlugin,
+    private readonly store: ProjectStore,
+    private readonly boardId: string
+  ) {
+    super(plugin.app)
+  }
+  override onOpen(): void {
+    this.modalEl.addClass('zyx-plot')
+    this.setTitle('Export board')
+    const opts = { scenes: true, plotRows: true, includeNotes: true }
+    const { contentEl } = this
+    contentEl.createEl('p', {
+      cls: 'muted',
+      text: 'Writes the board as one Markdown note next to the project folder. Use Obsidian’s “Export to PDF” on it for a PDF.'
+    })
+    new Setting(contentEl).setName('Scenes').setDesc('The column tree, each level’s own note under it.').addToggle((t) => t.setValue(opts.scenes).onChange((v) => (opts.scenes = v)))
+    new Setting(contentEl).setName('Plot rows').setDesc('Each plot row’s cards in column order.').addToggle((t) => t.setValue(opts.plotRows).onChange((v) => (opts.plotRows = v)))
+    new Setting(contentEl).setName('Include note text').setDesc('Off: headings and titles only (an outline).').addToggle((t) => t.setValue(opts.includeNotes).onChange((v) => (opts.includeNotes = v)))
+    new Setting(contentEl).addButton((b) =>
+      b
+        .setButtonText('Export')
+        .setCta()
+        .onClick(async () => {
+          if (!opts.scenes && !opts.plotRows) {
+            new Notice('Choose scenes, plot rows, or both.')
+            return
+          }
+          this.close()
+          try {
+            const result = await api.exportDocument(this.store.root, this.boardId, { ...opts, format: 'markdown' })
+            if (result) {
+              new Notice(`Exported to ${result.path}`)
+              await this.plugin.notes.openFile(result.path, false)
+            }
+          } catch (err) {
+            new Notice(`Export failed: ${err instanceof Error ? err.message : String(err)}`)
+          }
+        })
+    )
+  }
+  override onClose(): void {
+    this.contentEl.empty()
+  }
+}

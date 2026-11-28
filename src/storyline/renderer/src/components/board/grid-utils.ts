@@ -1,0 +1,948 @@
+import type { Board, Card, Character, ColumnGroup, Note, Project, TimelineUnit } from '@shared/types'
+import { timelineLevelLabels } from '@shared/project'
+import { isPlotRow } from '@shared/types'
+import { buildColumnTree, orderedLeaves } from '@shared/columns'
+import {
+  MANUSCRIPT_ROW_ID,
+  cellKey,
+  isManuscriptCard,
+  manuscriptCells,
+  type ManuscriptCell
+} from '@shared/manuscript'
+
+// Every column function takes the board's `colGroups` last, defaulting to none: a
+// flat board (no groups) is the common case and is the same walk with nothing to
+// descend into. The column order is the tree's depth-first walk (Issue #104), not
+// a sort on `order` — that number is only meaningful among siblings.
+
+/** Columns visible on a board, in display order, minus hidden. */
+export function visibleColumns(
+  board: Board,
+  timeline: TimelineUnit[],
+  colGroups: ColumnGroup[] = []
+): TimelineUnit[] {
+  return orderedLeaves(colGroups, timeline).filter((u) => !board.hiddenCols.includes(u.id))
+}
+
+/** Full column order as id→position, used to resolve spans across hidden cols. */
+export function timelinePositions(
+  timeline: TimelineUnit[],
+  colGroups: ColumnGroup[] = []
+): Map<string, number> {
+  return new Map(orderedLeaves(colGroups, timeline).map((u, i) => [u.id, i]))
+}
+
+/** Ordered column ids (low→high), for width-preserving moves/resizes. */
+export function orderedColumnIds(timeline: TimelineUnit[], colGroups: ColumnGroup[] = []): string[] {
+  return orderedLeaves(colGroups, timeline).map((u) => u.id)
+}
+
+/**
+ * The board's cast, in display order — `rowOrder` first, then the rest by name.
+ *
+ * Membership is `board.members` when set. `null` means a board written before
+ * v0.6.0, where having a character file *was* being on the board, so it keeps
+ * that meaning: everyone. Hidden rows are still members — hiding is temporary,
+ * not-a-member is "this character isn't in this story".
+ */
+export function boardMembers(board: Board, characters: Character[]): Character[] {
+  const allowed = board.members
+  const pool = allowed ? characters.filter((c) => allowed.includes(c.id)) : characters
+
+  const byId = new Map(pool.map((c) => [c.id, c]))
+  const seen = new Set<string>()
+  const ordered: Character[] = []
+  for (const id of board.rowOrder) {
+    const c = byId.get(id)
+    if (c) {
+      ordered.push(c)
+      seen.add(id)
+    }
+  }
+  const rest = pool.filter((c) => !seen.has(c.id)).sort((a, b) => a.name.localeCompare(b.name))
+  return [...ordered, ...rest]
+}
+
+/** The row groups on this board, in no particular order (#164). */
+export function rowGroupNames(board: Board, characters: Character[]): string[] {
+  const names = new Set<string>()
+  for (const c of boardMembers(board, characters)) if (c.group) names.add(c.group)
+  return [...names]
+}
+
+/**
+ * Each column group's depth — 0 for a top-level group (a Novel), 1 for a group
+ * under it (a Chapter), and so on (#164). Read through the column tree so a
+ * broken or cyclic parent lands where the board draws it.
+ */
+export function colGroupDepths(colGroups: ColumnGroup[]): Map<string, number> {
+  const tree = buildColumnTree(colGroups, [])
+  return new Map(colGroups.map((g) => [g.id, tree.depthOf({ kind: 'node', id: g.id })]))
+}
+
+/** The depths that hold at least one column group, shallowest first (#164). */
+export function colGroupLevels(colGroups: ColumnGroup[]): number[] {
+  return [...new Set(colGroupDepths(colGroups).values())].sort((a, b) => a - b)
+}
+
+/**
+ * The menu text for collapsing the column groups at each depth (#164), named by
+ * the project's column levels: "Collapse Novel", "Collapse Chapter". A depth the
+ * levels don't name (it would borrow the leaf's label, e.g. "Chapter" for what
+ * is really an Act) falls back to plain wording.
+ */
+export function columnLevelItems(
+  project: Pick<Project, 'timelineLabel' | 'timelineLevelLabels'> | undefined,
+  levels: number[]
+): { depth: number; label: string }[] {
+  const names = project ? timelineLevelLabels(project) : []
+  return levels.map((depth) => {
+    const named = depth < names.length - 1 ? names[depth] : undefined
+    const label = named
+      ? `Collapse ${named}`
+      : levels.length === 1
+        ? 'Collapse all columns'
+        : `Collapse level ${depth + 1}`
+    return { depth, label }
+  })
+}
+
+/** The board with every row group collapsed, or every one expanded (#164). */
+export function withAllRowGroups(board: Board, characters: Character[], collapse: boolean): Board {
+  return { ...board, collapsedRowGroups: collapse ? rowGroupNames(board, characters) : [] }
+}
+
+/**
+ * The board's columns shown at one group level (#164): every group at `depth`
+ * collapsed and every other group open, so "Collapse Chapter" shows one column
+ * per chapter even if a Novel above was folded. `null` opens every group.
+ */
+export function withColumnsAtLevel(board: Board, colGroups: ColumnGroup[], depth: number | null): Board {
+  if (depth === null) return { ...board, collapsedColGroups: [] }
+  const depths = colGroupDepths(colGroups)
+  return { ...board, collapsedColGroups: colGroups.filter((g) => depths.get(g.id) === depth).map((g) => g.id) }
+}
+
+/**
+ * Characters in the board's folder that are *not* on its grid — the pool the
+ * "+ Character" picker offers. Empty for a legacy (`members: null`) board,
+ * because everyone is already a row there.
+ */
+export function nonMembers(board: Board, characters: Character[]): Character[] {
+  if (!board.members) return []
+  const on = new Set(board.members)
+  return characters.filter((c) => !on.has(c.id)).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/**
+ * Rows drawn on a board: its cast, minus the ones hidden for now — whether hidden
+ * one at a time (`hiddenRows`) or by kind through the toolbar toggles (Issue #119).
+ */
+export function visibleRows(board: Board, characters: Character[]): Character[] {
+  return boardMembers(board, characters).filter((c) => {
+    if (board.hiddenRows.includes(c.id)) return false
+    if (board.hidePlotRows && isPlotRow(c)) return false
+    if (board.hideCharacterRows && !isPlotRow(c)) return false
+    return true
+  })
+}
+
+/**
+ * The board as seen through the transient board filters (Issue #140).
+ *
+ * Each filter is a set of *excluded* ids; folding them into `hiddenRows` /
+ * `hiddenCols` lets every existing hide/layout rule apply unchanged — a filtered
+ * row drops out, a card whose whole span is filtered away disappears, a group
+ * left with no visible columns collapses. Returns the board untouched when
+ * nothing is filtered, so the common case allocates nothing and the layout memo
+ * keeps its identity.
+ */
+export function withFilters(
+  board: Board,
+  rowFilter: Set<string>,
+  colFilter: Set<string>
+): Board {
+  if (rowFilter.size === 0 && colFilter.size === 0) return board
+  const union = (base: string[], extra: Set<string>): string[] => {
+    if (extra.size === 0) return base
+    const seen = new Set(base)
+    return [...base, ...[...extra].filter((id) => !seen.has(id))]
+  }
+  return {
+    ...board,
+    hiddenRows: union(board.hiddenRows, rowFilter),
+    hiddenCols: union(board.hiddenCols, colFilter)
+  }
+}
+
+/**
+ * The filter key for "no value" in the Status and % complete filters (#182). Not
+ * a status id anyone could pick: ids are slugs, and this has a space in it.
+ */
+export const FILTER_NONE = 'none '
+
+/**
+ * Which Status / % complete filter entry a card's note falls under (#182). A
+ * status the project no longer defines shows no icon, so it counts as none. An
+ * off-step progress someone typed by hand (35) goes to its nearest step.
+ */
+export function cardFilterKeys(
+  note: Pick<Note, 'status' | 'progress'> | undefined,
+  statusIds: Set<string>
+): { status: string; progress: string } {
+  const status = note?.status && statusIds.has(note.status) ? note.status : FILTER_NONE
+  const progress = note?.progress == null ? FILTER_NONE : String(Math.round(note.progress / 10) * 10)
+  return { status, progress }
+}
+
+/**
+ * The board minus the cards whose note is filtered out by Status or % complete
+ * (#182). Unlike {@link withFilters} this hides single cards, not whole rows or
+ * columns, so the plot keeps its shape and a filtered-out card leaves an empty
+ * cell. Returns the same board object when nothing is filtered.
+ */
+export function withCardFilters(
+  board: Board,
+  notes: Note[],
+  statusIds: Set<string>,
+  statusFilter: Set<string>,
+  progressFilter: Set<string>
+): Board {
+  if (statusFilter.size === 0 && progressFilter.size === 0) return board
+  const byUid = new Map(notes.map((n) => [n.uid, n]))
+  return {
+    ...board,
+    cards: board.cards.filter((c) => {
+      const keys = cardFilterKeys(byUid.get(c.noteUid), statusIds)
+      return !statusFilter.has(keys.status) && !progressFilter.has(keys.progress)
+    })
+  }
+}
+
+/**
+ * The board with `members` turned into a concrete list, so the first curating
+ * action on a legacy board converts it rather than silently doing nothing.
+ * Returns the board unchanged when it already has a list.
+ */
+export function withMaterializedMembers(board: Board, characters: Character[]): Board {
+  if (board.members) return board
+  return { ...board, members: boardMembers(board, characters).map((c) => c.id) }
+}
+
+/** The board with `id` added to its cast (materializing a legacy board first). */
+export function addBoardMember(board: Board, characters: Character[], id: string): Board {
+  const next = withMaterializedMembers(board, characters)
+  if (next.members!.includes(id)) return next
+  return { ...next, members: [...next.members!, id] }
+}
+
+/**
+ * The board with `id` taken off its grid. The character file is untouched — this
+ * is "not in this story", not a delete — so its cards go, along with its place in
+ * the order and any stale hidden/row entries.
+ */
+export function removeBoardMember(board: Board, characters: Character[], id: string): Board {
+  const next = withMaterializedMembers(board, characters)
+  return {
+    ...next,
+    members: next.members!.filter((m) => m !== id),
+    cards: next.cards.filter((c) => c.rowId !== id),
+    rowOrder: next.rowOrder.filter((r) => r !== id),
+    rowGroupOrder: next.rowGroupOrder.filter((k) => k !== id),
+    hiddenRows: next.hiddenRows.filter((r) => r !== id)
+  }
+}
+
+/** Resolve a card's backing note by its stable uid (rename-safe). */
+export function noteForCard(notes: Note[], noteUid: string): Note | undefined {
+  return notes.find((n) => n.uid === noteUid)
+}
+
+/**
+ * The inclusive range of column slots to render for a horizontally-scrolled
+ * board (#150). Columns are a fixed `colW` and start after the sticky row-header
+ * of width `headerW`, so the visible range is pure arithmetic — no measuring of
+ * individual columns. `overscan` extra columns are kept on each side so a scroll
+ * never shows a blank edge before the next recompute.
+ *
+ * With no measured `clientWidth` (first mount, or a test environment that does
+ * no layout) every column is returned, so nothing is ever missing when the
+ * board can't be measured.
+ */
+export function columnWindow(
+  scrollLeft: number,
+  clientWidth: number,
+  headerW: number,
+  colW: number,
+  slotCount: number,
+  overscan: number
+): { first: number; last: number } {
+  if (slotCount <= 0) return { first: 0, last: -1 }
+  if (!clientWidth || colW <= 0) return { first: 0, last: slotCount - 1 }
+  const first = Math.min(
+    slotCount - 1,
+    Math.max(0, Math.floor((scrollLeft - headerW) / colW) - overscan)
+  )
+  const last = Math.min(
+    slotCount - 1,
+    Math.ceil((scrollLeft + clientWidth - headerW) / colW) + overscan
+  )
+  return { first, last: Math.max(first, last) }
+}
+
+/**
+ * The inclusive range of row *lines* to render for a vertically-scrolled board
+ * (#157, follow-up to #150). Unlike columns, rows aren't a fixed height — an
+ * expanded card or name makes a row grow — so the caller passes `tops`, the
+ * cumulative pixel offsets of every line: `tops[i]` is line `i`'s top and
+ * `tops[i + 1]` its bottom, both in the grid's own (content) coordinates, with
+ * `tops[0]` the height of the sticky header band and `tops[n]` the full height.
+ * `overscan` extra lines are kept on each side so a scroll shows no gap.
+ *
+ * With no measured `clientHeight` (first mount, or a test environment that does
+ * no layout) every line is returned, so nothing is missing when unmeasurable.
+ */
+export function rowWindow(
+  scrollTop: number,
+  clientHeight: number,
+  tops: number[],
+  overscan: number
+): { first: number; last: number } {
+  const n = tops.length - 1
+  if (n <= 0) return { first: 0, last: -1 }
+  if (!clientHeight) return { first: 0, last: n - 1 }
+  const viewTop = scrollTop
+  const viewBottom = scrollTop + clientHeight
+  let first = 0
+  while (first < n && tops[first + 1] <= viewTop) first++
+  let last = n - 1
+  while (last > 0 && tops[last] >= viewBottom) last--
+  first = Math.max(0, first - overscan)
+  last = Math.min(n - 1, last + overscan)
+  return { first, last: Math.max(first, last) }
+}
+
+export function truncate(text: string, max = 60): string {
+  return text.length > max ? text.slice(0, max - 1) + '…' : text
+}
+
+export interface ResolvedSpan {
+  startIdx: number
+  endIdx: number
+}
+
+/**
+ * Resolve a card's column span to visible-column indices, honouring the
+ * show/hide rules (§8.2): anchor to the first/last visible column within the
+ * span's range; return null if the whole span is hidden. Pure helper used in
+ * tests and as the basis for the grouped layout's column placement.
+ */
+export function resolveSpan(
+  colStart: string,
+  colEnd: string,
+  visibleCols: TimelineUnit[],
+  positions: Map<string, number>
+): ResolvedSpan | null {
+  const a = positions.get(colStart)
+  const b = positions.get(colEnd)
+  if (a == null || b == null) return null
+  const lo = Math.min(a, b)
+  const hi = Math.max(a, b)
+  const within = visibleCols.filter((c) => {
+    const p = positions.get(c.id)
+    return p != null && p >= lo && p <= hi
+  })
+  if (within.length === 0) return null
+  const startIdx = visibleCols.findIndex((c) => c.id === within[0].id)
+  const endIdx = visibleCols.findIndex((c) => c.id === within[within.length - 1].id)
+  return { startIdx, endIdx }
+}
+
+// ── Grouping layout ──────────────────────────────────────────────────────────
+
+/**
+ * Gather an ordered list into blocks keyed by `group`. All members of a group
+ * are collected into one block (so e.g. all "Fae" rows sit together), and
+ * blocks are emitted in order of each group's first appearance. Ungrouped
+ * items each form their own solo block.
+ */
+function gatherBlocks<T>(items: T[], groupOf: (t: T) => string | undefined): Array<{ group: string | null; members: T[] }> {
+  const order: string[] = []
+  const map = new Map<string, { group: string | null; members: T[] }>()
+  let solo = 0
+  for (const item of items) {
+    const g = groupOf(item)
+    const key = g ?? `__solo_${solo++}`
+    if (!map.has(key)) {
+      order.push(key)
+      map.set(key, { group: g ?? null, members: [] })
+    }
+    map.get(key)!.members.push(item)
+  }
+  return order.map((k) => map.get(k)!)
+}
+
+export type ColSlot =
+  | {
+      kind: 'col'
+      index: number
+      unit: TimelineUnit
+      /** How many groups sit above this column (0 = top level). */
+      depth: number
+    }
+  /** A whole collapsed group, drawn as one narrow column. */
+  | { kind: 'colGroup'; index: number; node: ColumnGroup; members: TimelineUnit[] }
+
+export interface ColHeader {
+  node: ColumnGroup
+  /** The header row this sits on: 0 = topmost. Equal to the group's depth in the tree. */
+  depth: number
+  startIndex: number
+  span: number
+  collapsed: boolean
+}
+
+export interface ColumnLayout {
+  slots: ColSlot[]
+  /**
+   * Header cells by row — index 0 is the topmost row. Its length is how many header
+   * rows the board needs above the column labels: 0 for a flat board, so a project
+   * that uses one level never gives up any space to the others.
+   */
+  headersByDepth: ColHeader[][]
+  /** Visible unit id → slot index (collapsed members map to their group's slot). */
+  slotOfUnit: Map<string, number>
+  /** Number of header rows above the column labels (0 = flat). */
+  depth: number
+}
+
+export function buildColumnLayout(
+  board: Board,
+  timeline: TimelineUnit[],
+  colGroups: ColumnGroup[] = []
+): ColumnLayout {
+  const tree = buildColumnTree(colGroups, timeline)
+  const hidden = new Set(board.hiddenCols)
+  const collapsed = new Set(board.collapsedColGroups)
+
+  // The visible columns under each group, so a group whose columns are all hidden
+  // can drop out entirely instead of leaving an empty header.
+  const leaves = new Map<string, TimelineUnit[]>()
+  const leavesUnder = (nodeId: string): TimelineUnit[] => {
+    const known = leaves.get(nodeId)
+    if (known) return known
+    const out: TimelineUnit[] = []
+    for (const item of tree.childrenOf(nodeId)) {
+      if (item.kind === 'unit') {
+        if (!hidden.has(item.unit.id)) out.push(item.unit)
+      } else {
+        out.push(...leavesUnder(item.node.id))
+      }
+    }
+    leaves.set(nodeId, out)
+    return out
+  }
+
+  const slots: ColSlot[] = []
+  const headersByDepth: ColHeader[][] = []
+  const slotOfUnit = new Map<string, number>()
+  const addHeader = (h: ColHeader): void => {
+    while (headersByDepth.length <= h.depth) headersByDepth.push([])
+    headersByDepth[h.depth].push(h)
+  }
+
+  const walk = (parentId: string | null, depth: number): void => {
+    for (const item of tree.childrenOf(parentId)) {
+      if (item.kind === 'unit') {
+        if (hidden.has(item.unit.id)) continue
+        const index = slots.length
+        slots.push({ kind: 'col', index, unit: item.unit, depth })
+        slotOfUnit.set(item.unit.id, index)
+        continue
+      }
+      const members = leavesUnder(item.node.id)
+      if (members.length === 0) continue
+      const startIndex = slots.length
+      if (collapsed.has(item.node.id)) {
+        // A collapsed group is one slot whatever is inside it, nested groups included.
+        slots.push({ kind: 'colGroup', index: startIndex, node: item.node, members })
+        members.forEach((m) => slotOfUnit.set(m.id, startIndex))
+        addHeader({ node: item.node, depth, startIndex, span: 1, collapsed: true })
+      } else {
+        walk(item.node.id, depth + 1)
+        addHeader({ node: item.node, depth, startIndex, span: slots.length - startIndex, collapsed: false })
+      }
+    }
+  }
+  walk(null, 0)
+
+  return { slots, headersByDepth, slotOfUnit, depth: headersByDepth.length }
+}
+
+export type RowLine =
+  | { kind: 'row'; index: number; char: Character; group: string | null }
+  /** The built-in Manuscript row (#204) — always line 0 when shown. */
+  | { kind: 'manuscript'; index: number }
+  | { kind: 'groupHeader'; index: number; group: string }
+  | { kind: 'groupRow'; index: number; group: string; members: Character[] }
+
+export interface RowLayout {
+  lines: RowLine[]
+  /** Character id → line index (collapsed members map to their group's row line). */
+  lineOfChar: Map<string, number>
+  hasGroups: boolean
+}
+
+/** Top-level block key for a row block: group label, or the char id when ungrouped. */
+function rowBlockKey(block: { group: string | null; members: Character[] }): string {
+  return block.group ?? block.members[0].id
+}
+
+export function buildRowLayout(board: Board, characters: Character[]): RowLayout {
+  const visible = visibleRows(board, characters)
+  // Members within a group follow `visible` (rowOrder then name); blocks are
+  // gathered together, then sequenced by `rowGroupOrder` (stable for the rest).
+  const gathered = gatherBlocks(visible, (c) => c.group)
+  const goIndex = (key: string): number => {
+    const i = board.rowGroupOrder.indexOf(key)
+    return i < 0 ? Infinity : i
+  }
+  // Plot blocks always sort above character blocks (Issue #119), regardless of
+  // `rowGroupOrder` — so the high-level planning threads stay pinned at the top
+  // even after the order is hand-edited. Within each kind the usual order holds.
+  const kindRank = (b: { members: Character[] }): number => (isPlotRow(b.members[0]) ? 0 : 1)
+  const blocks = gathered
+    .map((b, i) => ({ b, i }))
+    .sort(
+      (x, y) =>
+        kindRank(x.b) - kindRank(y.b) ||
+        goIndex(rowBlockKey(x.b)) - goIndex(rowBlockKey(y.b)) ||
+        x.i - y.i
+    )
+    .map((o) => o.b)
+
+  const lines: RowLine[] = []
+  const lineOfChar = new Map<string, number>()
+  let hasGroups = false
+
+  for (const block of blocks) {
+    if (block.group != null) {
+      hasGroups = true
+      const collapsed = board.collapsedRowGroups.includes(block.group)
+      if (collapsed) {
+        const index = lines.length
+        lines.push({ kind: 'groupRow', index, group: block.group, members: block.members })
+        block.members.forEach((c) => lineOfChar.set(c.id, index))
+      } else {
+        lines.push({ kind: 'groupHeader', index: lines.length, group: block.group })
+        for (const char of block.members) {
+          const index = lines.length
+          lines.push({ kind: 'row', index, char, group: block.group })
+          lineOfChar.set(char.id, index)
+        }
+      }
+    } else {
+      const char = block.members[0]
+      const index = lines.length
+      lines.push({ kind: 'row', index, char, group: null })
+      lineOfChar.set(char.id, index)
+    }
+  }
+
+  return { lines, lineOfChar, hasGroups }
+}
+
+/** First index in a non-decreasing array whose value is >= target. */
+function lowerBound(sorted: number[], target: number): number {
+  let lo = 0
+  let hi = sorted.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (sorted[mid] < target) lo = mid + 1
+    else hi = mid
+  }
+  return lo
+}
+
+/**
+ * Visible units within a card's [colStart..colEnd] range, in display order.
+ *
+ * `visible` is already in ascending full-order position and `visPositions` holds
+ * those positions in step, so the range is a binary-search slice rather than a
+ * scan of every column — O(log cols) per card instead of O(cols) (#132).
+ */
+function unitsInSpan(
+  colStart: string,
+  colEnd: string,
+  visible: TimelineUnit[],
+  positions: Map<string, number>,
+  visPositions: number[]
+): TimelineUnit[] {
+  const a = positions.get(colStart)
+  const b = positions.get(colEnd)
+  if (a == null || b == null) return []
+  const lo = Math.min(a, b)
+  const hi = Math.max(a, b)
+  return visible.slice(lowerBound(visPositions, lo), lowerBound(visPositions, hi + 1))
+}
+
+/**
+ * Space an image card's frame takes beyond its picture (Issue #218): its 3px
+ * padding and 2px border, top and bottom. Kept in step with `.board-card.image-card`.
+ */
+export const IMAGE_CARD_CHROME = 10
+
+/**
+ * Outer height of an image card on the board (#218): the picture at its
+ * configured maximum, scaled by zoom, plus a one-line caption when the title
+ * sits below it, plus the frame. Pure, so a row's height is known before any
+ * image has loaded — the row window needs exact offsets.
+ */
+export function imageCardHeight(
+  maxHeight: number,
+  zoom: number,
+  title: 'right' | 'below' | 'none',
+  cardFont: number
+): number {
+  const picture = Math.round(maxHeight * zoom)
+  // The title's line box (line-height 1.25) plus the gap above it.
+  const caption = title === 'below' ? Math.ceil(cardFont * 1.25) + 3 : 0
+  return picture + caption + IMAGE_CARD_CHROME
+}
+
+export interface PlacedCard {
+  card: Card
+  note: Note | undefined
+  lineIndex: number
+  startSlot: number
+  endSlot: number
+  colour: string
+  /**
+   * Which level within the row this card sits on (Issue #66).
+   *
+   * 0 for a card that shares its span with nothing. Cards on the same row whose
+   * column spans overlap get successive levels and are drawn stacked, so a cell
+   * can hold more than one card instead of them landing on top of each other.
+   */
+  stackIndex: number
+}
+
+export interface BoardLayout {
+  cols: ColumnLayout
+  rows: RowLayout
+  fullCards: PlacedCard[]
+  /**
+   * Marker counts for collapsed regions, keyed `lineIndex:slotIndex`. A card
+   * counts in every collapsed cell its span covers, so a spanning card is not
+   * missed by the cells after its first (#161).
+   */
+  markers: Map<string, number>
+  /**
+   * Cards drawn read-only inside collapsed cells where they are the only card
+   * (#161), in place of a "1" marker. Each spans one run of adjacent collapsed
+   * cells it alone occupies, so one card may appear as more than one entry.
+   */
+  loneCards: PlacedCard[]
+  /**
+   * How many stack levels each row line needs (Issue #66). Keyed by
+   * `lineIndex`; absent means one. The grid uses it to grow the row track.
+   */
+  stackDepth: Map<number, number>
+  /**
+   * Row lines holding at least one image card (Issue #218), shown or lone. The
+   * grid gives these lines the taller image card height, worked out rather than
+   * measured, so the row window's offsets stay exact.
+   */
+  imageLines: Set<number>
+  /** The Manuscript row's cells (#204); null when the row isn't shown. */
+  manuscript: ManuscriptLayout | null
+}
+
+/** A Manuscript-row cell placed on the board's slots (#204). */
+export interface PlacedManuscriptCell extends ManuscriptCell {
+  key: string
+  startSlot: number
+  endSlot: number
+  /**
+   * Every slot it covers is a collapsed group, so it is drawn as part of that
+   * group's collapsed cell — counted or shown as a lone card — not on its own.
+   */
+  folded: boolean
+  /** A card already holds this cell's prose; it is drawn instead of the empty cell. */
+  filled: boolean
+}
+
+export interface ManuscriptLayout {
+  lineIndex: number
+  /** Cells with at least one visible column, in board order. */
+  cells: PlacedManuscriptCell[]
+  /**
+   * Collapsed-group slots that an unfolded cell spans across — a Novel cell over
+   * a collapsed Chapter. The cell is drawn over them, so they get no collapsed
+   * cell of their own on this row.
+   */
+  coveredSlots: Set<number>
+}
+
+/** Put the Manuscript row on top of the rows, shifting every other line down one. */
+function withManuscriptLine(rows: RowLayout): RowLayout {
+  const lines: RowLine[] = [
+    { kind: 'manuscript', index: 0 },
+    ...rows.lines.map((line) => ({ ...line, index: line.index + 1 }))
+  ]
+  const lineOfChar = new Map([...rows.lineOfChar].map(([id, i]) => [id, i + 1]))
+  lineOfChar.set(MANUSCRIPT_ROW_ID, 0)
+  return { lines, lineOfChar, hasGroups: rows.hasGroups }
+}
+
+export const markerKey = (lineIndex: number, slotIndex: number): string => `${lineIndex}:${slotIndex}`
+
+/**
+ * Assign each card on a row a stack level, so overlapping cards sit above one
+ * another rather than on top of each other (Issue #66).
+ *
+ * Classic greedy interval colouring: take the cards left to right and drop each
+ * onto the first level whose previous card has already ended. Cards that do not
+ * overlap therefore stay on level 0 and a board that never stacks looks exactly
+ * as it did before.
+ *
+ * Mutates `stackIndex` in place and returns the depth needed.
+ */
+function assignStackLevels(cards: PlacedCard[]): number {
+  const ordered = [...cards].sort((a, b) => a.startSlot - b.startSlot || a.endSlot - b.endSlot)
+  /** Last occupied slot on each level. */
+  const levelEnds: number[] = []
+
+  for (const pc of ordered) {
+    let level = levelEnds.findIndex((end) => end < pc.startSlot)
+    if (level === -1) level = levelEnds.length
+    levelEnds[level] = pc.endSlot
+    pc.stackIndex = level
+  }
+  return Math.max(1, levelEnds.length)
+}
+
+/**
+ * Compute the full board layout: column slots/headers, row lines, placed cards,
+ * and marker counts for cards that fall inside a collapsed group.
+ *
+ * `manuscriptLevel` is the project's Manuscript-row depth (#204); null, or a
+ * board that hides the row, leaves it out.
+ */
+export function buildBoardLayout(
+  board: Board,
+  characters: Character[],
+  timeline: TimelineUnit[],
+  notes: Note[],
+  colGroups: ColumnGroup[] = [],
+  manuscriptLevel: number | null = null
+): BoardLayout {
+  const cols = buildColumnLayout(board, timeline, colGroups)
+  const showManuscript = manuscriptLevel !== null && !board.hideManuscriptRow
+  const baseRows = buildRowLayout(board, characters)
+  const rows = showManuscript ? withManuscriptLine(baseRows) : baseRows
+  const cells = showManuscript ? manuscriptCells(colGroups, timeline, manuscriptLevel) : []
+  const cellByKey = new Map(cells.map((c) => [cellKey(c.ref), c]))
+  const positions = timelinePositions(timeline, colGroups)
+  const visible = visibleColumns(board, timeline, colGroups)
+  // Lookups built once, so the per-card loop stays O(1) in notes and O(log cols)
+  // in columns rather than scanning both for every card (#132).
+  const visPositions = visible.map((u) => positions.get(u.id)!)
+  const noteByUid = new Map(notes.map((n) => [n.uid, n]))
+  const charById = new Map(characters.map((c) => [c.id, c]))
+  const collapsedColSlot = new Set(
+    cols.slots.filter((s) => s.kind === 'colGroup').map((s) => s.index)
+  )
+  // The Manuscript row has no character to take a colour from (#204); it has a
+  // theme colour of its own.
+  const colourOf = (rowId: string): string =>
+    rowId === MANUSCRIPT_ROW_ID ? 'var(--manuscript-colour)' : (charById.get(rowId)?.colour ?? '#888')
+
+  const fullCards: PlacedCard[] = []
+  const markers = new Map<string, number>()
+  const addMarker = (line: number, slot: number): void => {
+    const k = markerKey(line, slot)
+    markers.set(k, (markers.get(k) ?? 0) + 1)
+  }
+  /** Cards that fell into collapsed cells, with the collapsed slots they cover. */
+  const collapsedHits: { card: Card; lineIndex: number; slots: number[] }[] = []
+
+  for (const stored of board.cards) {
+    // A manuscript card spans its cell as the columns stand now, not where it
+    // sat when created; one whose cell is not at the current level isn't drawn.
+    let card = stored
+    const manuscript = isManuscriptCard(stored)
+    if (manuscript) {
+      const cell = stored.cell && cellByKey.get(cellKey(stored.cell))
+      if (!cell) continue
+      card = { ...stored, colStart: cell.unitIds[0], colEnd: cell.unitIds[cell.unitIds.length - 1] }
+    }
+    const lineIndex = rows.lineOfChar.get(card.rowId)
+    if (lineIndex == null) continue // character hidden
+    const within = unitsInSpan(card.colStart, card.colEnd, visible, positions, visPositions)
+    if (within.length === 0) continue // whole span hidden
+
+    const slotIdxs = within.map((u) => cols.slotOfUnit.get(u.id)!).filter((i) => i != null)
+    if (slotIdxs.length === 0) continue
+    const startSlot = Math.min(...slotIdxs)
+    const endSlot = Math.max(...slotIdxs)
+
+    const rowCollapsed = rows.lines[lineIndex].kind === 'groupRow'
+    // A manuscript cell is coarser than a collapse inside it (a Novel over a
+    // folded Chapter), so it folds away only once every slot it covers has.
+    const colCollapsed = manuscript
+      ? slotIdxs.every((i) => collapsedColSlot.has(i))
+      : slotIdxs.some((i) => collapsedColSlot.has(i))
+
+    if (rowCollapsed || colCollapsed) {
+      // A collapsed row hides the whole card, so it counts across its span; on
+      // an open row only the collapsed columns it crosses are summarised.
+      const slots = [...new Set(slotIdxs)]
+        .filter((i) => rowCollapsed || collapsedColSlot.has(i))
+        .sort((a, b) => a - b)
+      slots.forEach((i) => addMarker(lineIndex, i))
+      collapsedHits.push({ card, lineIndex, slots })
+    } else {
+      fullCards.push({
+        card,
+        note: noteByUid.get(card.noteUid),
+        lineIndex,
+        startSlot,
+        endSlot,
+        colour: colourOf(card.rowId),
+        stackIndex: 0
+      })
+    }
+  }
+
+  // Stack levels are per row line, so each line is coloured independently.
+  const stackDepth = new Map<number, number>()
+  const byLine = new Map<number, PlacedCard[]>()
+  for (const pc of fullCards) {
+    const list = byLine.get(pc.lineIndex)
+    if (list) list.push(pc)
+    else byLine.set(pc.lineIndex, [pc])
+  }
+  for (const [lineIndex, cards] of byLine) {
+    const depth = assignStackLevels(cards)
+    if (depth > 1) stackDepth.set(lineIndex, depth)
+  }
+
+  // A card alone in a collapsed cell is shown rather than counted (#161). Runs
+  // of adjacent cells it alone fills merge into one card, so a chapter card
+  // across two collapsed chapters reads as one card, not two.
+  const loneCards: PlacedCard[] = []
+  for (const hit of collapsedHits) {
+    let runStart = -1
+    let prev = -1
+    const flush = (): void => {
+      if (runStart === -1) return
+      loneCards.push({
+        card: hit.card,
+        note: noteByUid.get(hit.card.noteUid),
+        lineIndex: hit.lineIndex,
+        startSlot: runStart,
+        endSlot: prev,
+        colour: colourOf(hit.card.rowId),
+        stackIndex: 0
+      })
+      runStart = -1
+    }
+    for (const slot of hit.slots) {
+      const alone = markers.get(markerKey(hit.lineIndex, slot)) === 1
+      if (!alone || slot !== prev + 1) flush()
+      if (alone && runStart === -1) runStart = slot
+      prev = slot
+    }
+    flush()
+  }
+
+  let manuscriptLayout: ManuscriptLayout | null = null
+  if (showManuscript) {
+    const filled = new Set(
+      fullCards.flatMap((pc) => (isManuscriptCard(pc.card) && pc.card.cell ? [cellKey(pc.card.cell)] : []))
+    )
+    const placed: PlacedManuscriptCell[] = []
+    const coveredSlots = new Set<number>()
+    for (const cell of cells) {
+      const within = unitsInSpan(
+        cell.unitIds[0],
+        cell.unitIds[cell.unitIds.length - 1],
+        visible,
+        positions,
+        visPositions
+      )
+      if (within.length === 0) continue // every column of the cell is hidden
+      const slots = within.map((u) => cols.slotOfUnit.get(u.id)!)
+      const startSlot = Math.min(...slots)
+      const endSlot = Math.max(...slots)
+      const folded = slots.every((i) => collapsedColSlot.has(i))
+      if (!folded) slots.filter((i) => collapsedColSlot.has(i)).forEach((i) => coveredSlots.add(i))
+      const key = cellKey(cell.ref)
+      placed.push({ ...cell, key, startSlot, endSlot, folded, filled: filled.has(key) })
+    }
+    manuscriptLayout = { lineIndex: 0, cells: placed, coveredSlots }
+  }
+
+  const imageLines = new Set<number>()
+  for (const pc of fullCards) if (pc.note?.image) imageLines.add(pc.lineIndex)
+  for (const pc of loneCards) if (pc.note?.image) imageLines.add(pc.lineIndex)
+
+  return { cols, rows, fullCards, markers, loneCards, stackDepth, imageLines, manuscript: manuscriptLayout }
+}
+
+// ── Reordering (custom row/group sort, persisted in board JSON) ──────────────
+
+/**
+ * New `rowOrder` after moving `draggedId` to sit immediately before
+ * `targetId`. Only reorders within the same group; cross-group drops are a
+ * no-op (regrouping is done by editing the character's `group`). Returns the
+ * full visible order so the saved `rowOrder` is authoritative.
+ */
+export function reorderRowMember(
+  board: Board,
+  characters: Character[],
+  draggedId: string,
+  targetId: string
+): string[] {
+  const visible = visibleRows(board, characters)
+  const dragged = visible.find((c) => c.id === draggedId)
+  const target = visible.find((c) => c.id === targetId)
+  if (!dragged || !target || dragged.id === target.id) return board.rowOrder
+  if ((dragged.group ?? null) !== (target.group ?? null)) return board.rowOrder
+
+  const ids = visible.map((c) => c.id).filter((id) => id !== draggedId)
+  const at = ids.indexOf(targetId)
+  if (at < 0) return board.rowOrder
+  ids.splice(at, 0, draggedId)
+  return ids
+}
+
+/** Top-level block keys (group labels + ungrouped char ids) in display order. */
+export function orderedRowBlockKeys(board: Board, characters: Character[]): string[] {
+  const { lines } = buildRowLayout(board, characters)
+  const keys: string[] = []
+  for (const line of lines) {
+    if (line.kind === 'groupHeader' || line.kind === 'groupRow') keys.push(line.group)
+    else if (line.kind === 'row' && line.group == null) keys.push(line.char.id)
+  }
+  return keys
+}
+
+/**
+ * New `rowGroupOrder` after moving the `draggedKey` block to sit immediately
+ * before the `targetKey` block.
+ */
+export function reorderRowBlocks(
+  board: Board,
+  characters: Character[],
+  draggedKey: string,
+  targetKey: string
+): string[] {
+  if (draggedKey === targetKey) return board.rowGroupOrder
+  const keys = orderedRowBlockKeys(board, characters).filter((k) => k !== draggedKey)
+  const at = keys.indexOf(targetKey)
+  if (at < 0) return board.rowGroupOrder
+  keys.splice(at, 0, draggedKey)
+  return keys
+}

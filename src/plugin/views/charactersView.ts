@@ -1,0 +1,225 @@
+import { Component, MarkdownRenderer } from 'obsidian'
+import type { BoardData } from '@shared/ipc'
+import type { Character } from '@shared/types'
+import { buildGraph } from '@shared/graph'
+import { viewMembers } from '@shared/selection'
+import { rowLabel } from '@shared/project'
+import { isEmptyEntityBody } from '@shared/entityBody'
+import { pluralize } from '@renderer/lib/text'
+import { boardMembers } from '@renderer/components/board/grid-utils'
+import { api } from '../../storyline/preload'
+import type { ProjectStore } from '../store'
+import { confirmAction } from '../ui/prompt'
+import { el } from '../ui/dom'
+import { renderCharacterForm } from '../forms'
+import { entityPath } from '../notes'
+import { ProjectView } from './projectView'
+
+export const CHARACTERS_VIEW = 'zyx-plot-characters'
+
+type Where = 'all' | 'board' | 'tree' | 'reference'
+const FILTERS: { key: Where; label: string; hint: string }[] = [
+  { key: 'all', label: 'All', hint: 'Every character in this board’s folder' },
+  { key: 'board', label: 'On board', hint: 'Rows on this board' },
+  { key: 'tree', label: 'On a tree', hint: 'On at least one family tree' },
+  { key: 'reference', label: 'Reference', hint: 'Neither on the board nor on a tree' }
+]
+
+/**
+ * StoryLine's Characters tab (CharacterEditor.tsx): three columns — the list,
+ * the selected character's properties, and their note (the file's body).
+ * "Edit note" opens the character file as a normal Obsidian note in a tab on
+ * the right, beside this one.
+ */
+export class CharactersView extends ProjectView {
+  protected readonly title = 'characters'
+  protected readonly navTab = 'characters' as const
+  private query = ''
+  private where: Where = 'all'
+  private selectedId: string | null = null
+  private creating = false
+  /** The form is kept across refreshes so typing isn't lost when the project reloads. */
+  private form: { key: string; el: HTMLElement } | null = null
+  private notesOwner: Component | null = null
+
+  getViewType(): string {
+    return CHARACTERS_VIEW
+  }
+  override getIcon(): string {
+    return 'users'
+  }
+
+  override getState(): Record<string, unknown> {
+    return { ...super.getState(), characterId: this.selectedId }
+  }
+  override async setState(state: { root?: string; boardId?: string | null; characterId?: string | null }, result: Parameters<ProjectView['setState']>[1]): Promise<void> {
+    if (typeof state.characterId === 'string') this.selectedId = state.characterId
+    await super.setState(state, result)
+  }
+
+  private select(id: string | null, creating = false): void {
+    this.selectedId = id
+    this.creating = creating
+    this.app.workspace.requestSaveLayout()
+    this.refresh()
+  }
+
+  protected draw(container: HTMLElement, store: ProjectStore, data: BoardData): void {
+    const characters = data.characters
+    const selected = characters.find((c) => c.id === this.selectedId) ?? null
+    if (this.selectedId && !selected) this.selectedId = null
+
+    const layout = container.createDiv({ cls: 'editor-layout character-layout' })
+    this.drawList(layout.createEl('aside', { cls: 'entity-list' }), store, data)
+
+    const formCol = layout.createEl('section', { cls: 'entity-form' })
+    const editing = this.creating || selected !== null
+    if (!editing) {
+      this.form = null
+      formCol.createEl('p', { cls: 'muted', text: 'Select a character or add a new one.' })
+    } else {
+      const key = `${data.board.id}:${this.creating ? 'new' : selected!.id}`
+      if (this.form?.key !== key) {
+        const formEl = document.createElement('div')
+        renderCharacterForm(formEl, store, data.board.id, this.creating ? null : selected, false, {
+          onSaved: () => {
+            // A new character goes back to "nothing selected", as in StoryLine;
+            // a rename may have changed the id, so look it up by name.
+            if (this.creating) this.select(null)
+            else if (!store.board(data.board.id)?.characters.some((c) => c.id === this.selectedId)) this.select(null)
+          },
+          onCancel: this.creating ? () => this.select(null) : undefined,
+          onDelete: selected ? () => void this.deleteCharacter(store, data.board.id, selected) : undefined
+        })
+        this.form = { key, el: formEl }
+      }
+      formCol.append(this.form.el)
+    }
+
+    const notesCol = layout.createEl('section', { cls: 'character-notes' })
+    if (selected && !this.creating) this.drawNotes(notesCol, store, data.board.id, selected)
+  }
+
+  private drawList(list: HTMLElement, store: ProjectStore, data: BoardData): void {
+    const characters = data.characters
+    const ro = store.readOnly
+    const word = store.snapshot ? rowLabel(store.snapshot.project) : 'Character'
+    const onBoard = new Set(boardMembers(data.board, characters).map((c) => c.id))
+    const onTree = new Set<string>()
+    const graph = buildGraph(characters)
+    for (const view of data.views) for (const id of viewMembers(graph, view)) onTree.add(id)
+    const counts = { all: characters.length, board: 0, tree: 0, reference: 0 }
+    for (const c of characters) {
+      const b = onBoard.has(c.id)
+      const t = onTree.has(c.id)
+      if (b) counts.board++
+      if (t) counts.tree++
+      if (!b && !t) counts.reference++
+    }
+
+    const head = list.createDiv({ cls: 'entity-list-head' })
+    head.createEl('h2', { text: pluralize(word) })
+    const actions = head.createDiv({ cls: 'entity-list-actions' })
+    const add = actions.createEl('button', { text: '+ Add' })
+    add.disabled = ro
+    add.addEventListener('click', () => this.select(null, true))
+    const many = actions.createEl('button', { text: '+ Add multiple' })
+    many.disabled = ro
+    many.addEventListener('click', () => this.plugin.forms.addCharacters(store, data.board.id))
+
+    const search = list.createEl('input', { cls: 'search', attr: { type: 'search', placeholder: `Search ${pluralize(word).toLowerCase()}…` } })
+    search.value = this.query
+    const chips = list.createDiv({ cls: 'tag-filter' })
+    for (const f of FILTERS) {
+      chips.append(
+        el('button', {
+          cls: ['tag-chip', this.where === f.key && 'is-active'],
+          text: `${f.label} (${counts[f.key]})`,
+          title: f.hint,
+          on: {
+            click: () => {
+              this.where = f.key
+              this.refresh()
+            }
+          }
+        })
+      )
+    }
+    const ul = list.createEl('ul')
+    const matches = (c: Character): boolean => {
+      const b = onBoard.has(c.id)
+      const t = onTree.has(c.id)
+      if (this.where === 'board' && !b) return false
+      if (this.where === 'tree' && !t) return false
+      if (this.where === 'reference' && (b || t)) return false
+      const q = this.query.trim().toLowerCase()
+      return !q || c.name.toLowerCase().includes(q)
+    }
+    const drawItems = (): void => {
+      ul.empty()
+      const shown = characters.filter(matches)
+      if (shown.length === 0) {
+        ul.append(
+          el('p', {
+            cls: 'muted',
+            text: characters.length === 0 ? 'No characters yet.' : this.where === 'reference' ? 'Every character is on the board or a tree.' : 'No character matches this filter.'
+          })
+        )
+        return
+      }
+      for (const c of shown) {
+        ul.append(
+          el('li', {}, [
+            el('button', { cls: ['entity-row', c.id === this.selectedId && !this.creating && 'active'], on: { click: () => this.select(c.id) } }, [
+              el('span', { cls: 'swatch', style: { background: c.colour } }),
+              el('span', { text: c.name }),
+              c.hasNote ? el('span', { cls: 'entity-note-icon', text: '📝', title: `${c.name} has a note` }) : null,
+              !onBoard.has(c.id) && !onTree.has(c.id) ? el('span', { cls: 'muted small', text: 'ref', title: 'Not on the board or any tree' }) : null
+            ])
+          ])
+        )
+      }
+    }
+    search.addEventListener('input', () => {
+      this.query = search.value
+      drawItems()
+    })
+    drawItems()
+  }
+
+  /** The character's note: their file's body, rendered; Edit opens it in Obsidian beside this tab. */
+  private drawNotes(col: HTMLElement, store: ProjectStore, boardId: string, c: Character): void {
+    const path = entityPath(store.root, boardId, 'character', c.id)
+    const head = col.createDiv({ cls: 'character-notes-head' })
+    head.createEl('h2', { text: 'Notes' })
+    const edit = head.createEl('button', { text: c.hasNote ? 'Edit note' : 'Write a note' })
+    edit.disabled = store.readOnly
+    edit.addEventListener('click', () => void this.plugin.notes.openFile(path))
+    const body = col.createDiv({ cls: 'character-notes-body markdown-rendered' })
+    if (this.notesOwner) this.removeChild(this.notesOwner)
+    const owner = new Component()
+    this.notesOwner = this.addChild(owner)
+    api
+      .getEntityBody(store.root, boardId, 'character', c.id)
+      .then(async (md) => {
+        if (isEmptyEntityBody(md)) {
+          body.createEl('p', { cls: 'muted', text: `No note for ${c.name} yet. “Write a note” opens their file in Obsidian.` })
+          return
+        }
+        await MarkdownRenderer.render(this.app, md, body, path, owner)
+      })
+      .catch((err) => body.setText(`Could not read the note: ${err instanceof Error ? err.message : String(err)}`))
+  }
+
+  private async deleteCharacter(store: ProjectStore, boardId: string, c: Character): Promise<void> {
+    const ok = await confirmAction(this.app, {
+      title: 'Delete character',
+      message: `Delete "${c.name}"? This also removes its cards from this board.`,
+      cta: 'Delete',
+      danger: true
+    })
+    if (!ok) return
+    await store.mutate((root) => api.deleteCharacter(root, boardId, c.id))
+    this.select(null)
+  }
+}
