@@ -184,7 +184,8 @@ async function readChanges(root: string, changes: ProjectChange[]): Promise<Proj
   try {
     return await loadChanges(root, changes)
   } catch {
-    await new Promise<void>((r) => setTimeout(r, RETRY_MS))
+    // Zyx Plot: window.setTimeout (popout windows; tests/setup.ts gives Node a `window`).
+    await new Promise<void>((r) => window.setTimeout(r, RETRY_MS))
     return loadChanges(root, changes)
   }
 }

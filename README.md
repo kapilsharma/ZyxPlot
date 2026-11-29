@@ -56,7 +56,7 @@ Keep the board short and high level, and put the details in the note. Because ca
   </tr>
 </table>
 
-Each project has its own settings (above): column levels, row labels, card statuses and more. Settings for the whole plugin are in Obsidian's **Settings → Zyx Plot**.
+Each project has its own settings (above): column levels, row labels, card statuses and more. Settings for the whole plugin are in Obsidian's **Settings → Zyx Plot**, and Obsidian's settings search finds them.
 
 ## Status
 
@@ -71,8 +71,8 @@ Each project has its own settings (above): column levels, row labels, card statu
   and the Notes tab (Obsidian's file explorer and search replace it).
 - **No React.** Plain TypeScript keeps the plugin small (no UI framework bundled), and Obsidian already
   provides the editor, Markdown rendering and popups that React drew in StoryLine.
-- **Known limits:** dragging doesn't work on touch screens; not yet tested on very large projects;
-  some visual differences from StoryLine are still being polished.
+- **Known limits:** desktop only; not yet tested on very large projects; some visual differences from
+  StoryLine are still being polished.
 - **Heads-up:** until a fix lands in StoryLine, StoryLine removes frontmatter properties added in
   Obsidian (for example `aliases`) from notes when it saves them.
 
@@ -81,7 +81,7 @@ Each project has its own settings (above): column levels, row labels, card statu
 1. In Obsidian, open **Settings → Community plugins** and select **Browse**.
 2. Search for **Zyx Plot**, then select **Install** and **Enable**.
 
-Zyx Plot needs Obsidian 1.6 or later.
+Zyx Plot needs **Obsidian 1.13 or later** and runs on **desktop only** (Windows, macOS and Linux). The board and family tree need a large screen, so it isn't offered on phones or tablets. On an older Obsidian, Obsidian installs the last version that supports it (1.0.1 for Obsidian 1.7.2 to 1.12).
 
 <details>
 <summary>Manual install</summary>
@@ -102,7 +102,7 @@ Found a problem or have an idea? Open an [issue](https://github.com/kapilsharma/
 npm install
 npm run dev        # watch build; copies into the vault named in .obsidian-plugin-dir
 npm run build      # type-check + production build
-npm test           # unit tests (Vitest)
+npm test           # unit tests (Vitest); on Windows, run from PowerShell or cmd, not Git Bash
 npm run lint
 ```
 

@@ -56,7 +56,8 @@ export async function needsMigration(root: string): Promise<boolean> {
   } catch {
     return false
   }
-  const version = typeof project.schemaVersion === 'number' ? (project.schemaVersion as number) : 1
+  // Zyx Plot: no `as number` (TypeScript already narrows it; Obsidian's lint flags the cast).
+  const version = typeof project.schemaVersion === 'number' ? project.schemaVersion : 1
   return version < SCHEMA_VERSION
 }
 
@@ -68,7 +69,8 @@ export async function migrateIfNeeded(root: string): Promise<void> {
   } catch {
     return // not a readable project — loadSnapshot will surface the error
   }
-  let version = typeof project.schemaVersion === 'number' ? (project.schemaVersion as number) : 1
+  // Zyx Plot: no `as number`, as above.
+  let version = typeof project.schemaVersion === 'number' ? project.schemaVersion : 1
 
   if (version < 2) {
     await migrateV1toV2(root, project)

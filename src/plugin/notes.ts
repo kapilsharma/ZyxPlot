@@ -346,7 +346,7 @@ export class ImagePicker extends Modal {
       actions.addButton((b) =>
         b
           .setButtonText('Make it a text card')
-          .setWarning()
+          .setDestructive()
           .onClick(() => {
             this.close()
             this.onPick(undefined)

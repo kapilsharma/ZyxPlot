@@ -320,7 +320,7 @@ export function parseCharacterCsv(text: string, existing: Character[]): ParsedCh
     }
     if (v.maidenName) ch.maidenName = v.maidenName
     for (const f of ['father', 'mother'] as const) {
-      const ref = v[f] && resolve(v[f]!, i, line, f === 'father' ? 'Father' : 'Mother')
+      const ref = v[f] && resolve(v[f], i, line, f === 'father' ? 'Father' : 'Mother')
       if (ref) ch[f] = ref
     }
     if (v.spouse) {

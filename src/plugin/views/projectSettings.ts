@@ -95,7 +95,9 @@ export class ProjectSettingsModal extends Modal {
       .setDesc('A row on top of every board for the novel itself, one cell per column at this level. Show or hide it per board with 📖.')
       .addDropdown((d) => {
         d.addOption('', 'Off')
-        levels.forEach((label, i) => d.addOption(String(i), label.trim() || (i === levels.length - 1 ? DEFAULT_TIMELINE_LABEL : `Level ${i + 1}`)))
+        for (const [i, label] of levels.entries()) {
+          d.addOption(String(i), label.trim() || (i === levels.length - 1 ? DEFAULT_TIMELINE_LABEL : `Level ${i + 1}`))
+        }
         if (meta.manuscriptLevel !== null && meta.manuscriptLevel >= levels.length) d.addOption(String(meta.manuscriptLevel), `Level ${meta.manuscriptLevel + 1}`)
         d.setValue(meta.manuscriptLevel === null ? '' : String(meta.manuscriptLevel)).onChange((v) => set('manuscriptLevel', v === '' ? null : Number(v)))
       })

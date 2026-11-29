@@ -1,6 +1,6 @@
 {
   "name": "zyx-plot",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Visual story planning in Obsidian: a characters × timeline plot grid. Compatible with ZN Story Line projects.",
   "private": true,
   "type": "module",
@@ -16,12 +16,10 @@
   "author": "Kapil Sharma",
   "license": "MIT",
   "devDependencies": {
-    "@types/js-yaml": "^3.12.10",
     "@types/node": "^24.19.2",
     "esbuild": "^0.28.2",
     "eslint": "^10.15.0",
     "gray-matter": "^4.0.3",
-    "js-yaml": "^3.14.1",
     "jsdom": "^26.1.0",
     "obsidian": "^1.8.7",
     "typescript": "~5.9.0",

@@ -72,8 +72,8 @@ export function confirmAction(
               finish(true)
               this.close()
             })
-            if (opts.danger) b.setWarning()
-            else b.setCta()
+            if (opts.danger) b.setDestructive()
+            b.setCta()
           })
       }
       override onClose(): void {

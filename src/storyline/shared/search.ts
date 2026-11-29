@@ -211,7 +211,7 @@ export function searchEntries(
 export function highlightRuns(text: string, terms: string[]): Array<{ text: string; hit: boolean }> {
   if (terms.length === 0 || !text) return [{ text, hit: false }]
   const lower = text.toLowerCase()
-  const marks: boolean[] = new Array(text.length).fill(false)
+  const marks: boolean[] = new Array<boolean>(text.length).fill(false)
 
   for (const term of terms) {
     if (!term) continue

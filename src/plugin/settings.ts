@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting } from 'obsidian'
+import { App, PluginSettingTab, type SettingDefinitionItem } from 'obsidian'
 import {
   CARD_FONT_MAX,
   CARD_FONT_MIN,
@@ -42,6 +42,21 @@ export function loadSettings(raw: unknown): ZyxSettings {
   return s
 }
 
+/** Family-tree sliders: setting key, name, min, max (step 1). */
+const TREE_SLIDERS: [keyof AppSettings & string, string, number, number][] = [
+  ['nodeWidth', 'Box width', 100, 320],
+  ['nodeHeight', 'Box height', 40, 140],
+  ['generationGap', 'Gap between generations', 40, 200],
+  ['siblingGap', 'Gap between siblings', 8, 120],
+  ['partnerGap', 'Gap between partners', 8, 120],
+  ['nodeFontSize', 'Box text size', 9, 24]
+]
+
+/**
+ * The settings tab, declared with Obsidian's settings API (1.13+), so each
+ * setting also shows up in Obsidian's settings search. Values are read from and
+ * written to `plugin.prefs` through getControlValue / setControlValue.
+ */
 export class ZyxSettingTab extends PluginSettingTab {
   constructor(
     app: App,
@@ -50,85 +65,66 @@ export class ZyxSettingTab extends PluginSettingTab {
     super(app, plugin)
   }
 
-  override display(): void {
-    const { containerEl } = this
+  override getControlValue(key: string): unknown {
+    return (this.plugin.prefs as unknown as Record<string, unknown>)[key]
+  }
+
+  override async setControlValue(key: string, value: unknown): Promise<void> {
     const s = this.plugin.prefs
-    const save = async (patch: Partial<ZyxSettings>): Promise<void> => {
-      Object.assign(s, patch)
-      await this.plugin.saveSettings()
-    }
-    containerEl.empty()
+    if (key === 'boardNoteView') s.boardNoteView = value === 'panel' ? 'panel' : 'popup'
+    else if (key === 'cardImageTitle') s.cardImageTitle = normalizeCardImageTitle(value as CardImageTitle)
+    else (s as unknown as Record<string, unknown>)[key] = value
+    await this.plugin.saveSettings()
+  }
 
-    new Setting(containerEl).setName('Board').setHeading()
-
-    new Setting(containerEl)
-      .setName('Note opened from a board')
-      .setDesc(NOTE_VIEW_DESC)
-      .addDropdown((d) =>
-        d
-          .addOption('popup', NOTE_VIEW_OPTIONS.popup)
-          .addOption('panel', NOTE_VIEW_OPTIONS.panel)
-          .setValue(s.boardNoteView)
-          .onChange((v) => save({ boardNoteView: v === 'panel' ? 'panel' : 'popup' }))
-      )
-
-    new Setting(containerEl)
-      .setName('Escape closes the side note')
-      .setDesc('Pressing Escape closes the note Zyx Plot opened to the side and returns to the board, as StoryLine’s side panel does. Not while a popup or menu is open, and not inside the editor in Vim mode.')
-      .addToggle((t) => t.setValue(s.escapeClosesSideNote).onChange((v) => save({ escapeClosesSideNote: v })))
-
-    new Setting(containerEl)
-      .setName('Card text size')
-      .setDesc(`Card font size at 100% zoom (${CARD_FONT_MIN}–${CARD_FONT_MAX} px).`)
-      .addSlider((sl) =>
-        sl
-          .setLimits(CARD_FONT_MIN, CARD_FONT_MAX, 1)
-          .setValue(s.cardFontSize)
-          .setDynamicTooltip()
-          .onChange((v) => save({ cardFontSize: v }))
-      )
-
-    new Setting(containerEl)
-      .setName('Image card height')
-      .setDesc(`Tallest a card picture is drawn, at 100% zoom (${CARD_IMAGE_HEIGHT_MIN}–${CARD_IMAGE_HEIGHT_MAX} px).`)
-      .addSlider((sl) =>
-        sl
-          .setLimits(CARD_IMAGE_HEIGHT_MIN, CARD_IMAGE_HEIGHT_MAX, 10)
-          .setValue(s.cardImageMaxHeight)
-          .setDynamicTooltip()
-          .onChange((v) => save({ cardImageMaxHeight: v }))
-      )
-
-    new Setting(containerEl).setName('Image card title').addDropdown((d) =>
-      d
-        .addOption('right', 'Beside the picture')
-        .addOption('below', 'Below the picture')
-        .addOption('none', 'Hidden')
-        .setValue(s.cardImageTitle)
-        .onChange((v) => save({ cardImageTitle: v as CardImageTitle }))
-    )
-
-    new Setting(containerEl)
-      .setName('Progress colours')
-      .setDesc('Colour of the % complete bar at 0% and at 100%.')
-      .addColorPicker((c) => c.setValue(s.progressColorStart).onChange((v) => save({ progressColorStart: v })))
-      .addColorPicker((c) => c.setValue(s.progressColorEnd).onChange((v) => save({ progressColorEnd: v })))
-
-    new Setting(containerEl).setName('Family tree').setHeading()
-    const num = (name: string, key: keyof AppSettings, min: number, max: number): void => {
-      new Setting(containerEl).setName(name).addSlider((sl) =>
-        sl
-          .setLimits(min, max, 1)
-          .setValue(s[key] as number)
-          .setDynamicTooltip()
-          .onChange((v) => save({ [key]: v }))
-      )
-    }
-    num('Box width', 'nodeWidth', 100, 320)
-    num('Box height', 'nodeHeight', 40, 140)
-    num('Gap between generations', 'generationGap', 40, 200)
-    num('Gap between siblings', 'siblingGap', 8, 120)
-    num('Gap between partners', 'partnerGap', 8, 120)
-    num('Box text size', 'nodeFontSize', 9, 24)
+  override getSettingDefinitions(): SettingDefinitionItem[] {
+    return [
+      {
+        type: 'group',
+        heading: 'Board',
+        items: [
+          {
+            name: 'Note opened from a board',
+            desc: NOTE_VIEW_DESC,
+            control: { type: 'dropdown', key: 'boardNoteView', options: NOTE_VIEW_OPTIONS }
+          },
+          {
+            name: 'Escape closes the side note',
+            desc: 'Pressing Escape closes the note Zyx Plot opened to the side and returns to the board, as StoryLine’s side panel does. Not while a popup or menu is open, and not inside the editor in Vim mode.',
+            control: { type: 'toggle', key: 'escapeClosesSideNote' }
+          },
+          {
+            name: 'Card text size',
+            desc: `Card font size at 100% zoom (${CARD_FONT_MIN}–${CARD_FONT_MAX} px).`,
+            control: { type: 'slider', key: 'cardFontSize', min: CARD_FONT_MIN, max: CARD_FONT_MAX, step: 1 }
+          },
+          {
+            name: 'Image card height',
+            desc: `Tallest a card picture is drawn, at 100% zoom (${CARD_IMAGE_HEIGHT_MIN}–${CARD_IMAGE_HEIGHT_MAX} px).`,
+            control: { type: 'slider', key: 'cardImageMaxHeight', min: CARD_IMAGE_HEIGHT_MIN, max: CARD_IMAGE_HEIGHT_MAX, step: 10 }
+          },
+          {
+            name: 'Image card title',
+            control: { type: 'dropdown', key: 'cardImageTitle', options: { right: 'Beside the picture', below: 'Below the picture', none: 'Hidden' } }
+          },
+          {
+            // Two pickers in one row, so this one is drawn by hand.
+            name: 'Progress colours',
+            desc: 'Colour of the % complete bar at 0% and at 100%.',
+            aliases: ['progress colors'],
+            render: (setting) => {
+              setting
+                .addColorPicker((c) => c.setValue(this.plugin.prefs.progressColorStart).onChange((v) => void this.setControlValue('progressColorStart', v)))
+                .addColorPicker((c) => c.setValue(this.plugin.prefs.progressColorEnd).onChange((v) => void this.setControlValue('progressColorEnd', v)))
+            }
+          }
+        ]
+      },
+      {
+        type: 'group',
+        heading: 'Family tree',
+        items: TREE_SLIDERS.map(([key, name, min, max]) => ({ name, control: { type: 'slider' as const, key, min, max, step: 1 } }))
+      }
+    ]
   }
 }

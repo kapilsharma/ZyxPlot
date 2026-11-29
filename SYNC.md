@@ -28,6 +28,17 @@ The `@shared`, `@main` and `@renderer` aliases point into it, as they do in Stor
 | `src/storyline/main/{electronShim.ts}`, `src/storyline/main/data/{io,paths}.ts` | — | Zyx Plot only |
 | `tests/storyline/**` (incl. `replies.ts`, `read-counter.ts`, `column-ipc`, `family-ipc`, `ipc-boards`, `project-index`, `search-index`) | `tests/unit/*.test.ts`, `tests/family-fixtures.ts`, `tests/fixtures/**` | verbatim, except relative imports `'../../src/` → `'../../../src/storyline/'` and the fixture path in `family-fixture-project.test.ts`; `watcher.test.ts` keeps only the `classify` tests |
 
+**Lint fixes not yet in StoryLine** (Obsidian's plugin review, 1.0.1). Two
+"verbatim" files differ from StoryLine by one line each; keep these lines when
+syncing until StoryLine has the same change:
+
+- `shared/characterImport.ts`: `resolve(v[f], …)`, without the `!`
+- `shared/search.ts`: `new Array<boolean>(text.length).fill(false)`
+
+The adapted files `migrate.ts`, `uid.ts`, `ipc.ts` and `projectIndex.ts` carry
+similar fixes (no `as number`, `crypto` instead of `globalThis.crypto`,
+`window.setTimeout`), marked `Zyx Plot:` where they are not self-explanatory.
+
 Not copied (Obsidian does the job, or not needed): the markdown renderer and editor
 helpers (`markdown`, `mdBlocks`, `mdFormat`, `blockPreview`, `wikiLinkComplete`),
 `menuBridge`, `projectGroup`, the file watcher class and own-write tracking, PDF

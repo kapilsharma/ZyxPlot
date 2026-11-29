@@ -93,7 +93,7 @@ function formActions(body: HTMLElement, saveLabel: string, onSave: () => void | 
   s.addButton((b) => b.setButtonText(saveLabel).setCta().setDisabled(readOnly).onClick(() => void onSave()))
   if (hooks.onOpenNote) s.addButton((b) => b.setButtonText('Open note').onClick(hooks.onOpenNote!))
   for (const x of hooks.extra ?? []) s.addButton((b) => b.setButtonText(x.text).setDisabled(readOnly).onClick(x.onClick))
-  if (hooks.onDelete) s.addButton((b) => b.setButtonText('Delete').setWarning().setDisabled(readOnly).onClick(hooks.onDelete!))
+  if (hooks.onDelete) s.addButton((b) => b.setButtonText('Delete').setDestructive().setDisabled(readOnly).onClick(hooks.onDelete!))
   if (hooks.onCancel) s.addButton((b) => b.setButtonText('Cancel').onClick(hooks.onCancel!))
 }
 

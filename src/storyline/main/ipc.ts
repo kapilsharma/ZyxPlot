@@ -77,7 +77,7 @@ import { applyChanges, dropIndex, indexReply, indexSnapshot, noteKeys, openIndex
 const today = (): string => new Date().toISOString().slice(0, 10)
 
 // Zyx Plot: Web Crypto's randomUUID replaces Node's (works on desktop and mobile).
-const randomUUID = (): string => globalThis.crypto.randomUUID()
+const randomUUID = (): string => crypto.randomUUID()
 
 /**
  * Zyx Plot: called when an external edit arrives (a vault event). An external
@@ -288,7 +288,8 @@ export function registerIpc(_window?: unknown): void {
     } catch {
       // Google Drive can transiently return an empty/partial file immediately
       // after a write while it syncs. Retry once after a short pause.
-      await new Promise<void>((r) => setTimeout(r, 500))
+      // Zyx Plot: window.setTimeout (popout windows; tests/setup.ts gives Node a `window`).
+      await new Promise<void>((r) => window.setTimeout(r, 500))
       return indexReply(root)
     }
   }

@@ -50,7 +50,7 @@ describe('frontmatter parity with gray-matter: edge cases', () => {
 
   it('never hands the YAML engine a carriage return (Obsidian rejects a bare \\r)', async () => {
     const { setYaml } = await import('@main/data/frontmatter')
-    const { safeDump, safeLoad } = await import('js-yaml')
+    const { safeDump, safeLoad } = await import('../yaml')
     const seen: string[] = []
     setYaml({
       parse: (text) => {
