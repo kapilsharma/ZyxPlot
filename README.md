@@ -1,14 +1,100 @@
 # Zyx Plot
 
-Visual story planning inside: a **characters × timeline** plot grid, with family trees and notes.
+Visual story planning using famous plot-grid method and more.
+
+Main board is a **characters × timeline** plot grid, with family trees and notes.
 
 Zyx Plot is the Obsidian version of [ZN Story Line](https://github.com/kapilsharma/StoryLine). A project is a plain folder of Markdown and JSON, and **the same folder opens in both apps**.
 
 > Zyx (pronounced *Ziks*) is one of the nicknames of [Zoey Nyxx](https://zoeynyxx.com), the lead character of Kapil Sharma's novels.
 
+## Screenshots
+
+The screenshots show the planning board of *Thettana, The Great Exodus*, a story that is free to read on [Wattpad](https://www.wattpad.com/story/413201580-thettana-the-great-exodus). You can also browse the [same project as a website](https://zoeynyxx.com/StoryLine/thettana/), exported from StoryLine.
+
+### Board
+
+![The board: characters as rows, chapters as columns, cards where they meet](./images/01-board.png)
+
+The board is where most of the planning happens. It uses the plot-grid method:
+
+- **Rows** are characters, or anything else you want to follow through the story.
+- **Columns** are the timeline: books, parts, chapters, scenes, or whatever unit suits you. Columns can be grouped, like "Act 1" above.
+- Both row and columns can be grouped that can collapse.
+- **Cards** sit where a row meets a column: what this character does at this point in the story.
+
+The board can also show or hide rows and columns, collapse groups, zoom in and out, mark each card's status and percent complete, add a Manuscript row, filter, and save views as presets.
+
+### Cards are notes
+
+![A card's note open beside the board](./images/02-card.png)
+
+Every card is an ordinary Markdown note. Click a card to see its note. By default it opens as a quick read-only popup. Set **Note opened from a board** to *To the side* (as in the screenshot) and the note opens in a tab beside the board, ready to edit. Press `Esc` to close it and go back to the board.
+
+Keep the board short and high level, and put the details in the note. Because cards are plain Obsidian notes, links, backlinks, search and other plugins all work on them.
+
+### Characters
+
+![The Characters tab: list, properties and notes](./images/03-character.png)
+
+- Edit a character's properties in a form, and add your own properties.
+- Keep notes about the character next to the form.
+
+### Family tree
+
+![A family tree drawn from character properties](./images/04-family-tree.png)
+
+- Set parents, partners and birth dates on characters, and Zyx Plot draws the family tree for you, with a colour for each family.
+- No birth dates? Drag people where you want them and bend the lines yourself.
+
+### Settings
+
+<table>
+  <tr>
+    <td><img src="./images/05-settings-1.png" alt="Project settings: general, project and column levels" /></td>
+    <td><img src="./images/06-settings-2.png" alt="Project settings: rows, project kind and card statuses" /></td>
+  </tr>
+</table>
+
+Each project has its own settings (above): column levels, row labels, card statuses and more. Settings for the whole plugin are in Obsidian's **Settings → Zyx Plot**.
+
 ## Status
 
-Early development. See the docs vault (`../ZyxPlotDocs`, `Status.md`) for progress.
+**Early but working (version 1).** Boards, cards, filters, presets, revision mode, the Manuscript and plot rows, Characters, Chapters, family trees and Markdown export all work. It has not yet had much real-world use, so keep a backup of projects you care about.
+
+### Compared with StoryLine
+- **Same files.** A project folder opens in both apps (StoryLine schema v4). A project saved by a newer
+  StoryLine opens read-only.
+- **Notes are ordinary Obsidian notes:** search, backlinks, graph and other plugins work on them.
+  They open in a side tab; Escape closes it.
+- **Not included:** publishing a static website (open the folder in StoryLine for that), project groups,
+  and the Notes tab (Obsidian's file explorer and search replace it).
+- **No React.** Plain TypeScript keeps the plugin small (no UI framework bundled), and Obsidian already
+  provides the editor, Markdown rendering and popups that React drew in StoryLine.
+- **Known limits:** dragging doesn't work on touch screens; not yet tested on very large projects;
+  some visual differences from StoryLine are still being polished.
+- **Heads-up:** until a fix lands in StoryLine, StoryLine removes frontmatter properties added in
+  Obsidian (for example `aliases`) from notes when it saves them.
+
+## Install
+
+1. In Obsidian, open **Settings → Community plugins** and select **Browse**.
+2. Search for **Zyx Plot**, then select **Install** and **Enable**.
+
+Zyx Plot needs Obsidian 1.6 or later.
+
+<details>
+<summary>Manual install</summary>
+
+1. Download `main.js`, `manifest.json` and `styles.css` from the latest [release](https://github.com/kapilsharma/ZyxPlot/releases).
+2. Put them in a new folder `<your vault>/.obsidian/plugins/zyx-plot/`.
+3. Reload Obsidian, then turn on **Zyx Plot** in **Settings → Community plugins**.
+
+</details>
+
+**Getting started:** right-click a folder in the file explorer and choose **New Zyx Plot project here…**. To open a project made in StoryLine, right-click its folder and choose **Open as Zyx Plot project**. The command palette also has **Zyx Plot: Open project** and **Zyx Plot: Create project…**.
+
+Found a problem or have an idea? Open an [issue](https://github.com/kapilsharma/ZyxPlot/issues).
 
 ## Development
 
