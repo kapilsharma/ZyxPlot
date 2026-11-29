@@ -53,6 +53,15 @@ const ZOOM_SAVE_DELAY = 150
 const STACK_GAP = 6
 const OVERSCAN_COLS = 6
 const OVERSCAN_ROWS = 4
+/** Card border (2px × 2) plus vertical padding (6.4px × 2); see `.board-card` in styles.css. */
+const CARD_CHROME_V = 4 + 12.8
+/** Title line height as a multiple of the card font; see `.card-title` in styles.css. */
+const CARD_TITLE_LINE_H = 1.25
+
+/** How many whole title lines fit inside a text card of height `cardH` (at least 1). */
+export function cardTitleLines(cardH: number, cardFont: number): number {
+  return Math.max(1, Math.floor((cardH - CARD_CHROME_V + 0.5) / (cardFont * CARD_TITLE_LINE_H)))
+}
 
 /** What the grid needs from the view that hosts it. */
 export interface GridHost {
@@ -702,6 +711,9 @@ export class BoardGrid {
       '--card-border': pc.colour
     }
     if (progress !== undefined) style['--pct'] = `${progress}%`
+    // Whole title lines that fit the fixed card height (border 2+2, padding 6.4+6.4),
+    // so the title ends with an ellipsis instead of a half-cut line.
+    if (!isExp && !pictured) style['--card-lines'] = String(cardTitleLines(cardH, this.cardFont))
     if (lineDepth > 1) {
       style.alignSelf = 'start'
       style.marginTop = `${STACK_GAP + pc.stackIndex * (slotH + STACK_GAP)}px`

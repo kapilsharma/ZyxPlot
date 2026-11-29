@@ -863,6 +863,9 @@
   gap: 5px;
   font-size: 13px;
   color: var(--text-dim);
+  /* "Years per row" etc. stay on one line beside their control. */
+  white-space: nowrap;
+  flex: 0 0 auto;
 }
 .zyx-plot .family-view .tree-toolbar .check input {
   width: auto;
@@ -1766,6 +1769,14 @@
 .zyx-plot .board-grid .card-title {
   line-height: 1.25;
   margin: 0;
+}
+/* A collapsed text card shows only the whole lines that fit (--card-lines is set
+   per card from its height), ending in an ellipsis rather than a half-cut line. */
+.zyx-plot .board-grid .board-card:not(.expanded) > .card-content > .card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--card-lines, 2);
+  line-clamp: var(--card-lines, 2);
 }
 /* Buttons inside the grid (a name or label with a note) behave like StoryLine's:
    they wrap, keep the surrounding font, and take no Obsidian button chrome. */
