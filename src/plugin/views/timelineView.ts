@@ -224,7 +224,7 @@ export class TimelineView extends ProjectView {
       return
     }
     if (this.form?.key !== key) {
-      const formEl = document.createElement('div')
+      const formEl = createDiv()
       const openNote = (kind: 'timeline' | 'colgroup', id: string) => () => void this.plugin.notes.openFile(entityPath(store.root, boardId, kind, id))
       if (this.creating) {
         const { kind, parent } = this.creating

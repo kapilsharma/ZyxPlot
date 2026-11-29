@@ -18,7 +18,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   opts: ElOptions = {},
   children: (Node | string | null | undefined | false)[] = []
 ): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag)
+  const node = createEl(tag)
   const cls = Array.isArray(opts.cls) ? opts.cls.filter(Boolean).join(' ') : opts.cls
   if (cls) node.className = cls
   if (opts.text !== undefined) node.textContent = opts.text
@@ -55,7 +55,7 @@ export function rafThrottle<E>(fn: (e: E) => void): { run: (e: E) => void; flush
       last = e
       if (pending) return
       pending = true
-      requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
         if (!pending) return
         pending = false
         if (last !== null) fn(last)

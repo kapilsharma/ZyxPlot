@@ -80,7 +80,7 @@ export class CharactersView extends ProjectView {
     } else {
       const key = `${data.board.id}:${this.creating ? 'new' : selected!.id}`
       if (this.form?.key !== key) {
-        const formEl = document.createElement('div')
+        const formEl = createDiv()
         renderCharacterForm(formEl, store, data.board.id, this.creating ? null : selected, false, {
           onSaved: () => {
             // A new character goes back to "nothing selected", as in StoryLine;

@@ -53,9 +53,9 @@ export class ProjectSettingsModal extends Modal {
             .addOption('popup', NOTE_VIEW_OPTIONS.popup)
             .addOption('panel', NOTE_VIEW_OPTIONS.panel)
             .setValue(plugin.prefs.boardNoteView)
-            .onChange(async (v) => {
+            .onChange((v) => {
               plugin.prefs.boardNoteView = v === 'panel' ? 'panel' : 'popup'
-              await plugin.saveSettings()
+              void plugin.saveSettings()
             })
         )
       new Setting(contentEl).setDesc('Card size, image cards, progress colours and family-tree sizes are under Obsidian’s Settings → Zyx Plot.')
@@ -125,7 +125,7 @@ export class ProjectSettingsModal extends Modal {
       new Setting(contentEl)
         .addText((t) => {
           t.setPlaceholder('🙂').setValue(s.icon).onChange((v) => (s.icon = v))
-          t.inputEl.style.width = '3.5em'
+          t.inputEl.setCssStyles({ width: '3.5em' })
         })
         .addText((t) => t.setPlaceholder('What this status means').setValue(s.label).onChange((v) => (s.label = v)))
         .addExtraButton((b) =>

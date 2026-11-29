@@ -495,7 +495,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  column-gap: 19.2px;
+  gap: 0 19.2px;
   margin: 0 0 9.6px;
 }
 .zyx-plot .card-meta-row > .card-status-select {

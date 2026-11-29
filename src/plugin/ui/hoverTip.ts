@@ -15,7 +15,7 @@ function ensure(): HTMLElement {
   if (tip && host?.isConnected) return tip
   host = document.body.createDiv({ cls: 'zyx-plot zyx-tip-host' })
   tip = host.createDiv({ cls: 'card-hover-tip', attr: { role: 'tooltip' } })
-  tip.style.display = 'none'
+  tip.setCssStyles({ display: 'none' })
   return tip
 }
 
@@ -26,24 +26,21 @@ export function showCardHoverTip(anchor: HTMLElement, text: string): void {
     if (!anchor.isConnected) return
     const t = ensure()
     t.textContent = text
-    t.style.display = ''
-    t.style.visibility = 'hidden'
+    t.setCssStyles({ display: '', visibility: 'hidden' })
     const r = anchor.getBoundingClientRect()
     const pos = placeTip(
       { left: r.left, top: r.top, width: r.width, height: r.height },
       { width: t.offsetWidth, height: t.offsetHeight },
       { width: window.innerWidth, height: window.innerHeight }
     )
-    t.style.left = `${pos.left}px`
-    t.style.top = `${pos.top}px`
-    t.style.visibility = ''
+    t.setCssStyles({ left: `${pos.left}px`, top: `${pos.top}px`, visibility: '' })
   }, HOVER_TIP_DELAY)
 }
 
 export function hideCardHoverTip(): void {
   if (timer !== null) window.clearTimeout(timer)
   timer = null
-  if (tip) tip.style.display = 'none'
+  if (tip) tip.setCssStyles({ display: 'none' })
 }
 
 /** Remove the tip host (plugin unload). */

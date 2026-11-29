@@ -10,6 +10,9 @@ on:
 
 permissions:
   contents: write
+  # Artifact attestations: lets users verify main.js and styles.css were built here.
+  id-token: write
+  attestations: write
 
 jobs:
   build:
@@ -23,6 +26,12 @@ jobs:
       # Unit tests that compare against StoryLine skip themselves when no StoryLine checkout is present.
       - run: npm test
       - run: npm run build
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            main.js
+            styles.css
       - name: Create release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

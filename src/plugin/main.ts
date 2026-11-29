@@ -45,7 +45,7 @@ export default class ZyxPlotPlugin extends Plugin {
 
     // The StoryLine-shaped data layer reaches files and YAML only through these.
     setIo(createVaultIo(this.app.vault.adapter, (path) => this.noteOwnWrite(path)))
-    setYaml({ parse: (text) => parseYaml(text), stringify: (data) => stringifyYaml(data) })
+    setYaml({ parse: (text): unknown => parseYaml(text), stringify: (data) => stringifyYaml(data) })
     this.installApiHost()
     setDocumentSink({ save: (markdown, name) => this.saveExport(markdown, name) })
     registerIpc()
@@ -175,10 +175,10 @@ export default class ZyxPlotPlugin extends Plugin {
   async openView(type: string, root: string, state: Record<string, unknown> = {}): Promise<WorkspaceLeaf> {
     const existing = this.app.workspace
       .getLeavesOfType(type)
-      .find((l) => normalize(((l.view as unknown as { root?: string | null }).root ?? '') as string) === normalize(root))
+      .find((l) => normalize((l.view as unknown as { root?: string | null }).root ?? '') === normalize(root))
     const leaf = existing ?? this.app.workspace.getLeaf('tab')
     await leaf.setViewState({ type, active: true, state: { root, ...state } })
-    this.app.workspace.revealLeaf(leaf)
+    await this.app.workspace.revealLeaf(leaf)
     return leaf
   }
 

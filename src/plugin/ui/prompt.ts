@@ -25,7 +25,7 @@ export function askText(
           t.setPlaceholder(opts.placeholder ?? '')
             .setValue(value)
             .onChange((v) => (value = v))
-          t.inputEl.style.width = '100%'
+          t.inputEl.setCssStyles({ width: '100%' })
           t.inputEl.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
               e.preventDefault()

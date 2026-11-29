@@ -55,7 +55,16 @@ export function installDomHelpers(): void {
   P.setAttr = function (this: HTMLElement, k: string, v: string) {
     this.setAttribute(k, v)
   }
+  P.setCssStyles = function (this: HTMLElement, styles: Partial<CSSStyleDeclaration>) {
+    Object.assign(this.style, styles)
+  }
+  P.setCssProps = function (this: HTMLElement, props: Record<string, string>) {
+    for (const [k, v] of Object.entries(props)) this.style.setProperty(k, v)
+  }
   const g = globalThis as unknown as Record<string, unknown>
+  // Obsidian's global createEl / createDiv: a detached element.
+  if (!g.createEl) g.createEl = (tag: string, o?: Opts | string) => apply(document.createElement(tag), o)
+  if (!g.createDiv) g.createDiv = (o?: Opts | string) => apply(document.createElement('div'), o)
   if (!g.ResizeObserver) {
     g.ResizeObserver = class {
       observe(): void {}

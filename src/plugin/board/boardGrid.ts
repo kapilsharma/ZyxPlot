@@ -1,5 +1,5 @@
 import { Menu } from 'obsidian'
-import type { Board, Card, Character, ColumnGroup } from '@shared/types'
+import type { Board, Card, Character } from '@shared/types'
 import { ROW_HEADER_W_DEFAULT, ROW_HEADER_W_MAX_FRACTION, ROW_HEADER_W_MIN } from '@shared/types'
 import type { BoardData, NewCardInput } from '@shared/ipc'
 import type { AppSettings } from '@shared/config'
@@ -126,7 +126,7 @@ export class BoardGrid {
   destroy(): void {
     this.resizeObserver.disconnect()
     if (this.zoomTimer !== null) window.clearTimeout(this.zoomTimer)
-    if (this.scrollRaf !== null) cancelAnimationFrame(this.scrollRaf)
+    if (this.scrollRaf !== null) window.cancelAnimationFrame(this.scrollRaf)
     hideCardHoverTip()
   }
 
@@ -274,7 +274,7 @@ export class BoardGrid {
   private onScroll(): void {
     hideCardHoverTip()
     if (this.scrollRaf !== null) return
-    this.scrollRaf = requestAnimationFrame(() => {
+    this.scrollRaf = window.requestAnimationFrame(() => {
       this.scrollRaf = null
       this.recomputeWindows()
     })
@@ -664,12 +664,12 @@ export class BoardGrid {
         }
       }
     })
-    if (!expanded) expand.style.display = 'none'
+    if (!expanded) expand.setCssStyles({ display: 'none' })
     head.append(expand)
     // Offer expanding only when the name is actually clipped (measured after layout).
     if (!expanded) {
-      requestAnimationFrame(() => {
-        if (nameText.isConnected && nameText.scrollHeight > nameText.clientHeight + 1) expand.style.display = ''
+      window.requestAnimationFrame(() => {
+        if (nameText.isConnected && nameText.scrollHeight > nameText.clientHeight + 1) expand.setCssStyles({ display: '' })
       })
     }
     return head
@@ -907,7 +907,7 @@ export class BoardGrid {
     const cardId = e.dataTransfer?.getData('text/plain')
     const card = this.board.cards.find((c) => c.id === cardId)
     if (!card) return
-    const fullOrder = orderedColumnIds(this.data!.timeline, this.data!.colGroups as ColumnGroup[])
+    const fullOrder = orderedColumnIds(this.data!.timeline, this.data!.colGroups)
     const a = fullOrder.indexOf(card.colStart)
     const b = fullOrder.indexOf(card.colEnd)
     const width = Math.abs(b - a)
@@ -922,7 +922,7 @@ export class BoardGrid {
     const grid = this.scrollEl
     const layout = this.layout!
     const unitIdBySlot = layout.cols.slots.map((s) => (s.kind === 'col' ? s.unit.id : null))
-    const fullOrder = orderedColumnIds(this.data!.timeline, this.data!.colGroups as ColumnGroup[])
+    const fullOrder = orderedColumnIds(this.data!.timeline, this.data!.colGroups)
     const slotAtX = (clientX: number): number => {
       const rect = grid.getBoundingClientRect()
       const x = clientX - rect.left + grid.scrollLeft - this.headerW

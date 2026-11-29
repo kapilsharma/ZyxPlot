@@ -121,7 +121,7 @@ export class ZyxSettingTab extends PluginSettingTab {
           .setLimits(min, max, 1)
           .setValue(s[key] as number)
           .setDynamicTooltip()
-          .onChange((v) => save({ [key]: v } as Partial<AppSettings>))
+          .onChange((v) => save({ [key]: v }))
       )
     }
     num('Box width', 'nodeWidth', 100, 320)

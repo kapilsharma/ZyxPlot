@@ -204,13 +204,14 @@ export class FamilyView extends ProjectView {
           text: 'Convert to timeline',
           title: 'Switch to a birth-year axis. One-way: a timeline tree cannot go back to free-flowing.',
           on: {
-            click: async () => {
-              const ok = await confirmAction(this.app, {
+            click: () => {
+              void confirmAction(this.app, {
                 title: 'Convert to timeline',
                 message: 'Convert this tree to a timeline (vertical axis becomes birth year)? This cannot be undone.',
                 cta: 'Convert'
+              }).then((ok) => {
+                if (ok) saveView({ ...view, mode: 'timeline' })
               })
-              if (ok) saveView({ ...view, mode: 'timeline' })
             }
           }
         })
@@ -297,7 +298,7 @@ export class FamilyView extends ProjectView {
       input.addEventListener('change', () => {
         const t = input.value.trim()
         const n = Number(t)
-        update({ [key]: !t ? null : Number.isInteger(n) && n >= 0 ? n : null } as Partial<View>)
+        update({ [key]: !t ? null : Number.isInteger(n) && n >= 0 ? n : null })
       })
     }
     depthField('Parent depth', view.parentDepth, 'parentDepth')
@@ -436,7 +437,7 @@ class TreeCanvas {
 
   destroy(): void {
     this.observer?.disconnect()
-    if (this.raf !== null) cancelAnimationFrame(this.raf)
+    if (this.raf !== null) window.cancelAnimationFrame(this.raf)
     if (this.saveTimer !== null) window.clearTimeout(this.saveTimer)
   }
 
@@ -491,7 +492,7 @@ class TreeCanvas {
 
   private schedule(): void {
     if (this.raf !== null) return
-    this.raf = requestAnimationFrame(() => {
+    this.raf = window.requestAnimationFrame(() => {
       this.raf = null
       this.render()
     })
@@ -720,7 +721,7 @@ class TreeCanvas {
     const target = e.target as Element
     if (target.closest?.('.selection-bars')) return
     const owner = (target.closest?.('[data-handle], [data-edge-id]') ?? target) as HTMLElement
-    const ds = (owner.dataset ?? (owner as unknown as { dataset?: DOMStringMap }).dataset ?? {}) as DOMStringMap
+    const ds: DOMStringMap = owner.dataset ?? {}
     const readOnly = this.props.readOnly
 
     if (ds.handle === 'remove' && !readOnly) {
@@ -752,7 +753,7 @@ class TreeCanvas {
       this.render()
       return
     }
-    const nodeEl = (e.target as HTMLElement).closest('.node') as HTMLElement | null
+    const nodeEl = target.closest<HTMLElement>('.node')
     if (nodeEl?.dataset.id) {
       const node = this.layout.nodes.find((n) => n.id === nodeEl.dataset.id)
       if (node) {

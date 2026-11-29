@@ -321,10 +321,8 @@ export class ImagePicker extends Modal {
     const actions = new Setting(contentEl)
     actions.addButton((b) =>
       b.setButtonText('Upload new picture…').onClick(() => {
-        const input = document.createElement('input')
-        input.type = 'file'
-        input.accept = 'image/*'
-        input.addEventListener('change', async () => {
+        const input = createEl('input', { type: 'file', attr: { accept: 'image/*' } })
+        const upload = async (): Promise<void> => {
           const file = input.files?.[0]
           if (!file) return
           if (!isImageAsset(file.name)) {
@@ -339,7 +337,8 @@ export class ImagePicker extends Modal {
           } catch (err) {
             new Notice(err instanceof Error ? err.message : String(err))
           }
-        })
+        }
+        input.addEventListener('change', () => void upload())
         input.click()
       })
     )
