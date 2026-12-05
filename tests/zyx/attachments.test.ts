@@ -25,8 +25,13 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
-/** An app whose vault knows just the files that exist on disk. */
-const app = { vault: { getFileByPath: (p: string) => (existsSync(p) ? { path: p } : null) } } as unknown as App
+/**
+ * An app whose vault knows just the files that exist on disk. `normalizePath`
+ * strips a leading `/`, as Obsidian does for vault paths, so on Linux and macOS
+ * (temp folder `/tmp/…`) the path has to be made absolute again.
+ */
+const onDisk = (p: string): boolean => existsSync(p) || existsSync(`/${p}`)
+const app = { vault: { getFileByPath: (p: string) => (onDisk(p) ? { path: p } : null) } } as unknown as App
 
 function editor(): Editor & { inserted: string[] } {
   const inserted: string[] = []
