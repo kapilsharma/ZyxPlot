@@ -67,8 +67,7 @@ Each project has its own settings (above): column levels, row labels, card statu
   StoryLine opens read-only.
 - **Notes are ordinary Obsidian notes:** search, backlinks, graph and other plugins work on them.
   They open in a side tab; Escape closes it.
-- **Not included:** publishing a static website (open the folder in StoryLine for that), project groups,
-  and the Notes tab (Obsidian's file explorer and search replace it).
+- **Not included:** publishing a static website and project groups. Exporting a website writes files outside your vault, and Zyx Plot only reads and writes files inside it. To publish, open the same folder in StoryLine. The Notes tab is left out too: Obsidian's file explorer and search replace it.
 - **No React.** Plain TypeScript keeps the plugin small (no UI framework bundled), and Obsidian already
   provides the editor, Markdown rendering and popups that React drew in StoryLine.
 - **Known limits:** desktop only; not yet tested on very large projects; some visual differences from

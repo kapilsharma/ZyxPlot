@@ -7,8 +7,7 @@ import {
   DEFAULT_SETTINGS,
   clampCardImageHeight,
   normalizeCardImageTitle,
-  type AppSettings,
-  type CardImageTitle
+  type AppSettings
 } from '@shared/config'
 import type ZyxPlotPlugin from './main'
 
@@ -43,7 +42,7 @@ export function loadSettings(raw: unknown): ZyxSettings {
 }
 
 /** Family-tree sliders: setting key, name, min, max (step 1). */
-const TREE_SLIDERS: [keyof AppSettings & string, string, number, number][] = [
+const TREE_SLIDERS: [keyof AppSettings, string, number, number][] = [
   ['nodeWidth', 'Box width', 100, 320],
   ['nodeHeight', 'Box height', 40, 140],
   ['generationGap', 'Gap between generations', 40, 200],
@@ -72,7 +71,7 @@ export class ZyxSettingTab extends PluginSettingTab {
   override async setControlValue(key: string, value: unknown): Promise<void> {
     const s = this.plugin.prefs
     if (key === 'boardNoteView') s.boardNoteView = value === 'panel' ? 'panel' : 'popup'
-    else if (key === 'cardImageTitle') s.cardImageTitle = normalizeCardImageTitle(value as CardImageTitle)
+    else if (key === 'cardImageTitle') s.cardImageTitle = normalizeCardImageTitle(value)
     else (s as unknown as Record<string, unknown>)[key] = value
     await this.plugin.saveSettings()
   }
