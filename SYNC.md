@@ -3,7 +3,7 @@
 Zyx Plot copies StoryLine's UI-free code by hand. StoryLine stays a few features
 ahead, and the two must keep the same on-disk format.
 
-**Last synced from StoryLine commit:** `3c4a7ed` (2026-11-03, v2.22.1)
+**Last synced from StoryLine commit:** `1ee1b3f` (2026-12-05, v2.24.0)
 
 ## What is copied, and how
 
@@ -28,15 +28,11 @@ The `@shared`, `@main` and `@renderer` aliases point into it, as they do in Stor
 | `src/storyline/main/{electronShim.ts}`, `src/storyline/main/data/{io,paths}.ts` | — | Zyx Plot only |
 | `tests/storyline/**` (incl. `replies.ts`, `read-counter.ts`, `column-ipc`, `family-ipc`, `ipc-boards`, `project-index`, `search-index`) | `tests/unit/*.test.ts`, `tests/family-fixtures.ts`, `tests/fixtures/**` | verbatim, except relative imports `'../../src/` → `'../../../src/storyline/'` and the fixture path in `family-fixture-project.test.ts`; `watcher.test.ts` keeps only the `classify` tests |
 
-**Lint fixes not yet in StoryLine** (Obsidian's plugin review, 1.0.1). Two
-"verbatim" files differ from StoryLine by one line each; keep these lines when
-syncing until StoryLine has the same change:
-
-- `shared/characterImport.ts`: `resolve(v[f], …)`, without the `!`
-- `shared/search.ts`: `new Array<boolean>(text.length).fill(false)`
+The two lint fixes from Obsidian's plugin review (1.0.1) in `shared/characterImport.ts`
+and `shared/search.ts` are in StoryLine since 2.24.0, so those files are verbatim again.
 
 The adapted files `migrate.ts`, `uid.ts`, `ipc.ts` and `projectIndex.ts` carry
-similar fixes (no `as number`, `crypto` instead of `globalThis.crypto`,
+lint fixes of their own (no `as number`, `crypto` instead of `globalThis.crypto`,
 `window.setTimeout`), marked `Zyx Plot:` where they are not self-explanatory.
 
 Not copied (Obsidian does the job, or not needed): the markdown renderer and editor
@@ -61,9 +57,9 @@ StoryLine changes one of these components, port the change by hand.
 
 ```bash
 SL=../../../ZoeyNyxx/StoryLine          # from ZyxPlot/ZyxPlot
-git -C $SL log --oneline 3c4a7ed..HEAD -- src/shared src/main/data src/main/projectService.ts \
+git -C $SL log --oneline 1ee1b3f..HEAD -- src/shared src/main/data src/main/projectService.ts \
   src/renderer/src/lib src/renderer/src/components/board/grid-utils.ts src/renderer/src/components/tree/layout tests/unit
-git -C $SL diff 3c4a7ed..HEAD -- src/shared        # then apply by hand, same for the other paths
+git -C $SL diff 1ee1b3f..HEAD -- src/shared        # then apply by hand, same for the other paths
 diff -r $SL/src/shared src/storyline/shared         # should show only the changes not yet applied
 ```
 

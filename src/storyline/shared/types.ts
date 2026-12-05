@@ -156,6 +156,8 @@ export interface ColumnGroup {
   order: number
   /** True when the file's markdown body holds a note. Derived on read; never written. */
   hasNote?: boolean
+  /** Frontmatter keys StoryLine doesn't know, kept as read and written back (see {@link Note.extra}). */
+  extra?: Record<string, unknown>
 }
 
 /** A `related` entry on a note (Requirements §11). */
@@ -210,6 +212,13 @@ export interface Note {
    * itself stays in the board's assets folder.
    */
   image?: string
+  /**
+   * Frontmatter keys StoryLine doesn't know (Issue #227): `aliases`,
+   * `cssclasses`, a property added in Obsidian or another tool. Never shown in
+   * the UI; kept as read and written back after the known keys, so saving a
+   * note no longer deletes them. Unlike a character's `custom`, nothing edits it.
+   */
+  extra?: Record<string, unknown>
   /** Raw markdown body, preserved verbatim on write. May be omitted in list views (lazy). */
   body: string
 

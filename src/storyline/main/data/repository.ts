@@ -314,6 +314,10 @@ export async function listColumnGroups(root: string, boardId: string): Promise<C
  * Write a group's fields, keeping whatever note is already in the file. Callers
  * only ever hold the metadata (the body is lazy), so the body has to come from
  * disk — as it does for a timeline unit.
+ *
+ * The frontmatter keys StoryLine doesn't know come from disk too (Issue #227).
+ * Nothing in the app edits them, and callers such as the group form build a
+ * fresh `ColumnGroup`, so the file is the one copy that is always complete.
  */
 export async function writeColumnGroup(
   root: string,
@@ -323,9 +327,16 @@ export async function writeColumnGroup(
 ): Promise<number> {
   const path = colGroupPath(root, boardId, group.id)
   let body = ''
-  if (await exists(path)) body = parseFrontmatter((await readText(path)).text).body
+  let toWrite = group
+  if (await exists(path)) {
+    const parsed = parseFrontmatter((await readText(path)).text)
+    body = parsed.body
+    const { extra: _stale, ...rest } = group
+    const extra = frontmatterToColumnGroup(parsed.data, group.id).extra
+    toWrite = extra ? { ...rest, extra } : rest
+  }
   await io().mkdirp(colGroupsDir(root, boardId))
-  return writeTextGuarded(path, serializeFrontmatter(columnGroupToFrontmatter(group), body), expectedMtimeMs)
+  return writeTextGuarded(path, serializeFrontmatter(columnGroupToFrontmatter(toWrite), body), expectedMtimeMs)
 }
 
 export function deleteColumnGroup(root: string, boardId: string, id: string): Promise<void> {

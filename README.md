@@ -73,8 +73,8 @@ Each project has its own settings (above): column levels, row labels, card statu
   provides the editor, Markdown rendering and popups that React drew in StoryLine.
 - **Known limits:** desktop only; not yet tested on very large projects; some visual differences from
   StoryLine are still being polished.
-- **Heads-up:** until a fix lands in StoryLine, StoryLine removes frontmatter properties added in
-  Obsidian (for example `aliases`) from notes when it saves them.
+- **Your own properties are kept.** Properties added in Obsidian (for example `aliases`) stay on
+  notes when either app saves them. With StoryLine, this needs version 2.24.0 or later.
 
 ## Install
 
