@@ -12,7 +12,7 @@ import type { ProjectStore } from '../store'
 import { confirmAction } from '../ui/prompt'
 import { el } from '../ui/dom'
 import { renderCharacterForm } from '../forms'
-import { entityPath } from '../notes'
+import { entityPath, wireLinks } from '../notes'
 import { ProjectView } from './projectView'
 
 export const CHARACTERS_VIEW = 'zyx-plot-characters'
@@ -196,6 +196,7 @@ export class CharactersView extends ProjectView {
     edit.disabled = store.readOnly
     edit.addEventListener('click', () => void this.plugin.notes.openFile(path))
     const body = col.createDiv({ cls: 'character-notes-body markdown-rendered' })
+    wireLinks(body, (linktext, newTab) => this.plugin.notes.followLink(store, boardId, linktext, path, newTab))
     if (this.notesOwner) this.removeChild(this.notesOwner)
     const owner = new Component()
     this.notesOwner = this.addChild(owner)

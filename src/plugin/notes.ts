@@ -1,4 +1,4 @@
-import { App, Component, MarkdownRenderer, Modal, Notice, Setting, TFile, WorkspaceLeaf, normalizePath } from 'obsidian'
+import { App, Component, Keymap, MarkdownRenderer, Modal, Notice, Setting, TFile, WorkspaceLeaf, normalizePath, parseLinktext } from 'obsidian'
 import type { Note } from '@shared/types'
 import type { EntityBodyKind } from '@shared/ipc'
 import { cardStatuses, findCardStatus } from '@shared/cardStatus'
@@ -8,6 +8,7 @@ import { join } from '@main/data/paths'
 import { api } from '../storyline/preload'
 import type { ProjectStore } from './store'
 import { askText } from './ui/prompt'
+import { classifyLink } from './linkTarget'
 
 /** Vault path of a note or entity file inside a project. */
 export function entityPath(root: string, boardId: string, kind: 'note' | EntityBodyKind, id: string): string {
@@ -61,8 +62,11 @@ export class NoteOpener {
     return true
   }
 
-  /** Open a file in the tab beside the board (reused), or a new tab. */
-  async openFile(path: string, beside = true): Promise<void> {
+  /**
+   * Open a file in the tab beside the board (reused), or a new tab. `subpath`
+   * (`#Heading`, `#^block`) scrolls to that part of the note.
+   */
+  async openFile(path: string, beside = true, subpath = ''): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(path)
     if (!(file instanceof TFile)) {
       new Notice(`File not found: ${path}`)
@@ -77,7 +81,7 @@ export class NoteOpener {
     } else {
       leaf = this.app.workspace.getLeaf('tab')
     }
-    await leaf.openFile(file)
+    await leaf.openFile(file, subpath ? { eState: { subpath } } : undefined)
     this.app.workspace.setActiveLeaf(leaf, { focus: true })
   }
 
@@ -92,6 +96,50 @@ export class NoteOpener {
     if (this.mode() === 'panel') void this.openFile(path)
     else new EntityPopup(this.app, store, boardId, kind, id, this).open()
   }
+
+  /**
+   * Follow a link clicked in a rendered note (Issue #3, StoryLine #219). A card
+   * note on the same board opens the way card notes open (popup or side tab);
+   * anything else opens in the side tab. `newTab` (Ctrl/Cmd or middle click)
+   * opens it in a new tab instead, as Obsidian does.
+   */
+  followLink(store: ProjectStore, boardId: string, linktext: string, sourcePath: string, newTab: boolean): void {
+    const { path, subpath } = parseLinktext(linktext)
+    // `[[#Heading]]` points into the note the link is in.
+    const file = path ? this.app.metadataCache.getFirstLinkpathDest(path, sourcePath) : this.app.vault.getFileByPath(sourcePath)
+    const notesFolder = normalizePath(join(store.root, 'boards', boardId, 'notes'))
+    const noteIds = store.board(boardId)?.notes.map((n) => n.id) ?? []
+    const target = classifyLink(file?.path ?? null, subpath, notesFolder, noteIds)
+    // No note is created for a broken link: a stray file in a project folder
+    // would show up in StoryLine as a loose note.
+    if (target.kind === 'missing') new Notice(`No note called "${path || linktext}".`)
+    else if (target.kind === 'card' && !newTab) this.openNote(store, boardId, target.noteId)
+    else if (target.kind === 'card') void this.openFile(entityPath(store.root, boardId, 'note', target.noteId), false)
+    else void this.openFile(target.path, !newTab, target.subpath)
+  }
+}
+
+/**
+ * Make the internal links in a rendered note clickable. Obsidian's renderer
+ * draws them, but outside a note tab nothing follows them. `follow` gets the
+ * link text and whether to open a new tab (Ctrl/Cmd + click, or middle click).
+ */
+export function wireLinks(el: HTMLElement, follow: (linktext: string, newTab: boolean) => void): void {
+  const linkOf = (e: MouseEvent): HTMLAnchorElement | null =>
+    e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a.internal-link') : null
+  const linktext = (a: HTMLAnchorElement): string => a.getAttribute('data-href') ?? a.getAttribute('href') ?? ''
+  el.addEventListener('click', (e) => {
+    const a = linkOf(e)
+    if (!a) return
+    e.preventDefault()
+    follow(linktext(a), Boolean(Keymap.isModEvent(e)))
+  })
+  el.addEventListener('auxclick', (e) => {
+    const a = linkOf(e)
+    if (!a || e.button !== 1) return
+    e.preventDefault()
+    follow(linktext(a), true)
+  })
 }
 
 /** Render Markdown with Obsidian's renderer into `el`. */
@@ -192,6 +240,10 @@ class NotePopup extends Modal {
 
     const body = contentEl.createDiv({ cls: 'zyx-note-body markdown-rendered' })
     await renderMarkdown(this.app, note.body, body, path, this.owner)
+    wireLinks(body, (linktext, newTab) => {
+      this.close()
+      this.opener.followLink(store, boardId, linktext, path, newTab)
+    })
 
     const related = note.related ?? []
     if (related.length > 0) {
@@ -271,6 +323,10 @@ class EntityPopup extends Modal {
         })
     )
     const body = this.contentEl.createDiv({ cls: 'zyx-note-body markdown-rendered' })
+    wireLinks(body, (linktext, newTab) => {
+      this.close()
+      this.opener.followLink(store, boardId, linktext, path, newTab)
+    })
     try {
       const md = await api.getEntityBody(store.root, boardId, kind, id)
       await renderMarkdown(this.app, md, body, path, this.owner)

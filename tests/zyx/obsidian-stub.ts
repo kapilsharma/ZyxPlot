@@ -168,6 +168,11 @@ export function obsidianModule(): Record<string, unknown> {
     MarkdownRenderer: { render: async () => {} },
     normalizePath: (p: string) => p.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/|\/$/g, ''),
     parseYaml: () => ({}),
-    stringifyYaml: () => ''
+    stringifyYaml: () => '',
+    Keymap: { isModEvent: (e: MouseEvent) => e.ctrlKey || e.metaKey },
+    parseLinktext: (linktext: string) => {
+      const i = linktext.indexOf('#')
+      return i < 0 ? { path: linktext, subpath: '' } : { path: linktext.slice(0, i), subpath: linktext.slice(i) }
+    }
   }
 }
