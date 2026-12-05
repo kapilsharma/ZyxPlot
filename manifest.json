@@ -1,7 +1,7 @@
 {
   "id": "zyx-plot",
   "name": "Zyx Plot",
-  "version": "1.1.0",
+  "version": "1.2.1",
   "minAppVersion": "1.13.0",
   "description": "Visual story planning: a characters x timeline plot grid, family trees and notes. Projects stay compatible with ZN Story Line.",
   "author": "Kapil Sharma",

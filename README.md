@@ -115,6 +115,17 @@ Code layout:
 - `src/core/`: Zyx Plot logic with no Obsidian dependency (unit-tested).
 - `src/plugin/`: the Obsidian plugin (views, commands, settings).
 
+### Release
+
+1. Set the new version in four files: `version` in `manifest.json`, `package.json` and
+   `package-lock.json` (two places, at the top), and a new line in `versions.json` with the
+   minimum Obsidian version (`minAppVersion` in `manifest.json`).
+2. Commit, then tag with the same version (no `v`) and push the tag:
+   `git tag -a 1.2.1 -m "1.2.1"` and `git push origin 1.2.1`.
+3. The release workflow runs the tests, checks the tag matches `manifest.json`, builds, attests
+   the build and attaches `main.js`, `manifest.json` and `styles.css` to a draft GitHub release.
+   Review and publish it.
+
 ## License
 
 MIT © Kapil Sharma

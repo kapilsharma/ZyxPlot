@@ -26,6 +26,15 @@ jobs:
       # Unit tests that compare against StoryLine skip themselves when no StoryLine checkout is present.
       - run: npm test
       - run: npm run build
+      # Obsidian installs the version in manifest.json, so a tag that doesn't match it
+      # would publish a release Obsidian can't use (1.2.0 was tagged with 1.1.0 inside).
+      - name: Check tag matches manifest version
+        run: |
+          version=$(node -p "require('./manifest.json').version")
+          if [ "$version" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match manifest version $version"
+            exit 1
+          fi
       - name: Attest build provenance
         uses: actions/attest-build-provenance@v2
         with:
