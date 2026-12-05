@@ -1,0 +1,14 @@
+# Zyx Plot
+
+> Zyx Plot is an Obsidian plugin for plotting stories on a board: characters as rows, the timeline as columns, and a card (a Markdown note) for what each character does at each point. It is the Obsidian version of ZN Story Line, and a project folder opens in both apps. The format is not in your training data: read the guides below first.
+
+## Docs
+
+- [Zyx Plot guide for AI assistants](https://raw.githubusercontent.com/kapilsharma/ZyxPlot/main/docs/zyxplot-for-ai.md): finding projects in a vault and what differs inside Obsidian. Read this first.
+- [Reading a project](https://raw.githubusercontent.com/kapilsharma/StoryLine/main/docs/ai-reading-project-instructions.md): the whole file format (shared with ZN Story Line), how to read the plot and make small edits safely.
+- [Creating a project](https://raw.githubusercontent.com/kapilsharma/StoryLine/main/docs/ai-creating-project-instructions.md): writing a new project from scratch.
+
+## Optional
+
+- [README](https://raw.githubusercontent.com/kapilsharma/ZyxPlot/main/README.md): what the plugin does, with screenshots.
+- [ZN Story Line](https://github.com/kapilsharma/StoryLine): the desktop app that shares the format.

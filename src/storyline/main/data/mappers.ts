@@ -50,12 +50,37 @@ const CHARACTER_KNOWN_KEYS = [
 // file is ignored (dropped on next write), not preserved as a `custom` field.
 // `group` retired in schema v4 (replaced by `parent`) for the same reason.
 const TIMELINE_KNOWN_KEYS = ['id', 'type', 'label', 'order', 'summary', 'tags', 'group', 'parent']
+/**
+ * Keys a column group or a note handles itself. Everything else is kept in
+ * `extra` and written back unchanged (Issue #227), so a property added in
+ * Obsidian or another tool survives a save. A key on these lists whose value
+ * StoryLine can't read is still dropped on write, as before.
+ */
+const COLGROUP_KNOWN_KEYS = ['id', 'type', 'label', 'parent', 'order']
+const NOTE_KNOWN_KEYS = [
+  'uid',
+  'title',
+  'status',
+  'progress',
+  'hover',
+  'image',
+  'tags',
+  'boards',
+  'related',
+  'created'
+]
 
 function asString(v: unknown, fallback = ''): string {
   return typeof v === 'string' ? v : fallback
 }
 
+/**
+ * A list of strings. A bare string is a one-item list (Issue #228): Obsidian
+ * accepts `tags: draft`, and a hand-typed tag often looks like that. It is
+ * written back as a list.
+ */
 function asStringArray(v: unknown): string[] | undefined {
+  if (typeof v === 'string') return v.trim() ? [v.trim()] : undefined
   if (!Array.isArray(v)) return undefined
   const out = v.filter((x): x is string => typeof x === 'string')
   return out.length ? out : undefined
@@ -86,6 +111,23 @@ function collectCustom(data: Record<string, unknown>, known: string[]): Record<s
     if (!known.includes(k)) custom[k] = v
   }
   return Object.keys(custom).length ? custom : undefined
+}
+
+/**
+ * Append the `extra` keys after the known ones. A key the entity writes itself
+ * is skipped, so a stray `title` in `extra` can never override the real one.
+ */
+function withExtra(
+  known: Record<string, unknown>,
+  extra: Record<string, unknown> | undefined,
+  knownKeys: string[]
+): Record<string, unknown> {
+  if (!extra) return known
+  const out = { ...known }
+  for (const [k, v] of Object.entries(extra)) {
+    if (!knownKeys.includes(k)) out[k] = v
+  }
+  return out
 }
 
 // ── Character ──────────────────────────────────────────────────────────────
@@ -210,18 +252,24 @@ export function frontmatterToColumnGroup(data: Record<string, unknown>, id: stri
     order: typeof data.order === 'number' ? data.order : 0
   }
   if (typeof data.parent === 'string' && data.parent.trim()) group.parent = data.parent.trim()
+  const extra = collectCustom(data, COLGROUP_KNOWN_KEYS)
+  if (extra) group.extra = extra
   return group
 }
 
-/** A group has no `custom` bag: its note is the body, which is kept verbatim. */
+/** A group's note is the body, kept verbatim; unknown keys ride along in `extra`. */
 export function columnGroupToFrontmatter(g: ColumnGroup): Record<string, unknown> {
-  return {
-    id: g.id,
-    type: 'colgroup',
-    label: g.label,
-    ...(g.parent !== undefined ? { parent: g.parent } : {}),
-    order: g.order
-  }
+  return withExtra(
+    {
+      id: g.id,
+      type: 'colgroup',
+      label: g.label,
+      ...(g.parent !== undefined ? { parent: g.parent } : {}),
+      order: g.order
+    },
+    g.extra,
+    COLGROUP_KNOWN_KEYS
+  )
 }
 
 // ── Note ─────────────────────────────────────────────────────────────────────
@@ -267,24 +315,30 @@ export function frontmatterToNote(data: Record<string, unknown>, id: string, bod
   // Only a board asset reference counts; anything else (a URL, a path out of the
   // folder) is ignored on read, so the card stays a text card.
   if (typeof data.image === 'string' && assetFile(data.image.trim())) note.image = data.image.trim()
+  const extra = collectCustom(data, NOTE_KNOWN_KEYS)
+  if (extra) note.extra = extra
   return note
 }
 
 export function noteToFrontmatter(n: Note): Record<string, unknown> {
-  return {
-    ...(n.uid ? { uid: n.uid } : {}),
-    title: n.title,
-    ...(n.status ? { status: n.status } : {}),
-    ...(n.progress !== undefined ? { progress: n.progress } : {}),
-    ...(n.hover?.trim() ? { hover: n.hover.trim() } : {}),
-    ...(n.image ? { image: n.image } : {}),
-    ...(n.tags?.length ? { tags: n.tags } : {}),
-    ...(n.boards?.length ? { boards: n.boards } : {}),
-    ...(n.related?.length
-      ? { related: n.related.map((r) => ({ file: r.file, comment: r.comment })) }
-      : {}),
-    ...(n.created !== undefined ? { created: n.created } : {})
-  }
+  return withExtra(
+    {
+      ...(n.uid ? { uid: n.uid } : {}),
+      title: n.title,
+      ...(n.status ? { status: n.status } : {}),
+      ...(n.progress !== undefined ? { progress: n.progress } : {}),
+      ...(n.hover?.trim() ? { hover: n.hover.trim() } : {}),
+      ...(n.image ? { image: n.image } : {}),
+      ...(n.tags?.length ? { tags: n.tags } : {}),
+      ...(n.boards?.length ? { boards: n.boards } : {}),
+      ...(n.related?.length
+        ? { related: n.related.map((r) => ({ file: r.file, comment: r.comment })) }
+        : {}),
+      ...(n.created !== undefined ? { created: n.created } : {})
+    },
+    n.extra,
+    NOTE_KNOWN_KEYS
+  )
 }
 
 // ── Family-tree view (JSON, not frontmatter) ─────────────────────────────────

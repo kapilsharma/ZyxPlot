@@ -23,6 +23,7 @@ import { TIMELINE_VIEW, TimelineView } from './views/timelineView'
 import { FAMILY_VIEW, FamilyView } from './views/familyView'
 import { ProjectSettingsModal } from './views/projectSettings'
 import { disposeHoverTip } from './ui/hoverTip'
+import { handleEditorFiles } from './attachments'
 
 /** How long after our own write a vault event for that file is taken to be ours. */
 const OWN_WRITE_MS = 2500
@@ -59,6 +60,18 @@ export default class ZyxPlotPlugin extends Plugin {
     this.registerCommands()
     this.registerLiveReload()
     this.registerEscapeToClose()
+
+    // Pictures pasted or dropped into a project note go to the board's assets (#4).
+    this.registerEvent(
+      this.app.workspace.on('editor-paste', (evt, editor, info) =>
+        handleEditorFiles(this.app, evt, evt.clipboardData?.files, editor, info, true)
+      )
+    )
+    this.registerEvent(
+      this.app.workspace.on('editor-drop', (evt, editor, info) =>
+        handleEditorFiles(this.app, evt, evt.dataTransfer?.files, editor, info, false)
+      )
+    )
 
     // Right-click a folder: open it, or create a project in it.
     this.registerEvent(

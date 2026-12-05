@@ -17,3 +17,5 @@ export const MarkdownRenderer = m.MarkdownRenderer
 export const normalizePath = m.normalizePath
 export const parseYaml = m.parseYaml
 export const stringifyYaml = m.stringifyYaml
+export const Keymap = m.Keymap
+export const parseLinktext = m.parseLinktext
