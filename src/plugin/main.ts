@@ -14,7 +14,7 @@ import { SCHEMA_VERSION } from '@shared/types'
 import { createVaultIo } from './vaultIo'
 import { FolderPickerModal, ProjectPickerModal, TextPromptModal, childPath, findProjectRoots, rootLabel } from './projects'
 import { ProjectStore } from './store'
-import { ZyxSettingTab, loadSettings, type ZyxSettings } from './settings'
+import { ZyxSettingTab, loadSettings, switchNoteView, type ZyxSettings } from './settings'
 import { NoteOpener } from './notes'
 import { Forms } from './forms'
 import { BOARD_VIEW, BoardView } from './board/boardView'
@@ -239,6 +239,19 @@ export default class ZyxPlotPlugin extends Plugin {
     this.addCommand({ id: 'show-characters', name: 'Show characters', callback: withProject((root) => void this.openView(CHARACTERS_VIEW, root)) })
     this.addCommand({ id: 'show-timeline', name: 'Show timeline (columns)', callback: withProject((root) => void this.openView(TIMELINE_VIEW, root)) })
     this.addCommand({ id: 'show-family', name: 'Show family tree', callback: withProject((root) => void this.openView(FAMILY_VIEW, root)) })
+    // Popup or side tab, without going to Settings (#9). No default hotkey, as
+    // Obsidian asks of plugins; users can set one in Settings → Hotkeys. A side
+    // note that is open stays open: the setting only decides what the next click opens.
+    this.addCommand({
+      id: 'switch-note-view',
+      name: 'Switch board notes between popup and side tab',
+      callback: () => {
+        const { next, notice } = switchNoteView(this.prefs.boardNoteView)
+        this.prefs.boardNoteView = next
+        void this.saveSettings()
+        new Notice(notice)
+      }
+    })
     this.addCommand({
       id: 'project-settings',
       name: 'Project settings…',

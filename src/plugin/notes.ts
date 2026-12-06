@@ -52,14 +52,25 @@ export class NoteOpener {
    * back to the board it was opened from. Only ever closes the tab Zyx Plot
    * opened. Obsidian saves notes as you type, so nothing is lost.
    */
-  closeSide(): boolean {
+  closeSide(refocus = true): boolean {
     const leaf = this.openSideLeaf
     if (!leaf) return false
     leaf.detach()
     this.sideLeaf = null
-    if (this.isOpen(this.origin)) this.app.workspace.setActiveLeaf(this.origin, { focus: true })
+    if (refocus && this.isOpen(this.origin)) this.app.workspace.setActiveLeaf(this.origin, { focus: true })
     this.origin = null
     return true
+  }
+
+  /**
+   * The board in `leaf` is going away: its tab switched to Characters, Family or
+   * the timeline, or it was closed (#6). Close the side note it opened, so the
+   * next view gets the whole width. A side note opened from another board, or
+   * from anywhere else, stays. Focus is left to Obsidian: the tab is either
+   * switching view (and already active) or being closed.
+   */
+  closeSideFrom(leaf: WorkspaceLeaf): boolean {
+    return this.origin === leaf ? this.closeSide(false) : false
   }
 
   /**
@@ -215,7 +226,7 @@ class NotePopup extends Modal {
     })
     meta.addButton((b) =>
       b
-        .setButtonText(note.image ? 'Change picture…' : 'Picture…')
+        .setButtonText(note.image ? 'Change image…' : 'Choose image…')
         .setDisabled(ro)
         .onClick(() => new ImagePicker(this.app, store, boardId, note.image, (image) => void save({ image })).open())
     )
@@ -342,8 +353,10 @@ class EntityPopup extends Modal {
 }
 
 /**
- * Choose a card's picture (StoryLine #218): one of the board's images, or a
- * new one uploaded into the board's `assets/` folder.
+ * Choose a card's image (StoryLine #218): one of the board's images, or a new
+ * one uploaded into the board's `assets/` folder. Opened from the note popup
+ * and from the card's right-click menu (StoryLine #235). The wording follows
+ * StoryLine's ("image", not "picture") so the two apps match.
  */
 export class ImagePicker extends Modal {
   constructor(
@@ -358,11 +371,11 @@ export class ImagePicker extends Modal {
 
   override async onOpen(): Promise<void> {
     this.modalEl.addClass('zyx-plot')
-    this.setTitle('Card picture')
+    this.setTitle(this.current ? 'Change image' : 'Choose image')
     const { contentEl, store, boardId } = this
     const images = await api.listImageAssets(store.root, boardId)
     const grid = contentEl.createDiv({ cls: 'zyx-image-grid' })
-    if (images.length === 0) grid.createEl('p', { cls: 'muted', text: 'This board has no pictures yet.' })
+    if (images.length === 0) grid.createEl('p', { cls: 'muted', text: 'This board has no images yet.' })
     for (const name of images) {
       const ref = `assets/${name}`
       const btn = grid.createEl('button', { cls: ['zyx-image-thumb', ref === this.current ? 'current' : ''].join(' '), attr: { title: name } })
@@ -376,13 +389,13 @@ export class ImagePicker extends Modal {
     }
     const actions = new Setting(contentEl)
     actions.addButton((b) =>
-      b.setButtonText('Upload new picture…').onClick(() => {
+      b.setButtonText('Upload new image…').onClick(() => {
         const input = createEl('input', { type: 'file', attr: { accept: 'image/*' } })
         const upload = async (): Promise<void> => {
           const file = input.files?.[0]
           if (!file) return
           if (!isImageAsset(file.name)) {
-            new Notice('That file type is not a supported picture.')
+            new Notice('That file type is not a supported image.')
             return
           }
           const data = bytesToBase64(new Uint8Array(await file.arrayBuffer()))
@@ -401,7 +414,7 @@ export class ImagePicker extends Modal {
     if (this.current) {
       actions.addButton((b) =>
         b
-          .setButtonText('Make it a text card')
+          .setButtonText('Remove image')
           .setDestructive()
           .onClick(() => {
             this.close()

@@ -111,18 +111,46 @@ export function obsidianModule(): Record<string, unknown> {
       return proxy as Setting
     }
   }
+  /** A menu item as the tests see it: its title, tick, and what a click does. */
+  interface StubMenuEntry {
+    title: string
+    checked: boolean | null
+    disabled: boolean
+    click: () => void
+  }
   class Menu {
+    /** The menus shown, most recent last, so a test can read and click them. */
+    static shown: Menu[] = []
     items: string[] = []
+    entries: StubMenuEntry[] = []
     addItem(fn: (i: unknown) => void): this {
-      const item: Record<string, unknown> = {}
-      const chain = new Proxy(item, { get: (_t, p) => (p === 'setTitle' ? (s: string) => (this.items.push(s), chain) : () => chain) })
+      const entry: StubMenuEntry = { title: '', checked: null, disabled: false, click: () => {} }
+      const setters: Record<string, (v: never) => unknown> = {
+        setTitle: (s: string) => {
+          entry.title = s
+          this.items.push(s)
+        },
+        setChecked: (c: boolean | null) => (entry.checked = c),
+        setDisabled: (d: boolean) => (entry.disabled = d),
+        onClick: (f: () => void) => (entry.click = f)
+      }
+      const chain: unknown = new Proxy(
+        {},
+        { get: (_t, p) => (v: never) => (p in setters && setters[p as string](v), chain) }
+      )
       fn(chain)
+      this.entries.push(entry)
       return this
     }
     addSeparator(): this {
       return this
     }
-    showAtMouseEvent(): void {}
+    showAtMouseEvent(): void {
+      Menu.shown.push(this)
+    }
+    showAtPosition(): void {
+      Menu.shown.push(this)
+    }
   }
   class Component {
     load(): void {}
