@@ -22,5 +22,7 @@
       "electron": ["src/storyline/main/electronShim.ts"]
     }
   },
-  "include": ["src/**/*.ts", "tests/**/*.ts"]
+  "include": ["src/**/*.ts", "tests/**/*.ts"],
+  // e2e specs use WebdriverIO globals; they have their own tsconfig.
+  "exclude": ["tests/e2e"]
 }

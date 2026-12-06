@@ -101,12 +101,26 @@ Found a problem or have an idea? Open an [issue](https://github.com/kapilsharma/
 npm install
 npm run dev        # watch build; copies into the vault named in .obsidian-plugin-dir
 npm run build      # type-check + production build
-npm test           # unit tests (Vitest); on Windows, run from PowerShell or cmd, not Git Bash
+npm test           # unit tests, then e2e tests (below)
+npm run test:unit  # unit tests only (Vitest); on Windows, run from PowerShell or cmd, not Git Bash
+npm run test:e2e   # build, then run the plugin inside a real Obsidian
 npm run lint
 ```
 
 `.obsidian-plugin-dir` (git-ignored) holds the plugin folder of the test vault, e.g.
 `../ZyxPlotDocs/.obsidian/plugins/zyx-plot`.
+
+**End-to-end tests** (`tests/e2e/`) use [wdio-obsidian-service](https://github.com/jesse-r-s-hines/wdio-obsidian-service).
+The first run downloads Obsidian into `.obsidian-cache/` (git-ignored). Each run opens a
+throwaway copy of `tests/e2e/vaults/basic` (a copy of StoryLine's Dracula example) with the
+freshly built plugin, and drives it: open the project, draw the board, add a card from an
+empty cell, open a note, live reload, the other views, creating a project. Every spec also
+fails if Zyx Plot logged an error. Your installed Obsidian and your own vaults are never used.
+An Obsidian window opens while they run; leave it alone until they finish.
+
+- Run one spec: `npx wdio run ./wdio.conf.mts --spec tests/e2e/specs/board.e2e.ts`
+- Other Obsidian versions: set `OBSIDIAN_VERSIONS` (e.g. `earliest,latest`; `earliest` is `minAppVersion`).
+- CI runs unit tests only.
 
 Code layout:
 
