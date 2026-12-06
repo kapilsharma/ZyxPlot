@@ -23,7 +23,7 @@ The board is where most of the planning happens. It uses the plot-grid method:
 - Both row and columns can be grouped that can collapse.
 - **Cards** sit where a row meets a column: what this character does at this point in the story.
 
-The board can also show or hide rows and columns, collapse groups, zoom in and out, mark each card's status and percent complete (right-click a card to set them), add a Manuscript row, filter, and save views as presets.
+The board can also show or hide rows and columns, collapse groups, zoom in and out, mark each card's status and percent complete, show an image on a card (right-click a card to set these), add a Manuscript row, filter, and save views as presets.
 
 ### Cards are notes
 

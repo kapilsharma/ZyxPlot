@@ -5,7 +5,7 @@ import type { BoardData, NewCardInput } from '@shared/ipc'
 import type { AppSettings } from '@shared/config'
 import type { CardStatus } from '@shared/types'
 import { findCardStatus } from '@shared/cardStatus'
-import { cardMenuGroups, type CardMenuGroup, type CardMenuPatch } from '@shared/cardMenu'
+import { cardImageActions, cardMenuGroups, type CardMenuGroup, type CardMenuPatch } from '@shared/cardMenu'
 import { MANUSCRIPT_ROW_ID, cellKey, isManuscriptCard } from '@shared/manuscript'
 import {
   buildBoardLayout,
@@ -77,6 +77,8 @@ export interface GridHost {
   openNote(boardId: string, noteId: string): void
   /** Save a change to a card's note, from the card menu (StoryLine #234). */
   saveNote(boardId: string, noteId: string, patch: CardMenuPatch): Promise<void>
+  /** Open the image chooser for a card's note, from the card menu (StoryLine #235). */
+  chooseImage(boardId: string, noteId: string, current: string | undefined): void
   /** Open a character / column / column-group note. */
   openEntityNote(boardId: string, kind: 'character' | 'timeline' | 'colgroup', id: string): void
   /** A URL for a board asset (`assets/<file>`). */
@@ -1029,6 +1031,19 @@ export class BoardGrid {
               .setIcon(group.id === 'status' ? 'circle-dot' : 'percent')
               // After this menu has closed, or the same click closes the new one.
               .onClick(() => window.setTimeout(() => this.openChoiceMenu(group, note.id, at), 0))
+          )
+        }
+        // Choose or change the image, and remove it (StoryLine #235).
+        for (const action of cardImageActions(note)) {
+          menu.addItem((i) =>
+            i
+              .setTitle(action.label)
+              .setIcon(action.id === 'removeImage' ? 'image-off' : 'image')
+              .onClick(() =>
+                action.patch
+                  ? void this.host.saveNote(this.board.id, note.id, action.patch)
+                  : this.host.chooseImage(this.board.id, note.id, note.image)
+              )
           )
         }
         menu.addSeparator()

@@ -3,6 +3,7 @@ import type { Board, Card } from '@shared/types'
 import { isPlotRow } from '@shared/types'
 import type { NewCardInput } from '@shared/ipc'
 import { cardStatuses } from '@shared/cardStatus'
+import type { CardMenuPatch } from '@shared/cardMenu'
 import { manuscriptLevel } from '@shared/manuscript'
 import { rowLabel } from '@shared/project'
 import { stepZoom } from '@shared/menu'
@@ -27,6 +28,7 @@ import { renderFilterBar } from './filterBar'
 import { join, normalize } from '@main/data/paths'
 import { detachedNotice } from '../views/projectView'
 import { renderProjectNav } from '../views/projectNav'
+import { ImagePicker } from '../notes'
 
 export const BOARD_VIEW = 'zyx-plot-board'
 const MIME_BOARD = 'application/x-znstoryline-board'
@@ -373,6 +375,15 @@ export class BoardView extends ItemView {
     return this.ui
   }
 
+  /** Save a change to a card's note from the card menu (StoryLine #234, #235). */
+  private async saveNote(boardId: string, noteId: string, patch: CardMenuPatch): Promise<void> {
+    // The board's notes have no body, so start from the full note or the save would empty it.
+    const store = this.store
+    if (!store) return
+    const full = await api.getNote(store.root, boardId, noteId)
+    await store.mutate((root) => api.saveNote(root, boardId, { ...full, ...patch }))
+  }
+
   private gridHost(): GridHost {
     const isReadOnly = (): boolean => this.store?.readOnly ?? true
     return {
@@ -395,12 +406,10 @@ export class BoardView extends ItemView {
       updateCard: (boardId: string, card: Card) => void this.store?.mutate((root) => api.updateCard(root, boardId, card)),
       deleteCard: (boardId: string, cardId: string) => void this.store?.mutate((root) => api.deleteCard(root, boardId, cardId)),
       openNote: (boardId, noteId) => this.store && this.plugin.notes.openNote(this.store, boardId, noteId),
-      saveNote: async (boardId, noteId, patch) => {
-        // The board's notes have no body, so start from the full note or the save would empty it.
-        const store = this.store
-        if (!store) return
-        const full = await api.getNote(store.root, boardId, noteId)
-        await store.mutate((root) => api.saveNote(root, boardId, { ...full, ...patch }))
+      saveNote: (boardId, noteId, patch) => this.saveNote(boardId, noteId, patch),
+      chooseImage: (boardId, noteId, current) => {
+        if (!this.store) return
+        new ImagePicker(this.app, this.store, boardId, current, (image) => void this.saveNote(boardId, noteId, { image })).open()
       },
       openEntityNote: (boardId, kind, id) => this.store && this.plugin.notes.openEntity(this.store, boardId, kind, id),
       resolveAsset: (boardId, src) => this.app.vault.adapter.getResourcePath(join(this.root ?? '', 'boards', boardId, src)),

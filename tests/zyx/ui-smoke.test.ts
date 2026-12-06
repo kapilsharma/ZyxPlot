@@ -57,6 +57,7 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
       await store.mutate((r) => api.saveNote(r, boardId, { ...full, ...patch }))
     },
     openEntityNote: (_b, kind, id) => opened.push(`${kind}:${id}`),
+    chooseImage: (_b, id, current) => opened.push(`image:${id}:${current ?? ''}`),
     resolveAsset: (_b, src) => `app://${src}`,
     askText: async () => 'A new card',
     confirm: async () => true
@@ -164,7 +165,7 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     }
 
     cardEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
-    expect(shown.at(-1)!.entries.map((e) => e.title)).toEqual(['Open note', 'Status…', 'Complete…', 'Delete card'])
+    expect(shown.at(-1)!.entries.map((e) => e.title)).toEqual(['Open note', 'Status…', 'Complete…', 'Choose image…', 'Delete card'])
 
     await pick('Complete…', '60%')
     await vi.waitFor(() => expect(noteOf().progress).toBe(60))
@@ -180,6 +181,50 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     expect((await api.getNote(store.root, data.board.id, noteId)).body).toBe(body)
     await pick('Status…', 'No status')
     await vi.waitFor(() => expect(noteOf().status).toBeUndefined())
+    unsub()
+    grid.destroy()
+  })
+
+  it('chooses, changes and removes a card’s image from its right-click menu (StoryLine #235)', async () => {
+    const opened: string[] = []
+    const data = store.board(null)!
+    const host = document.createElement('div')
+    const grid = new BoardGrid(host, gridHost(store, opened), new BoardUi())
+    grid.setData(data)
+    const unsub = store.subscribe(() => grid.setData(store.board(null)))
+    host.querySelector<HTMLElement>('.board-card')!.click()
+    const noteId = opened.shift()!
+    const noteOf = () => store.board(null)!.notes.find((n) => n.id === noteId)!
+    expect(noteOf().image).toBeUndefined()
+    type Shown = { entries: { title: string; click: () => void }[] }
+    const shown = (Menu as unknown as { shown: Shown[] }).shown
+    const menu = (): Shown => {
+      host.querySelector('.board-card')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+      return shown.at(-1)!
+    }
+    const titles = (m: Shown): string[] => m.entries.map((e) => e.title)
+
+    // A text card: Choose image opens the chooser for this note, with no current image.
+    const first = menu()
+    expect(titles(first)).toContain('Choose image…')
+    expect(titles(first)).not.toContain('Remove image')
+    first.entries.find((e) => e.title === 'Choose image…')!.click()
+    expect(opened).toEqual([`image:${noteId}:`])
+
+    // What the chooser saves when an image is picked.
+    const full = await api.getNote(store.root, data.board.id, noteId)
+    await store.mutate((r) => api.saveNote(r, data.board.id, { ...full, image: 'assets/map.png' }))
+    await vi.waitFor(() => expect(noteOf().image).toBe('assets/map.png'))
+
+    // An image card: Change image passes the current image; Remove image clears it.
+    const second = menu()
+    expect(titles(second)).toEqual(expect.arrayContaining(['Change image…', 'Remove image']))
+    second.entries.find((e) => e.title === 'Change image…')!.click()
+    expect(opened.at(-1)).toBe(`image:${noteId}:assets/map.png`)
+    const body = (await api.getNote(store.root, data.board.id, noteId)).body
+    second.entries.find((e) => e.title === 'Remove image')!.click()
+    await vi.waitFor(() => expect(noteOf().image).toBeUndefined())
+    expect((await api.getNote(store.root, data.board.id, noteId)).body).toBe(body)
     unsub()
     grid.destroy()
   })
