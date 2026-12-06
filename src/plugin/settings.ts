@@ -7,7 +7,8 @@ import {
   DEFAULT_SETTINGS,
   clampCardImageHeight,
   normalizeCardImageTitle,
-  type AppSettings
+  type AppSettings,
+  type BoardNoteView
 } from '@shared/config'
 import type ZyxPlotPlugin from './main'
 
@@ -27,6 +28,16 @@ export type ZyxSettings = AppSettings & {
 
 /** StoryLine's "Note opened from a board" (#83). Its side panel is an Obsidian tab on the right here. */
 export const NOTE_VIEW_OPTIONS = { popup: 'Popup', panel: 'To the side (Obsidian tab on the right)' }
+/**
+ * The command that switches "Note opened from a board" (#9): the other mode,
+ * and the notice that says which one is on now.
+ */
+export function switchNoteView(current: BoardNoteView): { next: BoardNoteView; notice: string } {
+  return current === 'panel'
+    ? { next: 'popup', notice: 'Notes from the board now open in a popup.' }
+    : { next: 'panel', notice: 'Notes from the board now open to the side.' }
+}
+
 export const NOTE_VIEW_DESC =
   'What a click on a card, a row name or a column note opens: a read-only popup over the board, or the note itself in a tab beside the board, ready to edit.'
 
