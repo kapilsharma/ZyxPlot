@@ -1,0 +1,91 @@
+import { browser, expect } from '@wdio/globals'
+import { PROJECT, clickCard, clickEmptyCell, command, freshStart, openBoard, readVaultFile, waitForText, zyxErrors } from '../helpers'
+
+/** The board view: open a project, see the grid, make edits with the mouse and keyboard. */
+describe('Board', function () {
+  before(async function () {
+    await freshStart()
+    await openBoard()
+  })
+
+  it('opens the project with the "Open project" command', async function () {
+    const root = await browser.executeObsidian(({ plugins }) => plugins.zyxPlot.store?.root ?? null)
+    expect(root).toBe(PROJECT)
+    await expect(browser.$('.workspace-leaf.mod-active .board-tabs')).toExist()
+  })
+
+  it('draws rows, columns and cards', async function () {
+    const grid = browser.$('.workspace-leaf.mod-active .board-grid')
+    await expect(grid.$$('.row-head')).toBeElementsArrayOfSize({ gte: 3 })
+    await expect(grid.$$('.col-head')).toBeElementsArrayOfSize({ gte: 3 })
+    await expect(grid.$$('.board-card')).toBeElementsArrayOfSize({ gte: 3 })
+    // Real Obsidian does layout (jsdom in the unit tests does not): cards have a size.
+    const size = await grid.$('.board-card').getSize()
+    expect(size.width).toBeGreaterThan(20)
+    expect(size.height).toBeGreaterThan(10)
+  })
+
+  it('shows character names in the row headers', async function () {
+    const names = await browser.$$('.workspace-leaf.mod-active .row-head .row-name-text').map((e) => e.getText())
+    expect(names.join(' | ')).toContain('Jonathan Harker')
+  })
+
+  it('creates a card from an empty cell and writes its note file', async function () {
+    const before = await browser.$$('.workspace-leaf.mod-active .board-card').length
+    await clickEmptyCell()
+
+    const input = browser.$('.modal-container input[type="text"]')
+    await input.waitForDisplayed()
+    await input.setValue('An e2e test card')
+    await browser.keys('Enter')
+    await browser.$('.modal-container').waitForExist({ reverse: true })
+
+    await browser.waitUntil(async () => (await browser.$$('.workspace-leaf.mod-active .board-card').length) === before + 1, {
+      timeoutMsg: 'the new card did not appear on the board'
+    })
+    await waitForText('.board-card', 'An e2e test card')
+
+    const note = await readVaultFile(`${PROJECT}/boards/dracula/notes/an-e2e-test-card.md`)
+    expect(note).not.toBeNull()
+    expect(note).toContain('An e2e test card')
+  })
+
+  it('opens a note when a card is clicked', async function () {
+    await clickCard('An e2e test card')
+    // Popup (default) or side tab, depending on the setting: either shows the
+    // note's title somewhere outside the board grid.
+    await browser.waitUntil(
+      () =>
+        browser.execute((t) =>
+          [...document.querySelectorAll<HTMLElement>('.modal-container, .popover, .workspace-leaf')].some(
+            (e) => !e.querySelector('.board-grid') && e.innerText.includes(t)
+          ),
+          'An e2e test card'
+        ),
+      { timeoutMsg: 'clicking the card did not open its note' }
+    )
+    await browser.keys('Escape')
+  })
+
+  it('picks up a change made to a character file outside the board', async function () {
+    await browser.executeObsidian(async ({ app }, path) => {
+      const file = app.vault.getFileByPath(path)!
+      await app.vault.process(file, (text) => text.replace('name: Jonathan Harker', 'name: Jonathan Harker Renamed'))
+    }, `${PROJECT}/boards/dracula/characters/jonathan-harker.md`)
+    await waitForText('.row-head', 'Jonathan Harker Renamed')
+  })
+
+  it('runs the board commands without errors', async function () {
+    for (const id of ['zoom-in', 'zoom-out', 'zoom-reset', 'toggle-cards', 'toggle-cards', 'toggle-filters', 'toggle-filters', 'toggle-revision']) {
+      await command(id)
+    }
+    // Revision mode is on: every card title is hidden.
+    await expect(browser.$$('.workspace-leaf.mod-active .board-card.masked')).toBeElementsArrayOfSize({ gte: 1 })
+    await command('toggle-revision')
+    await expect(browser.$$('.workspace-leaf.mod-active .board-card.masked')).toBeElementsArrayOfSize(0)
+  })
+
+  it('logged no errors', async function () {
+    expect(await zyxErrors()).toEqual([])
+  })
+})
