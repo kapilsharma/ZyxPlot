@@ -52,14 +52,25 @@ export class NoteOpener {
    * back to the board it was opened from. Only ever closes the tab Zyx Plot
    * opened. Obsidian saves notes as you type, so nothing is lost.
    */
-  closeSide(): boolean {
+  closeSide(refocus = true): boolean {
     const leaf = this.openSideLeaf
     if (!leaf) return false
     leaf.detach()
     this.sideLeaf = null
-    if (this.isOpen(this.origin)) this.app.workspace.setActiveLeaf(this.origin, { focus: true })
+    if (refocus && this.isOpen(this.origin)) this.app.workspace.setActiveLeaf(this.origin, { focus: true })
     this.origin = null
     return true
+  }
+
+  /**
+   * The board in `leaf` is going away: its tab switched to Characters, Family or
+   * the timeline, or it was closed (#6). Close the side note it opened, so the
+   * next view gets the whole width. A side note opened from another board, or
+   * from anywhere else, stays. Focus is left to Obsidian: the tab is either
+   * switching view (and already active) or being closed.
+   */
+  closeSideFrom(leaf: WorkspaceLeaf): boolean {
+    return this.origin === leaf ? this.closeSide(false) : false
   }
 
   /**

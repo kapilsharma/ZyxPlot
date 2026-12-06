@@ -98,6 +98,8 @@ export class BoardView extends ItemView {
   override async onClose(): Promise<void> {
     this.unsubscribe?.()
     this.unsubscribe = null
+    // Leaving the board closes the note it opened to the side (#6).
+    this.plugin.notes.closeSideFrom(this.leaf)
   }
 
   /** Another project was opened: let go of ours rather than reopening it (see ProjectView). */

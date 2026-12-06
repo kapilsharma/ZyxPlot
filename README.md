@@ -29,7 +29,7 @@ The board can also show or hide rows and columns, collapse groups, zoom in and o
 
 ![A card's note open beside the board](./images/02-card.png)
 
-Every card is an ordinary Markdown note. Click a card to see its note. By default it opens as a quick read-only popup. Set **Note opened from a board** to *To the side* (as in the screenshot) and the note opens in a tab beside the board, ready to edit. Press `Esc` to close it and go back to the board. To switch between the two quickly, use the command **Zyx Plot: Switch board notes between popup and side tab**, and give it a hotkey in **Settings → Hotkeys** if you like.
+Every card is an ordinary Markdown note. Click a card to see its note. By default it opens as a quick read-only popup. Set **Note opened from a board** to *To the side* (as in the screenshot) and the note opens in a tab beside the board, ready to edit. Press `Esc` to close it and go back to the board. Switching to another tab, such as Characters, closes it too, so that view gets the full width. To switch between the two quickly, use the command **Zyx Plot: Switch board notes between popup and side tab**, and give it a hotkey in **Settings → Hotkeys** if you like.
 
 Keep the board short and high level, and put the details in the note. Because cards are plain Obsidian notes, links, backlinks, search and other plugins all work on them.
 
