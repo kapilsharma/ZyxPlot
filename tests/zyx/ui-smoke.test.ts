@@ -18,6 +18,7 @@ import { TimelineView } from '../../src/plugin/views/timelineView'
 import { FamilyView } from '../../src/plugin/views/familyView'
 import { BoardView } from '../../src/plugin/board/boardView'
 import { installDomHelpers } from './obsidian-stub'
+import { Menu } from 'obsidian'
 import { EXAMPLES_DIR, hasStoryLine } from './storyline-examples'
 
 /**
@@ -51,6 +52,10 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
     updateCard: (boardId, card) => void store.mutate((r) => api.updateCard(r, boardId, card)),
     deleteCard: (boardId, id) => void store.mutate((r) => api.deleteCard(r, boardId, id)),
     openNote: (_b, id) => opened.push(id),
+    saveNote: async (boardId, noteId, patch) => {
+      const full = await api.getNote(store.root, boardId, noteId)
+      await store.mutate((r) => api.saveNote(r, boardId, { ...full, ...patch }))
+    },
     openEntityNote: (_b, kind, id) => opened.push(`${kind}:${id}`),
     resolveAsset: (_b, src) => `app://${src}`,
     askText: async () => 'A new card',
@@ -128,6 +133,53 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     cell.click()
     await vi.waitFor(() => expect(store.board(null)!.board.cards.length).toBe(before + 1))
     expect(store.board(null)!.notes.some((n) => n.title === 'A new card')).toBe(true)
+    unsub()
+    grid.destroy()
+  })
+
+  it('sets a card’s status and % complete from its right-click menu (StoryLine #234)', async () => {
+    const opened: string[] = []
+    const data = store.board(null)!
+    const host = document.createElement('div')
+    const grid = new BoardGrid(host, gridHost(store, opened), new BoardUi())
+    grid.setData(data)
+    const cardEl = host.querySelector<HTMLElement>('.board-card')!
+    // Clicking the card says which note it is.
+    cardEl.click()
+    const noteId = opened[0]
+    const noteOf = () => store.board(null)!.notes.find((n) => n.id === noteId)!
+    const body = (await api.getNote(store.root, data.board.id, noteId)).body
+    // Redraw on save, as the board view does, so the menu reads the saved values.
+    const unsub = store.subscribe(() => grid.setData(store.board(null)))
+    const status = cardStatuses(store.snapshot!.project).at(-1)!
+    // The stub records every menu shown (tests/zyx/obsidian-stub.ts).
+    type Shown = { entries: { title: string; checked: boolean | null; click: () => void }[] }
+    const shown = (Menu as unknown as { shown: Shown[] }).shown
+    const pick = async (item: string, choice: string): Promise<void> => {
+      host.querySelector('.board-card')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 10, clientY: 20 }))
+      const menu = shown.at(-1)!
+      menu.entries.find((e) => e.title === item)!.click()
+      await vi.waitFor(() => expect(shown.at(-1)).not.toBe(menu))
+      shown.at(-1)!.entries.find((e) => e.title.endsWith(choice))!.click()
+    }
+
+    cardEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    expect(shown.at(-1)!.entries.map((e) => e.title)).toEqual(['Open note', 'Status…', 'Complete…', 'Delete card'])
+
+    await pick('Complete…', '60%')
+    await vi.waitFor(() => expect(noteOf().progress).toBe(60))
+    await pick('Complete…', '60%')
+    // The list ticks where the note is now.
+    expect(shown.at(-1)!.entries.filter((e) => e.checked).map((e) => e.title)).toEqual(['60%'])
+    await pick('Complete…', 'Not tracked')
+    await vi.waitFor(() => expect(noteOf().progress).toBeUndefined())
+
+    await pick('Status…', status.label)
+    await vi.waitFor(() => expect(noteOf().status).toBe(status.id))
+    // The body is kept: the save starts from the full note.
+    expect((await api.getNote(store.root, data.board.id, noteId)).body).toBe(body)
+    await pick('Status…', 'No status')
+    await vi.waitFor(() => expect(noteOf().status).toBeUndefined())
     unsub()
     grid.destroy()
   })

@@ -5,6 +5,7 @@ import type { BoardData, NewCardInput } from '@shared/ipc'
 import type { AppSettings } from '@shared/config'
 import type { CardStatus } from '@shared/types'
 import { findCardStatus } from '@shared/cardStatus'
+import { cardMenuGroups, type CardMenuGroup, type CardMenuPatch } from '@shared/cardMenu'
 import { MANUSCRIPT_ROW_ID, cellKey, isManuscriptCard } from '@shared/manuscript'
 import {
   buildBoardLayout,
@@ -74,6 +75,8 @@ export interface GridHost {
   updateCard(boardId: string, card: Card): void
   deleteCard(boardId: string, cardId: string): void
   openNote(boardId: string, noteId: string): void
+  /** Save a change to a card's note, from the card menu (StoryLine #234). */
+  saveNote(boardId: string, noteId: string, patch: CardMenuPatch): Promise<void>
   /** Open a character / column / column-group note. */
   openEntityNote(boardId: string, kind: 'character' | 'timeline' | 'colgroup', id: string): void
   /** A URL for a board asset (`assets/<file>`). */
@@ -987,6 +990,20 @@ export class BoardGrid {
 
   // ── Context menus (Obsidian's Menu) ─────────────────────────────────────
 
+  /** The list for Status or Complete: one pick, ticked where the note is now, saved at once. */
+  private openChoiceMenu(group: CardMenuGroup, noteId: string, at: { x: number; y: number }): void {
+    const menu = new Menu()
+    for (const c of group.choices) {
+      menu.addItem((i) =>
+        i
+          .setTitle(c.icon ? `${c.icon} ${c.label}` : c.label)
+          .setChecked(c.checked)
+          .onClick(() => void this.host.saveNote(this.board.id, noteId, c.patch))
+      )
+    }
+    menu.showAtPosition(at)
+  }
+
   private openCardMenu(e: MouseEvent, card: Card): void {
     hideCardHoverTip()
     const note = noteForCard(this.data!.notes, card.noteUid)
@@ -999,6 +1016,23 @@ export class BoardGrid {
         .onClick(() => note && this.host.openNote(this.board.id, note.id))
     )
     if (!this.host.readOnly) {
+      if (note) {
+        menu.addSeparator()
+        // Status and Complete (StoryLine #234), built from the same shared list
+        // as StoryLine's menu. Obsidian has no public submenu, so each item opens
+        // a second menu where the first one was.
+        const at = { x: e.clientX, y: e.clientY }
+        for (const group of cardMenuGroups(this.host.statuses(), note)) {
+          menu.addItem((i) =>
+            i
+              .setTitle(`${group.label}…`)
+              .setIcon(group.id === 'status' ? 'circle-dot' : 'percent')
+              // After this menu has closed, or the same click closes the new one.
+              .onClick(() => window.setTimeout(() => this.openChoiceMenu(group, note.id, at), 0))
+          )
+        }
+        menu.addSeparator()
+      }
       menu.addItem((i) =>
         i
           .setTitle('Delete card')

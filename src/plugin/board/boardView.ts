@@ -395,6 +395,13 @@ export class BoardView extends ItemView {
       updateCard: (boardId: string, card: Card) => void this.store?.mutate((root) => api.updateCard(root, boardId, card)),
       deleteCard: (boardId: string, cardId: string) => void this.store?.mutate((root) => api.deleteCard(root, boardId, cardId)),
       openNote: (boardId, noteId) => this.store && this.plugin.notes.openNote(this.store, boardId, noteId),
+      saveNote: async (boardId, noteId, patch) => {
+        // The board's notes have no body, so start from the full note or the save would empty it.
+        const store = this.store
+        if (!store) return
+        const full = await api.getNote(store.root, boardId, noteId)
+        await store.mutate((root) => api.saveNote(root, boardId, { ...full, ...patch }))
+      },
       openEntityNote: (boardId, kind, id) => this.store && this.plugin.notes.openEntity(this.store, boardId, kind, id),
       resolveAsset: (boardId, src) => this.app.vault.adapter.getResourcePath(join(this.root ?? '', 'boards', boardId, src)),
       askText: (opts) => askText(this.app, opts),

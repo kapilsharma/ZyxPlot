@@ -3,7 +3,7 @@
 Zyx Plot copies StoryLine's UI-free code by hand. StoryLine stays a few features
 ahead, and the two must keep the same on-disk format.
 
-**Last synced from StoryLine commit:** `1ee1b3f` (2026-12-05, v2.24.0)
+**Last synced from StoryLine commit:** `148f023` (2026-12-06, v2.25.0)
 
 ## What is copied, and how
 
@@ -45,7 +45,8 @@ The React UI is **ported by hand** to plain TypeScript in `src/plugin/` (it is a
 guide, not copied code): `BoardGrid.tsx` → `board/boardGrid.ts`, `BoardsView` +
 `BoardToolbar` → `board/boardView.ts`, `BoardFilterBar` → `board/filterBar.ts`,
 `BoardUiContext` → `board/boardUi.ts`, `NotePopup` / `CharacterNotePopup` /
-`ColumnNotePopup` / `CardImageField` → `notes.ts`, the forms and paste dialogs →
+`ColumnNotePopup` / `CardImageField` → `notes.ts`, the card's right-click menu
+(built from `shared/cardMenu.ts`, drawn with Obsidian's `Menu`) → `board/boardGrid.ts`, the forms and paste dialogs →
 `forms.ts`, `CharacterEditor` → `views/charactersView.ts`, `TimelineEditor` +
 `ColumnDialogs` → `views/timelineView.ts`, `FamilyView` + `TreeCanvas` + `ViewTabs`
 + `ViewSettings` + `AddToTree` + `NewTreeModal` → `views/familyView.ts`, the Project
@@ -57,9 +58,9 @@ StoryLine changes one of these components, port the change by hand.
 
 ```bash
 SL=../../../ZoeyNyxx/StoryLine          # from ZyxPlot/ZyxPlot
-git -C $SL log --oneline 1ee1b3f..HEAD -- src/shared src/main/data src/main/projectService.ts \
+git -C $SL log --oneline 148f023..HEAD -- src/shared src/main/data src/main/projectService.ts \
   src/renderer/src/lib src/renderer/src/components/board/grid-utils.ts src/renderer/src/components/tree/layout tests/unit
-git -C $SL diff 1ee1b3f..HEAD -- src/shared        # then apply by hand, same for the other paths
+git -C $SL diff 148f023..HEAD -- src/shared        # then apply by hand, same for the other paths
 diff -r $SL/src/shared src/storyline/shared         # should show only the changes not yet applied
 ```
 
