@@ -17,7 +17,7 @@ The `@shared`, `@main` and `@renderer` aliases point into it, as they do in Stor
 | `src/storyline/renderer/src/components/board/grid-utils.ts` | same path | verbatim |
 | `src/storyline/renderer/src/components/tree/layout/**` | same path | verbatim |
 | `src/storyline/main/data/{mappers,slug,relations}.ts` | same path | verbatim |
-| `src/storyline/main/data/{repository,migrate,fsutil,journal,uid}.ts` | same path | **adapted**: `fs`/`path`/`crypto`/`Buffer` replaced by `io.ts` / `paths.ts` / Web Crypto / `atob`. Every change is marked `Zyx Plot:` |
+| `src/storyline/main/data/{repository,migrate,fsutil,journal,uid}.ts` | same path | **adapted**: `fs`/`path`/`crypto`/`Buffer` replaced by `io.ts` / `paths.ts` / Web Crypto; assets are imported as bytes, not base64 (`AssetImport` in `shared/assets.ts`). Every change is marked `Zyx Plot:` |
 | `src/storyline/main/data/frontmatter.ts` | same path | **rewritten**: gray-matter's framing rules, YAML engine injected (Obsidian's at runtime) |
 | `src/storyline/main/projectService.ts` | same path | **adapted** (`path` → `paths.ts`) |
 | `src/storyline/main/ipc.ts` | `src/main/ipc.ts` | **adapted**: runs in-process (`electron` → `electronShim.ts`); watcher, app config, recents, dialogs, static export and PDF removed; document export goes to the plugin's sink |

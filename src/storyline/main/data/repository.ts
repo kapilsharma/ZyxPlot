@@ -597,17 +597,16 @@ export async function writeAsset(
   if (!isAllowedAsset(file.name)) {
     throw new Error(`Unsupported file type: ${basename(file.name)}`)
   }
-  // Zyx Plot: the size is worked out from the base64 length before decoding
-  // (decoding a huge file only to refuse it is slow), and `atob` replaces
-  // Node's `Buffer` (works on desktop and mobile).
-  const size = base64Size(file.data)
+  // Zyx Plot: `data` is already the bytes (see AssetImport), so no base64
+  // decoding and no Node `Buffer` (works on desktop and mobile).
+  const bytes = file.data
+  const size = bytes.byteLength
   if (size > MAX_ASSET_BYTES) {
     throw new Error(
       `That file is ${(size / 1024 / 1024).toFixed(1)} MB — the limit is ` +
         `${MAX_ASSET_BYTES / 1024 / 1024} MB.`
     )
   }
-  const bytes = base64ToBytes(file.data)
 
   const dot = file.name.lastIndexOf('.')
   const stem = dot > 0 ? file.name.slice(0, dot) : file.name
@@ -625,19 +624,4 @@ export async function writeAsset(
     markdownPath: `${ASSETS_DIR}/${name}`,
     bytes: bytes.byteLength
   }
-}
-
-/** Zyx Plot: decoded byte length of a base64 string. */
-function base64Size(data: string): number {
-  const clean = data.replace(/\s/g, '')
-  const padding = clean.endsWith('==') ? 2 : clean.endsWith('=') ? 1 : 0
-  return Math.floor((clean.length * 3) / 4) - padding
-}
-
-/** Zyx Plot: decode base64 without Node's `Buffer`. */
-function base64ToBytes(data: string): Uint8Array {
-  const binary = atob(data.replace(/\s/g, ''))
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-  return bytes
 }
