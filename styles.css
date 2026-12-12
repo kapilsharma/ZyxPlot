@@ -15,9 +15,12 @@
   --danger: var(--text-error);
   --card-bg: var(--background-primary);
   --card-bg-expanded: var(--background-secondary-alt);
-  --tip-bg: var(--background-modifier-message, #2c2d31);
-  --tip-fg: var(--text-on-accent, #f2f2f4);
-  --tip-border: var(--background-modifier-border);
+  /* The hover tip (#13): a background and text colour from the same theme pair,
+     so they always contrast. --text-on-accent follows the accent colour, not the
+     background, and turned the text black on dark and white on light. */
+  --tip-bg: var(--background-primary);
+  --tip-fg: var(--text-normal);
+  --tip-border: var(--background-modifier-border-hover, var(--background-modifier-border));
   --manuscript-colour: #9a7444;
 }
 .theme-dark .zyx-plot {
@@ -1494,6 +1497,13 @@
 }
 .zyx-plot .zyx-note-hover {
   font-size: 14.4px;
+}
+
+/* The hover text editor (#13). */
+.zyx-long-text {
+  width: 100%;
+  min-height: 6em;
+  resize: vertical;
 }
 .zyx-plot .zyx-note-body {
   border-top: 1px solid var(--border);

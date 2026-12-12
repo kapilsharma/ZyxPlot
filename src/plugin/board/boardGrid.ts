@@ -79,6 +79,8 @@ export interface GridHost {
   saveNote(boardId: string, noteId: string, patch: CardMenuPatch): Promise<void>
   /** Open the image chooser for a card's note, from the card menu (StoryLine #235). */
   chooseImage(boardId: string, noteId: string, current: string | undefined): void
+  /** Ask for and save a card's hover text, from the card menu (#13). */
+  editHoverText(boardId: string, noteId: string, current: string | undefined): void
   /** Open a character / column / column-group note. */
   openEntityNote(boardId: string, kind: 'character' | 'timeline' | 'colgroup', id: string): void
   /** A URL for a board asset (`assets/<file>`). */
@@ -1046,6 +1048,13 @@ export class BoardGrid {
               )
           )
         }
+        // Hover text (#13): Zyx Plot has no note form, so set it from here.
+        menu.addItem((i) =>
+          i
+            .setTitle(note.hover ? 'Edit hover text…' : 'Add hover text…')
+            .setIcon('info')
+            .onClick(() => this.host.editHoverText(this.board.id, note.id, note.hover))
+        )
         menu.addSeparator()
       }
       menu.addItem((i) =>

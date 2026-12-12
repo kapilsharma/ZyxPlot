@@ -1,5 +1,5 @@
 import { ItemView, Menu, Notice, Setting, Modal, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
-import type { Board, Card } from '@shared/types'
+import type { Board, Card, Note } from '@shared/types'
 import { isPlotRow } from '@shared/types'
 import type { NewCardInput } from '@shared/ipc'
 import { cardStatuses } from '@shared/cardStatus'
@@ -20,7 +20,7 @@ import {
 import { api } from '../../storyline/preload'
 import type ZyxPlotPlugin from '../main'
 import type { ProjectStore } from '../store'
-import { askText, confirmAction } from '../ui/prompt'
+import { askHoverText, askText, confirmAction } from '../ui/prompt'
 import { el } from '../ui/dom'
 import { BoardGrid, type GridHost } from './boardGrid'
 import { BoardUi } from './boardUi'
@@ -378,7 +378,7 @@ export class BoardView extends ItemView {
   }
 
   /** Save a change to a card's note from the card menu (StoryLine #234, #235). */
-  private async saveNote(boardId: string, noteId: string, patch: CardMenuPatch): Promise<void> {
+  private async saveNote(boardId: string, noteId: string, patch: CardMenuPatch & Pick<Partial<Note>, 'hover'>): Promise<void> {
     // The board's notes have no body, so start from the full note or the save would empty it.
     const store = this.store
     if (!store) return
@@ -412,6 +412,11 @@ export class BoardView extends ItemView {
       chooseImage: (boardId, noteId, current) => {
         if (!this.store) return
         new ImagePicker(this.app, this.store, boardId, current, (image) => void this.saveNote(boardId, noteId, { image })).open()
+      },
+      editHoverText: (boardId, noteId, current) => {
+        void askHoverText(this.app, current).then((hover) => {
+          if (hover !== null) void this.saveNote(boardId, noteId, { hover: hover || undefined })
+        })
       },
       openEntityNote: (boardId, kind, id) => this.store && this.plugin.notes.openEntity(this.store, boardId, kind, id),
       resolveAsset: (boardId, src) => this.app.vault.adapter.getResourcePath(join(this.root ?? '', 'boards', boardId, src)),

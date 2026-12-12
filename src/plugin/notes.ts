@@ -7,7 +7,7 @@ import { isImageAsset } from '@shared/assets'
 import { join } from '@main/data/paths'
 import { api } from '../storyline/preload'
 import type { ProjectStore } from './store'
-import { askText } from './ui/prompt'
+import { askHoverText, askText } from './ui/prompt'
 import { classifyLink } from './linkTarget'
 
 /** Vault path of a note or entity file inside a project. */
@@ -229,6 +229,15 @@ class NotePopup extends Modal {
         .setButtonText(note.image ? 'Change image…' : 'Choose image…')
         .setDisabled(ro)
         .onClick(() => new ImagePicker(this.app, store, boardId, note.image, (image) => void save({ image })).open())
+    )
+    meta.addButton((b) =>
+      b
+        .setButtonText(note.hover ? 'Edit hover text…' : 'Add hover text…')
+        .setDisabled(ro)
+        .onClick(async () => {
+          const hover = await askHoverText(this.app, note.hover)
+          if (hover !== null) await save({ hover: hover || undefined })
+        })
     )
     meta.addButton((b) => b.setButtonText('Edit').setCta().onClick(() => {
       this.close()
