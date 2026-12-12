@@ -2,7 +2,6 @@ import { App, Editor, MarkdownFileInfo, MarkdownView, Notice, normalizePath } fr
 import { isAllowedAsset } from '@shared/assets'
 import { join } from '@main/data/paths'
 import { api } from '../storyline/preload'
-import { bytesToBase64 } from './notes'
 import { assetMarkdown, boardOfPath, pastedFileName, type BoardOf } from './attachmentRules'
 
 /**
@@ -38,7 +37,7 @@ async function saveToAssets(board: BoardOf, files: File[], editor: Editor, paste
   const links: string[] = []
   for (const file of files) {
     try {
-      const data = bytesToBase64(new Uint8Array(await file.arrayBuffer()))
+      const data = new Uint8Array(await file.arrayBuffer())
       const name = pasted ? pastedFileName(file.name, now) : file.name
       const ref = await api.importAsset(board.root, board.boardId, { name, data })
       links.push(assetMarkdown(ref.file))

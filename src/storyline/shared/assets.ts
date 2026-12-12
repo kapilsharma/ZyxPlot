@@ -54,11 +54,15 @@ export interface AssetRef {
   bytes: number
 }
 
-/** A file being imported. `data` is the raw bytes as a base64 string. */
+/**
+ * A file being imported. Zyx Plot: `data` is the raw bytes. StoryLine sends a
+ * base64 string across Electron's IPC; Zyx Plot has no process boundary, and a
+ * base64 round trip (`btoa`/`atob`) is flagged by Obsidian's plugin review.
+ */
 export interface AssetImport {
   /** Original filename; only its extension and stem are used. */
   name: string
-  data: string
+  data: Uint8Array
 }
 
 /** True when `src` is a project-relative asset reference rather than a URL. */

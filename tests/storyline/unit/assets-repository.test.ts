@@ -13,9 +13,15 @@ import { assetPath, ensureBoardDirs, listAssets, writeAsset } from '@main/data/r
 let root: string
 const BID = 'main'
 
-/** A 1×1 PNG, as base64. Small enough to keep the fixtures readable. */
-const PNG =
+/** A 1×1 PNG. Small enough to keep the fixtures readable. */
+const PNG = bytes(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
+)
+
+/** Zyx Plot: assets are imported as bytes, not base64 (see AssetImport). */
+function bytes(base64: string): Uint8Array {
+  return new Uint8Array(Buffer.from(base64, 'base64'))
+}
 
 beforeEach(async () => {
   root = await fs.mkdtemp(join(tmpdir(), 'zn-assets-'))
@@ -50,7 +56,7 @@ describe('writeAsset', () => {
     await expect(fs.access(assetPath(root, BID, 'diagram.png'))).resolves.toBeUndefined()
   })
 
-  it('writes the real bytes, not the base64 text', async () => {
+  it('writes the bytes as they are', async () => {
     await writeAsset(root, BID, { name: 'd.png', data: PNG })
     const written = await fs.readFile(assetPath(root, BID, 'd.png'))
     expect(written.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
@@ -97,7 +103,7 @@ describe('writeAsset', () => {
   })
 
   it('refuses a file over the size cap, and writes nothing', async () => {
-    const tooBig = Buffer.alloc(MAX_ASSET_BYTES + 1).toString('base64')
+    const tooBig = new Uint8Array(MAX_ASSET_BYTES + 1)
     await expect(writeAsset(root, BID, { name: 'huge.png', data: tooBig })).rejects.toThrow(
       /the limit is/
     )
