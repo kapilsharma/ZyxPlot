@@ -56,6 +56,7 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
       const full = await api.getNote(store.root, boardId, noteId)
       await store.mutate((r) => api.saveNote(r, boardId, { ...full, ...patch }))
     },
+    editHoverText: (boardId, noteId) => opened.push(`hover:${boardId}/${noteId}`),
     openEntityNote: (_b, kind, id) => opened.push(`${kind}:${id}`),
     chooseImage: (_b, id, current) => opened.push(`image:${id}:${current ?? ''}`),
     resolveAsset: (_b, src) => `app://${src}`,
@@ -165,7 +166,12 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     }
 
     cardEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
-    expect(shown.at(-1)!.entries.map((e) => e.title)).toEqual(['Open note', 'Status…', 'Complete…', 'Choose image…', 'Delete card'])
+    const hoverItem = noteOf().hover ? 'Edit hover text…' : 'Add hover text…'
+    expect(shown.at(-1)!.entries.map((e) => e.title)).toEqual(['Open note', 'Status…', 'Complete…', 'Choose image…', hoverItem, 'Delete card'])
+
+    // Hover text (#13): the menu item asks the host, which saves it on the note.
+    shown.at(-1)!.entries.find((e) => e.title === hoverItem)!.click()
+    expect(opened.at(-1)).toBe(`hover:${data.board.id}/${noteId}`)
 
     await pick('Complete…', '60%')
     await vi.waitFor(() => expect(noteOf().progress).toBe(60))
@@ -181,6 +187,22 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     expect((await api.getNote(store.root, data.board.id, noteId)).body).toBe(body)
     await pick('Status…', 'No status')
     await vi.waitFor(() => expect(noteOf().status).toBeUndefined())
+
+    // What the hover text editor saves (#13): set shows the ℹ️ icon, empty removes it.
+    const saveHover = async (hover: string | undefined): Promise<void> => {
+      const full = await api.getNote(store.root, data.board.id, noteId)
+      await store.mutate((r) => api.saveNote(r, data.board.id, { ...full, hover }))
+    }
+    const icon = () => host.querySelector('.board-card .card-hover-icon')
+    await saveHover('Ana lies.\nSets up chapter 12.')
+    await vi.waitFor(() => expect(noteOf().hover).toBe('Ana lies.\nSets up chapter 12.'))
+    expect(icon()).not.toBeNull()
+    host.querySelector('.board-card')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    expect(shown.at(-1)!.entries.map((e) => e.title)).toContain('Edit hover text…')
+    await saveHover(undefined)
+    await vi.waitFor(() => expect(noteOf().hover).toBeUndefined())
+    expect(icon()).toBeNull()
+    expect((await api.getNote(store.root, data.board.id, noteId)).body).toBe(body)
     unsub()
     grid.destroy()
   })

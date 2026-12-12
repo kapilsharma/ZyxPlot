@@ -50,6 +50,63 @@ export function askText(
   })
 }
 
+/**
+ * A few lines of text, such as a card's hover text (#13). Resolves to the text,
+ * trimmed — empty when the user cleared it — or null on Cancel. Ctrl/Cmd+Enter saves.
+ */
+export function askLongText(
+  app: App,
+  opts: { title: string; desc?: string; placeholder?: string; value?: string; cta?: string }
+): Promise<string | null> {
+  return new Promise((resolve) => {
+    let done = false
+    const finish = (v: string | null): void => {
+      if (done) return
+      done = true
+      resolve(v)
+    }
+    const modal = new (class extends Modal {
+      override onOpen(): void {
+        this.setTitle(opts.title)
+        if (opts.desc) this.contentEl.createEl('p', { cls: 'setting-item-description', text: opts.desc })
+        let value = opts.value ?? ''
+        const submit = (): void => {
+          finish(value.trim())
+          this.close()
+        }
+        const area = this.contentEl.createEl('textarea', { cls: 'zyx-long-text', attr: { rows: '4', placeholder: opts.placeholder ?? '' } })
+        area.value = value
+        area.addEventListener('input', () => (value = area.value))
+        area.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault()
+            submit()
+          }
+        })
+        window.setTimeout(() => area.focus(), 0)
+        new Setting(this.contentEl)
+          .addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
+          .addButton((b) => b.setButtonText(opts.cta ?? 'Save').setCta().onClick(submit))
+      }
+      override onClose(): void {
+        finish(null)
+        this.contentEl.empty()
+      }
+    })(app)
+    modal.open()
+  })
+}
+
+/** Ask for a card's hover text (#13). Resolves to the new text ('' clears it) or null on Cancel. */
+export function askHoverText(app: App, current: string | undefined): Promise<string | null> {
+  return askLongText(app, {
+    title: 'Hover text',
+    desc: 'A short reminder shown when the mouse rests on the card. Leave empty to remove it.',
+    placeholder: 'e.g. Ana lies about the letter. Sets up chapter 12.',
+    value: current ?? ''
+  })
+}
+
 export function confirmAction(
   app: App,
   opts: { title: string; message: string; cta?: string; danger?: boolean }
