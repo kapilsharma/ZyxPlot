@@ -25,6 +25,7 @@ import { el } from '../ui/dom'
 import { BoardGrid, type GridHost } from './boardGrid'
 import { BoardUi } from './boardUi'
 import { renderFilterBar } from './filterBar'
+import { boardForExport, buildBoardSheet, toCsv, toHtmlTable, toTsv, type Sheet } from './spreadsheet'
 import { join, normalize } from '@main/data/paths'
 import { detachedNotice } from '../views/projectView'
 import { renderProjectNav } from '../views/projectNav'
@@ -325,7 +326,7 @@ export class BoardView extends ItemView {
     btn('−', 'Zoom out', () => this.zoom('out'), { disabled: ro })
     btn(`${Math.round((board.zoom || 1) * 100)}%`, 'Reset zoom (Ctrl/Cmd + scroll also zooms)', () => this.zoom('reset'), { disabled: ro })
     btn('+', 'Zoom in', () => this.zoom('in'), { disabled: ro })
-    btn('📤', 'Export board to a Markdown note…', () => new ExportModal(this.plugin, store, board.id).open())
+    btn('📤', 'Export board to a Markdown note or a spreadsheet…', () => new ExportModal(this.plugin, store, board.id, this.ui).open())
   }
 
   // ── Board actions (shared with commands) ───────────────────────────────
@@ -426,20 +427,49 @@ export class BoardView extends ItemView {
   }
 }
 
-/** Export one board to a Markdown note (StoryLine's ExportDialog, #125). */
+/**
+ * Export one board: as a Markdown note (StoryLine's ExportDialog, #125), or as
+ * a spreadsheet of card titles — a CSV file, or a table on the clipboard (#18).
+ */
 class ExportModal extends Modal {
+  private format: 'markdown' | 'csv' = 'markdown'
+  private readonly md = { scenes: true, plotRows: true, includeNotes: true }
+  /** Spreadsheet: only what the board shows now (hidden rows/columns, filters). */
+  private visibleOnly = true
+
   constructor(
     private readonly plugin: ZyxPlotPlugin,
     private readonly store: ProjectStore,
-    private readonly boardId: string
+    private readonly boardId: string,
+    private readonly ui: BoardUi
   ) {
     super(plugin.app)
   }
   override onOpen(): void {
     this.modalEl.addClass('zyx-plot')
     this.setTitle('Export board')
-    const opts = { scenes: true, plotRows: true, includeNotes: true }
+    this.render()
+  }
+
+  private render(): void {
     const { contentEl } = this
+    contentEl.empty()
+    new Setting(contentEl).setName('Format').addDropdown((d) =>
+      d
+        .addOption('markdown', 'Markdown note')
+        .addOption('csv', 'Spreadsheet (CSV)')
+        .setValue(this.format)
+        .onChange((v) => {
+          this.format = v === 'csv' ? 'csv' : 'markdown'
+          this.render()
+        })
+    )
+    if (this.format === 'markdown') this.renderMarkdown(contentEl)
+    else this.renderSpreadsheet(contentEl)
+  }
+
+  private renderMarkdown(contentEl: HTMLElement): void {
+    const opts = this.md
     contentEl.createEl('p', {
       cls: 'muted',
       text: 'Writes the board as one Markdown note next to the project folder. Use Obsidian’s “Export to PDF” on it for a PDF.'
@@ -469,6 +499,85 @@ class ExportModal extends Modal {
         })
     )
   }
+
+  private renderSpreadsheet(contentEl: HTMLElement): void {
+    contentEl.createEl('p', {
+      cls: 'muted',
+      text: 'Card titles on the board’s grid, without note text. The CSV file is written next to the project folder and opens in Excel; Google Sheets can import it. “Copy as table” lets you paste straight into either.'
+    })
+    new Setting(contentEl)
+      .setName('Only what the board shows')
+      .setDesc('Leave out hidden rows and columns, and what the filters hide. Off: every row and column on the board.')
+      .addToggle((t) => t.setValue(this.visibleOnly).onChange((v) => (this.visibleOnly = v)))
+    new Setting(contentEl)
+      .addButton((b) => b.setButtonText('Copy as table').onClick(() => void this.copyTable()))
+      .addButton((b) =>
+        b
+          .setButtonText('Export CSV')
+          .setCta()
+          .onClick(() => void this.saveCsv())
+      )
+  }
+
+  /** The board as a sheet, or null (with a notice) when there is nothing to export. */
+  private sheet(): { sheet: Sheet; name: string } | null {
+    const snap = this.store.snapshot
+    const data = this.store.board(this.boardId)
+    if (!snap || !data) {
+      new Notice('The board is no longer open.')
+      return null
+    }
+    const ui = this.ui
+    const filters = this.visibleOnly
+      ? {
+          rowFilter: ui.rowFilter,
+          colFilter: ui.colFilter,
+          statusFilter: ui.statusFilter,
+          progressFilter: ui.progressFilter,
+          statusIds: new Set(cardStatuses(snap.project).map((s) => s.id))
+        }
+      : null
+    const sheet = buildBoardSheet(data, boardForExport(data, filters), snap.project)
+    return { sheet, name: data.board.name }
+  }
+
+  private async saveCsv(): Promise<void> {
+    const got = this.sheet()
+    if (!got) return
+    this.close()
+    try {
+      const path = await this.plugin.saveSpreadsheet(toCsv(got.sheet), got.name)
+      new Notice(`Exported to ${path}`, 8000)
+    } catch (err) {
+      new Notice(`Export failed: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  private async copyTable(): Promise<void> {
+    const got = this.sheet()
+    if (!got) return
+    const tsv = toTsv(got.sheet)
+    try {
+      // HTML keeps a cell's several titles on separate lines when pasted; the
+      // tab-separated text is for anything that only takes plain text.
+      await navigator.clipboard.write([
+        new ClipboardItem({
+          'text/html': new Blob([toHtmlTable(got.sheet)], { type: 'text/html' }),
+          'text/plain': new Blob([tsv], { type: 'text/plain' })
+        })
+      ])
+    } catch {
+      try {
+        await navigator.clipboard.writeText(tsv)
+      } catch (err) {
+        new Notice(`Copy failed: ${err instanceof Error ? err.message : String(err)}`)
+        return
+      }
+    }
+    this.close()
+    new Notice('Board copied as a table. Paste it into Google Sheets or Excel.')
+  }
+
   override onClose(): void {
     this.contentEl.empty()
   }

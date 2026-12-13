@@ -438,16 +438,34 @@ export default class ZyxPlotPlugin extends Plugin {
    * (never inside it, so the project stays exactly what StoryLine expects).
    */
   private async saveExport(markdown: string, suggestedName: string): Promise<{ path: string; bytes: number }> {
+    const path = this.exportPath(suggestedName, 'md')
+    await this.app.vault.create(path, markdown)
+    return { path, bytes: new TextEncoder().encode(markdown).length }
+  }
+
+  /**
+   * A board's spreadsheet export (#18), beside the project folder like the
+   * Markdown export. The byte-order mark tells Excel the file is UTF-8, so
+   * accented letters survive.
+   */
+  async saveSpreadsheet(csv: string, boardName: string): Promise<string> {
+    const safeName = boardName.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'export'
+    const path = this.exportPath(safeName, 'csv')
+    await this.app.vault.create(path, '\uFEFF' + csv)
+    return path
+  }
+
+  /** `<parent of project>/<project> - <name>.<ext>`, numbered when that file exists. */
+  private exportPath(suggestedName: string, ext: string): string {
     const root = this.store?.root ?? ''
     const parent = dirname(root)
     const project = basename(root) || 'Project'
     const base = `${project} - ${suggestedName}`
-    let path = normalizePath(parent ? `${parent}/${base}.md` : `${base}.md`)
+    let path = normalizePath(parent ? `${parent}/${base}.${ext}` : `${base}.${ext}`)
     for (let n = 2; this.app.vault.getAbstractFileByPath(path); n++) {
-      path = normalizePath(parent ? `${parent}/${base} ${n}.md` : `${base} ${n}.md`)
+      path = normalizePath(parent ? `${parent}/${base} ${n}.${ext}` : `${base} ${n}.${ext}`)
     }
-    await this.app.vault.create(path, markdown)
-    return { path, bytes: new TextEncoder().encode(markdown).length }
+    return path
   }
 
   fail(what: string, err: unknown): void {
