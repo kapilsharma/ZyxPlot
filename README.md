@@ -4,13 +4,13 @@ Visual story planning using famous plot-grid method and more.
 
 Main board is a **characters × timeline** plot grid, with family trees and notes.
 
-Zyx Plot is the Obsidian version of [ZN Story Line](https://github.com/kapilsharma/StoryLine). A project is a plain folder of Markdown and JSON, and **the same folder opens in both apps**.
+A project is a plain folder of Markdown and JSON inside your vault, so your plot stays readable and editable with any tool.
 
 > Zyx (pronounced *Ziks*) is one of the nicknames of [Zoey Nyxx](https://zoeynyxx.com), the lead character of Kapil Sharma's novels.
 
 ## Screenshots
 
-The screenshots show the planning board of *Thettana, The Great Exodus*, a story that is free to read on [Wattpad](https://www.wattpad.com/story/413201580-thettana-the-great-exodus). You can also browse the [same project as a website](https://zoeynyxx.com/StoryLine/thettana/), exported from StoryLine.
+The screenshots show the planning board of *Thettana, The Great Exodus*, a story that is free to read on [Wattpad](https://www.wattpad.com/story/413201580-thettana-the-great-exodus). You can also browse the [same project as a website](https://zoeynyxx.com/StoryLine/thettana/).
 
 ### Board
 
@@ -62,18 +62,16 @@ Each project has its own settings (above): column levels, row labels, card statu
 
 **Early but working (version 1).** Boards, cards, filters, presets, revision mode, the Manuscript and plot rows, Characters, Chapters, family trees, Markdown export and spreadsheet (CSV) export all work. It has not yet had much real-world use, so keep a backup of projects you care about.
 
-### Compared with StoryLine
-- **Same files.** A project folder opens in both apps (StoryLine schema v4). A project saved by a newer
-  StoryLine opens read-only.
+### Good to know
 - **Notes are ordinary Obsidian notes:** search, backlinks, graph and other plugins work on them.
   They open in a side tab; Escape closes it.
-- **Not included:** publishing a static website and project groups. Exporting a website writes files outside your vault, and Zyx Plot only reads and writes files inside it. To publish, open the same folder in StoryLine. The Notes tab is left out too: Obsidian's file explorer and search replace it.
-- **No React.** Plain TypeScript keeps the plugin small (no UI framework bundled), and Obsidian already
-  provides the editor, Markdown rendering and popups that React drew in StoryLine.
-- **Known limits:** desktop only; not yet tested on very large projects; some visual differences from
-  StoryLine are still being polished.
 - **Your own properties are kept.** Properties added in Obsidian (for example `aliases`) stay on
-  notes when either app saves them. With StoryLine, this needs version 2.24.0 or later.
+  notes when Zyx Plot saves them.
+- **Small and plain.** Written in plain TypeScript with no UI framework bundled: Obsidian provides the
+  editor, Markdown rendering and popups.
+- **Newer projects open read-only.** A project saved by a newer version of the file format opens
+  read-only until you update Zyx Plot.
+- **Known limits:** desktop only; not yet tested on very large projects.
 
 ## Install
 
@@ -91,7 +89,7 @@ Zyx Plot needs **Obsidian 1.13 or later** and runs on **desktop only** (Windows,
 
 </details>
 
-**Getting started:** right-click a folder in the file explorer and choose **New Zyx Plot project here…**. To open a project made in StoryLine, right-click its folder and choose **Open as Zyx Plot project**. The command palette also has **Zyx Plot: Open project** and **Zyx Plot: Create project…**.
+**Getting started:** right-click a folder in the file explorer and choose **New Zyx Plot project here…**. To open an existing project folder, right-click it and choose **Open as Zyx Plot project**. The command palette also has **Zyx Plot: Open project** and **Zyx Plot: Create project…**.
 
 Found a problem or have an idea? Open an [issue](https://github.com/kapilsharma/ZyxPlot/issues).
 
@@ -112,7 +110,7 @@ npm run lint
 
 **End-to-end tests** (`tests/e2e/`) use [wdio-obsidian-service](https://github.com/jesse-r-s-hines/wdio-obsidian-service).
 The first run downloads Obsidian into `.obsidian-cache/` (git-ignored). Each run opens a
-throwaway copy of `tests/e2e/vaults/basic` (a copy of StoryLine's Dracula example) with the
+throwaway copy of `tests/e2e/vaults/basic` (the Dracula example project) with the
 freshly built plugin, and drives it: open the project, draw the board, add a card from an
 empty cell, open a note, live reload, the other views, creating a project. Every spec also
 fails if Zyx Plot logged an error. Your installed Obsidian and your own vaults are never used.
@@ -124,7 +122,7 @@ An Obsidian window opens while they run; leave it alone until they finish.
 
 Code layout:
 
-- `src/storyline/`: code copied from StoryLine, in StoryLine's layout. See [SYNC.md](SYNC.md).
+- `src/storyline/`: the data layer and shared board logic, which came from the ZN Story Line desktop app. See [ORIGIN.md](ORIGIN.md).
 - `src/core/`: Zyx Plot logic with no Obsidian dependency (unit-tested).
 - `src/plugin/`: the Obsidian plugin (views, commands, settings).
 

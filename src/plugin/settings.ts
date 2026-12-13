@@ -100,7 +100,7 @@ export class ZyxSettingTab extends PluginSettingTab {
           },
           {
             name: 'Escape closes the side note',
-            desc: 'Pressing Escape closes the note Zyx Plot opened to the side and returns to the board, as StoryLine’s side panel does. Not while a popup or menu is open, and not inside the editor in Vim mode.',
+            desc: 'Pressing Escape closes the note Zyx Plot opened to the side and returns to the board. Not while a popup or menu is open, and not inside the editor in Vim mode.',
             control: { type: 'toggle', key: 'escapeClosesSideNote' }
           },
           {

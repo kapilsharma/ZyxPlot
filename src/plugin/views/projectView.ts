@@ -109,7 +109,7 @@ export abstract class ProjectView extends ItemView {
     }
     this.boardId = data.board.id
     renderProjectNav(this.bodyEl, { plugin: this.plugin, store, leaf: this.leaf, current: this.navTab, boardId: this.boardId })
-    if (store.readOnly) this.bodyEl.createDiv({ cls: 'zyx-banner', text: 'Read-only: this project was saved by a newer StoryLine.' })
+    if (store.readOnly) this.bodyEl.createDiv({ cls: 'zyx-banner', text: 'Read-only: this project was saved by a newer version. Update Zyx Plot to edit it.' })
     if (store.error) this.bodyEl.createDiv({ cls: 'zyx-banner zyx-error', text: store.error })
     if (snap.boards.length > 1) {
       const picker = this.bodyEl.createDiv({ cls: 'board-picker' })

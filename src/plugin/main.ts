@@ -128,7 +128,7 @@ export default class ZyxPlotPlugin extends Plugin {
         await store.open()
         this.store?.dispose()
         this.store = store
-        if (store.readOnly) new Notice(`"${rootLabel(root)}" was saved by a newer StoryLine (schema v${version}). It opens read-only.`, 10000)
+        if (store.readOnly) new Notice(`"${rootLabel(root)}" was saved by a newer version (schema v${version}). It opens read-only until you update Zyx Plot.`, 10000)
         for (const fn of [...this.storeListeners]) fn()
         return store
       } catch (err) {
@@ -428,7 +428,7 @@ export default class ZyxPlotPlugin extends Plugin {
       setMenuState: () => {},
       onMenuCommand: noop,
       exportStaticSite: async () => {
-        throw new Error('Publishing a static site is a StoryLine feature: open the project in StoryLine to publish it.')
+        throw new Error('Publishing a static site is not available in Zyx Plot.')
       }
     })
   }
