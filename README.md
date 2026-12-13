@@ -60,7 +60,7 @@ Each project has its own settings (above): column levels, row labels, card statu
 
 ## Status
 
-**Early but working (version 1).** Boards, cards, filters, presets, revision mode, the Manuscript and plot rows, Characters, Chapters, family trees and Markdown export all work. It has not yet had much real-world use, so keep a backup of projects you care about.
+**Early but working (version 1).** Boards, cards, filters, presets, revision mode, the Manuscript and plot rows, Characters, Chapters, family trees, Markdown export and spreadsheet (CSV) export all work. It has not yet had much real-world use, so keep a backup of projects you care about.
 
 ### Compared with StoryLine
 - **Same files.** A project folder opens in both apps (StoryLine schema v4). A project saved by a newer
