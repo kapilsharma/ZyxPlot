@@ -89,7 +89,7 @@ Zyx Plot needs **Obsidian 1.13 or later** and runs on **desktop only** (Windows,
 
 </details>
 
-**Getting started:** right-click a folder in the file explorer and choose **New Zyx Plot project here…**. To open an existing project folder, right-click it and choose **Open as Zyx Plot project**. The command palette also has **Zyx Plot: Open project** and **Zyx Plot: Create project…**.
+**Getting started:** right-click a folder in the file explorer and choose **New Zyx Plot project here…**. To open an existing project folder, right-click it and choose **Open as Zyx Plot project**. Each project can have a link file beside its folder (`Thettana.zyxp` for `Thettana`): click it, or link to it with `[[Thettana.zyxp]]`, to open the project. **Copy Zyx Plot link** gives an `obsidian://` link that opens it from outside Obsidian. The command palette also has **Zyx Plot: Open project** and **Zyx Plot: Create project…**.
 
 Found a problem or have an idea? Open an [issue](https://github.com/kapilsharma/ZyxPlot/issues).
 

@@ -1829,3 +1829,9 @@
   font-size: 0.85em;
   padding: 2px;
 }
+
+/* A .zyxp link file's page (#28): shown when it has no project, or after Back. */
+.zyx-plot.zyx-link-view {
+  padding: var(--size-4-8, 32px);
+  max-width: 40em;
+}

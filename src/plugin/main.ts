@@ -24,6 +24,8 @@ import { FAMILY_VIEW, FamilyView } from './views/familyView'
 import { ProjectSettingsModal } from './views/projectSettings'
 import { disposeHoverTip } from './ui/hoverTip'
 import { handleEditorFiles } from './attachments'
+import { ProjectLinks } from './projectLinks'
+import { isLinkPath } from './projectLink'
 
 /** How long after our own write a vault event for that file is taken to be ours. */
 const OWN_WRITE_MS = 2500
@@ -32,6 +34,8 @@ export default class ZyxPlotPlugin extends Plugin {
   prefs!: ZyxSettings
   notes!: NoteOpener
   forms!: Forms
+  /** `.zyxp` link files and `obsidian://zyxplot` links (#28). */
+  links!: ProjectLinks
   /** The open project (one at a time, as in StoryLine). */
   store: ProjectStore | null = null
   private opening: Promise<ProjectStore | null> | null = null
@@ -55,6 +59,8 @@ export default class ZyxPlotPlugin extends Plugin {
     this.registerView(CHARACTERS_VIEW, (leaf) => new CharactersView(leaf, this))
     this.registerView(TIMELINE_VIEW, (leaf) => new TimelineView(leaf, this))
     this.registerView(FAMILY_VIEW, (leaf) => new FamilyView(leaf, this))
+    this.links = new ProjectLinks(this)
+    this.links.register()
     this.addSettingTab(new ZyxSettingTab(this.app, this))
     this.addRibbonIcon('layout-grid', 'Zyx Plot: open project', () => this.pickAndOpen())
     this.registerCommands()
@@ -81,6 +87,11 @@ export default class ZyxPlotPlugin extends Plugin {
           menu.addItem((item) => item.setTitle('Open as Zyx Plot project').setIcon('layout-grid').onClick(() => this.open(root)))
           return
         }
+        if (file instanceof TFile && isLinkPath(file.path)) {
+          const root = this.links.resolve(file.path)
+          if (root !== null) menu.addItem((item) => item.setTitle('Copy Zyx Plot link').setIcon('link').onClick(() => this.links.copyUri(root)))
+          return
+        }
         if (!(file instanceof TFolder)) return
         const root = file.isRoot() ? '' : file.path
         const hasProject = file.children.some((c) => c.name === 'project.json')
@@ -89,6 +100,11 @@ export default class ZyxPlotPlugin extends Plugin {
             ? item.setTitle('Open as Zyx Plot project').setIcon('layout-grid').onClick(() => this.open(root))
             : item.setTitle('New Zyx Plot project here…').setIcon('layout-grid').onClick(() => this.promptCreate(file))
         )
+        if (!hasProject) return
+        if (!this.links.existing(root)) {
+          menu.addItem((item) => item.setTitle('Create Zyx Plot link file').setIcon('file-plus').onClick(() => this.links.ensure(root, true)))
+        }
+        menu.addItem((item) => item.setTitle('Copy Zyx Plot link').setIcon('link').onClick(() => this.links.copyUri(root)))
       })
     )
   }
@@ -170,6 +186,8 @@ export default class ZyxPlotPlugin extends Plugin {
         return
       }
       await createProject(root)
+      // Beside the folder, outside the project (#28).
+      await this.links.ensure(root, false)
       new Notice(`Created Zyx Plot project "${rootLabel(root)}".`)
       await this.open(root)
     } catch (err) {
@@ -182,6 +200,37 @@ export default class ZyxPlotPlugin extends Plugin {
     const store = await this.ensureStore(root)
     if (!store) return
     await this.openView(BOARD_VIEW, root)
+  }
+
+  /** Show a project's board in a given tab (a `.zyxp` link file's tab, #28). */
+  async openInLeaf(leaf: WorkspaceLeaf, root: string): Promise<void> {
+    await leaf.setViewState({ type: BOARD_VIEW, active: true, state: { root } })
+  }
+
+  /**
+   * A folder was renamed or moved in the vault. When it is (or holds) the open
+   * project, point the open project and its views at the new place, so they
+   * keep working (a `.zyxp` rename renames the folder too, #28).
+   */
+  projectMoved(oldPath: string, newPath: string): void {
+    const from = normalize(oldPath)
+    const to = normalize(newPath)
+    if (from === '' || from === to) return
+    const moved = (root: string): string | null => {
+      const r = normalize(root)
+      if (r === from) return to
+      return r.startsWith(from + '/') ? to + r.slice(from.length) : null
+    }
+    const next = this.store ? moved(this.store.root) : null
+    if (next === null) return
+    for (const type of [BOARD_VIEW, CHARACTERS_VIEW, TIMELINE_VIEW, FAMILY_VIEW]) {
+      for (const leaf of this.app.workspace.getLeavesOfType(type)) {
+        const view = leaf.view as unknown as { root?: string | null; getState(): Record<string, unknown> }
+        const root = typeof view.root === 'string' ? moved(view.root) : null
+        if (root !== null) void leaf.setViewState({ type, state: { ...view.getState(), root } })
+      }
+    }
+    void this.ensureStore(next)
   }
 
   /** Show a project view (reusing an open one for this project). */
@@ -235,6 +284,12 @@ export default class ZyxPlotPlugin extends Plugin {
       }
       fn(this.store.root)
     }
+    this.addCommand({
+      id: 'create-link-file',
+      name: 'Create link file for the open project',
+      callback: withProject((root) => void this.links.ensure(root, true))
+    })
+    this.addCommand({ id: 'copy-project-link', name: 'Copy link to the open project', callback: withProject((root) => void this.links.copyUri(root)) })
     this.addCommand({ id: 'show-board', name: 'Show board', callback: withProject((root) => void this.openView(BOARD_VIEW, root)) })
     this.addCommand({ id: 'show-characters', name: 'Show characters', callback: withProject((root) => void this.openView(CHARACTERS_VIEW, root)) })
     this.addCommand({ id: 'show-timeline', name: 'Show timeline (columns)', callback: withProject((root) => void this.openView(TIMELINE_VIEW, root)) })
