@@ -326,7 +326,7 @@
   position: absolute;
   left: 0;
   bottom: 0;
-  height: 3px;
+  height: var(--progress-h, 3px);
   width: var(--pct);
   background: color-mix(in oklch, var(--progress-100) var(--pct), var(--progress-0));
   pointer-events: none;
