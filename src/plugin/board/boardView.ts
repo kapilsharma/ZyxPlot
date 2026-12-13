@@ -160,7 +160,7 @@ export class BoardView extends ItemView {
     if (store.readOnly) {
       this.headerEl.createDiv({
         cls: 'zyx-banner',
-        text: 'Read-only: this project was saved by a newer StoryLine. Update Zyx Plot to edit it.'
+        text: 'Read-only: this project was saved by a newer version. Update Zyx Plot to edit it.'
       })
     }
     if (store.error) {

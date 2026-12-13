@@ -67,7 +67,7 @@ export class ProjectStore {
    */
   async mutate(fn: (root: string) => Promise<SnapshotReply>): Promise<void> {
     if (this.readOnly) {
-      this.fail(new Error('This project was saved by a newer StoryLine, so Zyx Plot opens it read-only.'))
+      this.fail(new Error('This project was saved by a newer version, so Zyx Plot opens it read-only. Update Zyx Plot to edit it.'))
       return
     }
     this.error = null

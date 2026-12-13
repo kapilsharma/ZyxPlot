@@ -38,7 +38,7 @@ export async function readSchemaVersion(root: string): Promise<number> {
  */
 export async function openProject(root: string, stampLastOpened = false): Promise<OpenedProject> {
   if (!(await isProject(root))) {
-    throw new Error(`"${root || '/'}" is not a Zyx Plot / StoryLine project (no project.json).`)
+    throw new Error(`"${root || '/'}" is not a Zyx Plot project (no project.json).`)
   }
   const schemaVersionOnDisk = await readSchemaVersion(root)
   const readOnly = schemaVersionOnDisk > SCHEMA_VERSION
