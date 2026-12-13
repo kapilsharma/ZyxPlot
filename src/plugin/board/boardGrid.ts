@@ -67,7 +67,8 @@ export function cardTitleLines(cardH: number, cardFont: number): number {
 /** What the grid needs from the view that hosts it. */
 export interface GridHost {
   readonly readOnly: boolean
-  settings(): AppSettings
+  /** StoryLine's settings, plus Zyx Plot's own progress bar thickness (#26). */
+  settings(): AppSettings & { progressBarHeight?: number }
   statuses(): CardStatus[]
   manuscriptLevel(): number | null
   saveBoard(board: Board): void
@@ -347,7 +348,8 @@ export class BoardGrid {
         '--card-font': `${this.cardFont}px`,
         '--card-image-h': `${Math.round(settings.cardImageMaxHeight * zoom)}px`,
         '--progress-0': settings.progressColorStart,
-        '--progress-100': settings.progressColorEnd
+        '--progress-100': settings.progressColorEnd,
+        '--progress-h': `${settings.progressBarHeight ?? 3}px`
       },
       on: {
         click: (e) => this.onGridClick(e),

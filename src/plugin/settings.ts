@@ -24,6 +24,17 @@ import type ZyxPlotPlugin from './main'
 export type ZyxSettings = AppSettings & {
   /** Escape closes the note Zyx Plot opened to the side (StoryLine's side panel closes on Escape). */
   escapeClosesSideNote: boolean
+  /** Thickness of the % complete bar along a card's bottom edge, in px (#26). */
+  progressBarHeight: number
+}
+
+/** The % complete bar's thickness (#26): the default is the old fixed 3 px. */
+export const PROGRESS_BAR_MIN = 2
+export const PROGRESS_BAR_MAX = 8
+export const PROGRESS_BAR_DEFAULT = 3
+export const clampProgressBarHeight = (value: unknown): number => {
+  const n = Math.round(Number(value))
+  return Number.isFinite(n) && n > 0 ? Math.min(PROGRESS_BAR_MAX, Math.max(PROGRESS_BAR_MIN, n)) : PROGRESS_BAR_DEFAULT
 }
 
 /** StoryLine's "Note opened from a board" (#83). Its side panel is an Obsidian tab on the right here. */
@@ -43,7 +54,8 @@ export const NOTE_VIEW_DESC =
 
 export function loadSettings(raw: unknown): ZyxSettings {
   const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<ZyxSettings>
-  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, ...data }
+  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, progressBarHeight: PROGRESS_BAR_DEFAULT, ...data }
+  s.progressBarHeight = clampProgressBarHeight(s.progressBarHeight)
   s.cardImageMaxHeight = clampCardImageHeight(s.cardImageMaxHeight)
   s.cardImageTitle = normalizeCardImageTitle(s.cardImageTitle)
   s.cardFontSize = Math.min(CARD_FONT_MAX, Math.max(CARD_FONT_MIN, Number(s.cardFontSize) || DEFAULT_SETTINGS.cardFontSize))
@@ -127,6 +139,12 @@ export class ZyxSettingTab extends PluginSettingTab {
                 .addColorPicker((c) => c.setValue(this.plugin.prefs.progressColorStart).onChange((v) => void this.setControlValue('progressColorStart', v)))
                 .addColorPicker((c) => c.setValue(this.plugin.prefs.progressColorEnd).onChange((v) => void this.setControlValue('progressColorEnd', v)))
             }
+          },
+          {
+            name: 'Progress bar thickness',
+            desc: `Height of the % complete bar along the bottom of a card (${PROGRESS_BAR_MIN}–${PROGRESS_BAR_MAX} px, default ${PROGRESS_BAR_DEFAULT}).`,
+            aliases: ['percent complete bar', 'progress bar height'],
+            control: { type: 'slider', key: 'progressBarHeight', min: PROGRESS_BAR_MIN, max: PROGRESS_BAR_MAX, step: 1 }
           }
         ]
       },
