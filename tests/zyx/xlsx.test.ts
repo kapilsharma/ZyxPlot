@@ -135,11 +135,15 @@ describe('xlsx helpers (#19)', () => {
     expect(sheetName("'quoted'")).toBe('quoted')
     expect(sheetName('x'.repeat(40))).toHaveLength(31)
     expect(sheetName('  ')).toBe('Board')
+    expect(sheetName('a\u0000b\u001fc\td')).toBe('abcd')
   })
 
   it('drops characters XML cannot hold', () => {
     expect(xmlText('a\u0001b\u000bc\td')).toBe('abc\td')
     expect(xmlText('r\r\nn')).toBe('r\nn')
     expect(xmlText('ok 😀 \uD800 lone')).toBe('ok 😀  lone')
+    expect(xmlText('low \uDC00 alone')).toBe('low  alone')
+    expect(xmlText('a\u0000\u001f￾￿b\n')).toBe('ab\n')
+    expect(xmlText('é 中 �')).toBe('é 中 �')
   })
 })

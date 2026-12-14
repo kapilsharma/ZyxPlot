@@ -40,14 +40,32 @@ export function columnName(index: number): string {
 const cellRef = (row: number, col: number): string => `${columnName(col)}${row + 1}`
 
 /**
+ * The text without the characters `drop` picks, tested by code point.
+ * Written as a loop rather than a regex: control characters in a regex
+ * trip the `no-control-regex` lint rule (#32).
+ */
+function dropChars(text: string, drop: (code: number) => boolean): string {
+  let out = ''
+  for (const ch of text) if (!drop(ch.codePointAt(0) ?? 0)) out += ch
+  return out
+}
+
+/**
+ * Whether XML 1.0 cannot hold this code point: control characters other than
+ * tab, LF and CR, U+FFFE and U+FFFF, and unpaired surrogates (`for...of`
+ * yields a paired surrogate as one code point above U+FFFF).
+ */
+const notXmlChar = (code: number): boolean =>
+  (code < 0x20 && code !== 0x09 && code !== 0x0A && code !== 0x0D) ||
+  (code >= 0xD800 && code <= 0xDFFF) ||
+  code === 0xFFFE || code === 0xFFFF
+
+/**
  * Text as XML character data: markup escaped, and the characters XML 1.0
  * cannot hold at all (control characters, unpaired surrogates) dropped.
  */
 export function xmlText(text: string): string {
-  return text
-    .replace(/\r\n?/g, '\n')
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '')
-    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')
+  return dropChars(text.replace(/\r\n?/g, '\n'), notXmlChar)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -56,9 +74,7 @@ export function xmlText(text: string): string {
 
 /** A sheet name Excel accepts: at most 31 characters, none of `[]:*?/\`, not starting or ending with `'`. */
 export function sheetName(name: string): string {
-  const clean = name
-    .replace(/[[\]:*?/\\]/g, ' ')
-    .replace(/[\u0000-\u001F]/g, '')
+  const clean = dropChars(name.replace(/[[\]:*?/\\]/g, ' '), code => code < 0x20)
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 31)
