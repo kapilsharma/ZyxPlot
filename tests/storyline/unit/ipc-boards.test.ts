@@ -56,6 +56,40 @@ describe('board IPC handlers', () => {
     expect(ids(snap)).toEqual(['main', 'second-board'])
   })
 
+  describe('board description (Zyx Plot #34)', () => {
+    const boardOf = (snap: ProjectSnapshot, id: string) => snap.boards.find((b) => b.board.id === id)!.board
+    const fileOf = async (id: string): Promise<Record<string, unknown>> =>
+      JSON.parse(await fs.readFile(join(root, 'boards', id, 'board.json'), 'utf8')) as Record<string, unknown>
+
+    it('board:create stores a trimmed description right after the name', async () => {
+      const snap = await invoke('board:create', root, 'Second Board', '  Act one\nand two  ')
+      expect(boardOf(snap, 'second-board').description).toBe('Act one\nand two')
+      expect(Object.keys(await fileOf('second-board')).slice(0, 3)).toEqual(['id', 'name', 'description'])
+    })
+
+    it('board:create without one writes no description key', async () => {
+      await invoke('board:create', root, 'Second Board', '   ')
+      expect(await fileOf('second-board')).not.toHaveProperty('description')
+    })
+
+    it('board:rename sets, keeps and clears it', async () => {
+      let snap = await invoke('board:rename', root, 'main', 'Main', 'What it is for')
+      expect(boardOf(snap, 'main')).toMatchObject({ name: 'Main', description: 'What it is for' })
+      snap = await invoke('board:rename', root, 'main', 'Renamed')
+      expect(boardOf(snap, 'main')).toMatchObject({ name: 'Renamed', description: 'What it is for' })
+      snap = await invoke('board:rename', root, 'main', 'Renamed', '')
+      expect(boardOf(snap, 'main').description).toBeUndefined()
+      expect(await fileOf('main')).not.toHaveProperty('description')
+    })
+
+    it('loading drops a description that is not a non-empty string', async () => {
+      const file = join(root, 'boards', 'main', 'board.json')
+      await fs.writeFile(file, JSON.stringify({ ...(await fileOf('main')), description: 42 }))
+      const snap = await invoke('board:rename', root, 'main', 'Main')
+      expect(boardOf(snap, 'main').description).toBeUndefined()
+    })
+  })
+
   it('board:reorder persists the requested order (tab strip + dropdown follow it)', async () => {
     await invoke('board:create', root, 'Second Board')
     const snap = await invoke('board:reorder', root, ['second-board', 'main'])

@@ -82,8 +82,8 @@ export const api: AppApi = {
     ipcRenderer.invoke('entity:saveBody', root, boardId, kind, id, body),
 
   saveBoard: (root, board) => ipcRenderer.invoke('board:save', root, board),
-  createBoard: (root, name) => ipcRenderer.invoke('board:create', root, name),
-  renameBoard: (root, id, name) => ipcRenderer.invoke('board:rename', root, id, name),
+  createBoard: (root, name, description) => ipcRenderer.invoke('board:create', root, name, description),
+  renameBoard: (root, id, name, description) => ipcRenderer.invoke('board:rename', root, id, name, description),
   deleteBoard: (root, id) => ipcRenderer.invoke('board:delete', root, id),
   reorderBoards: (root, orderedIds) => ipcRenderer.invoke('board:reorder', root, orderedIds),
 

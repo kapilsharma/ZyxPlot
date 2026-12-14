@@ -464,11 +464,23 @@ export async function listBoardIds(root: string): Promise<string[]> {
   return withBoard.filter((d): d is string => d !== null).sort()
 }
 
+/**
+ * The board with `text` as its description (Zyx Plot #34): trimmed, and the key
+ * left out when that leaves nothing. Kept right after `name`, so board.json
+ * reads id, name, description.
+ */
+export function withDescription(board: Board, text: string | undefined): Board {
+  const { id, name, description: _old, ...rest } = board
+  const clean = text?.trim() ?? ''
+  return clean ? { id, name, description: clean, ...rest } : { id, name, ...rest }
+}
+
 /** Backfill fields added in later versions so older board files stay valid. */
 function normalizeBoard(raw: Partial<Board> & { id: string; name: string }): Board {
   return {
     id: raw.id,
     name: raw.name,
+    ...(typeof raw.description === 'string' && raw.description.trim() ? { description: raw.description } : {}),
     cards: raw.cards ?? [],
     hiddenRows: raw.hiddenRows ?? [],
     hiddenCols: raw.hiddenCols ?? [],

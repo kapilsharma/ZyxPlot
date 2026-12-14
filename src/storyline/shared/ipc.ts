@@ -245,8 +245,9 @@ export interface AppApi {
 
   // ── Boards ──
   saveBoard(root: string, board: Board): Promise<SnapshotReply>
-  createBoard(root: string, name: string): Promise<SnapshotReply>
-  renameBoard(root: string, id: string, name: string): Promise<SnapshotReply>
+  createBoard(root: string, name: string, description?: string): Promise<SnapshotReply>
+  /** Rename a board; `description` undefined keeps its own, '' clears it (Zyx Plot #34). */
+  renameBoard(root: string, id: string, name: string, description?: string): Promise<SnapshotReply>
   deleteBoard(root: string, id: string): Promise<SnapshotReply>
   /** Persist a new board display order; `orderedIds` becomes `project.boards`. */
   reorderBoards(root: string, orderedIds: string[]): Promise<SnapshotReply>

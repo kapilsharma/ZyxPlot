@@ -8,6 +8,7 @@ import { manuscriptLevel } from '@shared/manuscript'
 import { rowLabel } from '@shared/project'
 import { stepZoom } from '@shared/menu'
 import { moveAfter, moveBefore } from '@renderer/lib/reorder'
+import { boardTabTitle } from './boardTab'
 import {
   addBoardMember,
   colGroupLevels,
@@ -20,7 +21,7 @@ import {
 import { api } from '../../storyline/preload'
 import type ZyxPlotPlugin from '../main'
 import type { ProjectStore } from '../store'
-import { askHoverText, askText, confirmAction } from '../ui/prompt'
+import { askBoard, askHoverText, askText, confirmAction } from '../ui/prompt'
 import { el } from '../ui/dom'
 import { BoardGrid, type GridHost } from './boardGrid'
 import { BoardUi } from './boardUi'
@@ -191,14 +192,14 @@ export class BoardView extends ItemView {
         cls: ['board-tab', b.id === this.boardId && 'active'],
         text: b.name,
         attr: { draggable: store.readOnly ? undefined : 'true' },
-        title: 'Drag to reorder · double-click or right-click to rename · right-click to delete',
+        title: boardTabTitle(b),
         on: {
           click: () => this.selectBoard(b.id),
-          dblclick: () => void this.renameBoard(b),
+          dblclick: () => void this.editBoard(b),
           contextmenu: (e) => {
             e.preventDefault()
             const m = new Menu()
-            m.addItem((i) => i.setTitle('Rename').setIcon('pencil').onClick(() => void this.renameBoard(b)))
+            m.addItem((i) => i.setTitle('Edit board…').setIcon('pencil').onClick(() => void this.editBoard(b)))
             m.addItem((i) => i.setTitle('Delete').setIcon('trash').setWarning(true).onClick(() => void this.deleteBoard(b)))
             m.showAtMouseEvent(e)
           },
@@ -346,17 +347,19 @@ export class BoardView extends ItemView {
   }
 
   async addBoard(): Promise<void> {
-    const name = await askText(this.app, { title: 'New board', placeholder: 'Board name', cta: 'Create' })
-    if (name && name.trim()) {
+    const got = await askBoard(this.app, { title: 'New board', cta: 'Create' })
+    if (got) {
       const before = new Set(this.store?.snapshot?.boards.map((b) => b.board.id))
-      await this.store?.mutate((root) => api.createBoard(root, name.trim()))
+      await this.store?.mutate((root) => api.createBoard(root, got.name, got.description))
       const created = this.store?.snapshot?.boards.find((b) => !before.has(b.board.id))
       if (created) this.selectBoard(created.board.id)
     }
   }
-  async renameBoard(b: Board): Promise<void> {
-    const name = await askText(this.app, { title: 'Rename board', value: b.name, cta: 'Rename' })
-    if (name && name.trim() && name.trim() !== b.name) await this.store?.mutate((root) => api.renameBoard(root, b.id, name.trim()))
+  /** Edit a board's name and description (#34). */
+  async editBoard(b: Board): Promise<void> {
+    const got = await askBoard(this.app, { title: 'Edit board', cta: 'Save', name: b.name, description: b.description })
+    if (!got || (got.name === b.name && got.description === (b.description ?? ''))) return
+    await this.store?.mutate((root) => api.renameBoard(root, b.id, got.name, got.description))
   }
   async deleteBoard(b: Board): Promise<void> {
     const ok = await confirmAction(this.app, {
