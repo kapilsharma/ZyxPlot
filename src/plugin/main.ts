@@ -27,6 +27,9 @@ import { handleEditorFiles } from './attachments'
 import { ProjectLinks } from './projectLinks'
 import { isLinkPath } from './projectLink'
 
+/** A board name as part of a file name: letters, digits, `.`, `-` and `_` only. */
+const safeFileName = (name: string): string => name.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'export'
+
 /** How long after our own write a vault event for that file is taken to be ours. */
 const OWN_WRITE_MS = 2500
 
@@ -504,9 +507,16 @@ export default class ZyxPlotPlugin extends Plugin {
    * accented letters survive.
    */
   async saveSpreadsheet(csv: string, boardName: string): Promise<string> {
-    const safeName = boardName.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'export'
-    const path = this.exportPath(safeName, 'csv')
+    const path = this.exportPath(safeFileName(boardName), 'csv')
     await this.app.vault.create(path, '\uFEFF' + csv)
+    return path
+  }
+
+  /** A board's Excel export (#19), beside the project folder like the CSV export. */
+  async saveWorkbook(bytes: Uint8Array, boardName: string): Promise<string> {
+    const path = this.exportPath(safeFileName(boardName), 'xlsx')
+    const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
+    await this.app.vault.createBinary(path, buffer)
     return path
   }
 

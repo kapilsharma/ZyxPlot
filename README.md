@@ -60,7 +60,7 @@ Each project has its own settings (above): column levels, row labels, card statu
 
 ## Status
 
-**Early but working (version 1).** Boards, cards, filters, presets, revision mode, the Manuscript and plot rows, Characters, Chapters, family trees, Markdown export and spreadsheet (CSV) export all work. It has not yet had much real-world use, so keep a backup of projects you care about.
+**Early but working (version 1).** Boards, cards, filters, presets, revision mode, the Manuscript and plot rows, Characters, Chapters, family trees, Markdown export and spreadsheet export (Excel and CSV) all work. It has not yet had much real-world use, so keep a backup of projects you care about.
 
 ### Good to know
 - **Notes are ordinary Obsidian notes:** search, backlinks, graph and other plugins work on them.
@@ -71,6 +71,9 @@ Each project has its own settings (above): column levels, row labels, card statu
   editor, Markdown rendering and popups.
 - **Newer projects open read-only.** A project saved by a newer version of the file format opens
   read-only until you update Zyx Plot.
+- **Clipboard:** Zyx Plot writes to the clipboard only when you click **Copy as table** (board
+  export) or **Copy Zyx Plot link**. It reads only pictures you paste into a project note, to save
+  them in the board's assets folder. It never reads the clipboard on its own.
 - **Known limits:** desktop only; not yet tested on very large projects.
 
 ## Install
