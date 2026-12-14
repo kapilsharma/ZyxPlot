@@ -13,8 +13,8 @@
  * The Manuscript row is always left out: its cells are prose, not titles. Row
  * and column groups are exported expanded, whatever is collapsed on the board.
  *
- * Pure: no Obsidian API, so the tests drive it directly and the Excel writer
- * (#19) can reuse the grid.
+ * Pure: no Obsidian API, so the tests drive it directly. The Excel writer
+ * (#19, ./xlsx) uses the same grid with merged cells: see buildBoardLayout.
  */
 import type { Board, Project } from '@shared/types'
 import type { BoardData } from '@shared/ipc'
@@ -30,6 +30,27 @@ import {
 
 /** A sheet: rows of cells, every row the same length. */
 export type Sheet = string[][]
+
+/** A block of cells shown as one (0-based, as in {@link Sheet}). */
+export interface Merge {
+  row: number
+  col: number
+  rows: number
+  cols: number
+}
+
+/**
+ * The sheet plus what a format with merged cells can use (#19): which cells to
+ * merge, how many header rows and row-name columns to freeze.
+ */
+export interface SheetLayout {
+  cells: Sheet
+  merges: Merge[]
+  /** Rows above the board rows: one per column level, then the column names. */
+  headerRows: number
+  /** Columns left of the board columns: Group (when rows are grouped) and the row names. */
+  leadCols: number
+}
 
 /** What the board view is filtering right now (the filter bar, see BoardUi). */
 export interface BoardFilters {
@@ -64,6 +85,16 @@ type Labels = Pick<Project, 'rowLabel' | 'timelineLabel' | 'timelineLevelLabels'
 
 /** Lay `board` (from {@link boardForExport}) out as a sheet of card titles. */
 export function buildBoardSheet(data: BoardData, board: Board, project: Labels): Sheet {
+  return buildBoardLayout(data, board, project).cells
+}
+
+/**
+ * {@link buildBoardSheet}, with merges (#19). A column group merges over its
+ * columns. A card spanning columns merges over them only when nothing else on
+ * its row touches those cells: a merged block shows only its first cell, so
+ * merging over another card would hide that card's title.
+ */
+export function buildBoardLayout(data: BoardData, board: Board, project: Labels): SheetLayout {
   const expanded: Board = { ...board, collapsedColGroups: [], collapsedRowGroups: [] }
   const cols = buildColumnLayout(expanded, data.timeline, data.colGroups)
   const rows = buildRowLayout(expanded, data.characters).lines.flatMap((l) => (l.kind === 'row' ? [l] : []))
@@ -74,11 +105,15 @@ export function buildBoardSheet(data: BoardData, board: Board, project: Labels):
   const blank = (): string[] => new Array<string>(width).fill('')
 
   const sheet: Sheet = []
+  const merges: Merge[] = []
   // Column levels: one row per depth, its level name just left of the columns.
   cols.headersByDepth.forEach((headers, depth) => {
     const line = blank()
     line[lead - 1] = levelLabel(project, depth)
-    for (const h of headers) line[lead + h.startIndex] = h.node.label
+    for (const h of headers) {
+      line[lead + h.startIndex] = h.node.label
+      if (h.span > 1) merges.push({ row: sheet.length, col: lead + h.startIndex, rows: 1, cols: h.span })
+    }
     sheet.push(line)
   })
   const names = blank()
@@ -96,13 +131,16 @@ export function buildBoardSheet(data: BoardData, board: Board, project: Labels):
     if (withGroup) line[0] = row.group ?? ''
     line[lead - 1] = row.char.name
     const cells = new Map<number, string[]>()
+    const spans: { first: number; last: number }[] = []
     const cards = board.cards
       .filter((c) => c.rowId === row.char.id && !isManuscriptCard(c))
       .map((card, i) => ({ card, i, start: Math.min(pos(positions, card.colStart), pos(positions, card.colEnd)) }))
       .sort((a, b) => a.start - b.start || a.i - b.i)
     for (const { card } of cards) {
-      const slot = firstSlot(card.colStart, card.colEnd, positions, cols.slotOfUnit, data.timeline)
-      if (slot === null) continue
+      const range = slotRange(card.colStart, card.colEnd, positions, cols.slotOfUnit, data.timeline)
+      if (range === null) continue
+      const slot = range.first
+      spans.push(range)
       const note = titleOf.get(card.noteUid)
       const title = note?.title?.trim() || (note?.image ? '(image)' : '(untitled)')
       const list = cells.get(slot)
@@ -110,34 +148,41 @@ export function buildBoardSheet(data: BoardData, board: Board, project: Labels):
       else cells.set(slot, [title])
     }
     for (const [slot, titles] of cells) line[lead + slot] = titles.join('\n')
+    spans.forEach((span, i) => {
+      if (span.last === span.first || cells.get(span.first)?.length !== 1) return
+      const alone = spans.every((o, j) => j === i || o.last < span.first || o.first > span.last)
+      if (alone) merges.push({ row: sheet.length, col: lead + span.first, rows: 1, cols: span.last - span.first + 1 })
+    })
     sheet.push(line)
   }
-  return sheet
+  return { cells: sheet, merges, headerRows: cols.headersByDepth.length + 1, leadCols: lead }
 }
 
 const pos = (positions: Map<string, number>, id: string): number => positions.get(id) ?? Number.POSITIVE_INFINITY
 
-/** The first exported column within a card's span, or null when all of it is hidden. */
-function firstSlot(
+/** The first and last exported columns within a card's span, or null when all of it is hidden. */
+function slotRange(
   colStart: string,
   colEnd: string,
   positions: Map<string, number>,
   slotOfUnit: Map<string, number>,
   timeline: BoardData['timeline']
-): number | null {
+): { first: number; last: number } | null {
   const a = positions.get(colStart)
   const b = positions.get(colEnd)
   if (a == null || b == null) return null
   const lo = Math.min(a, b)
   const hi = Math.max(a, b)
-  let best: number | null = null
+  let first: number | null = null
+  let last = -1
   for (const unit of timeline) {
     const p = positions.get(unit.id)
     const slot = slotOfUnit.get(unit.id)
     if (p == null || slot == null || p < lo || p > hi) continue
-    if (best === null || slot < best) best = slot
+    if (first === null || slot < first) first = slot
+    if (slot > last) last = slot
   }
-  return best
+  return first === null ? null : { first, last }
 }
 
 /**

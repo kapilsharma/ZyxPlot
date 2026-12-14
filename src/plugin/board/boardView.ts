@@ -25,7 +25,8 @@ import { el } from '../ui/dom'
 import { BoardGrid, type GridHost } from './boardGrid'
 import { BoardUi } from './boardUi'
 import { renderFilterBar } from './filterBar'
-import { boardForExport, buildBoardSheet, toCsv, toHtmlTable, toTsv, type Sheet } from './spreadsheet'
+import { boardForExport, buildBoardLayout, toCsv, toHtmlTable, toTsv, type SheetLayout } from './spreadsheet'
+import { toXlsx } from './xlsx'
 import { join, normalize } from '@main/data/paths'
 import { detachedNotice } from '../views/projectView'
 import { renderProjectNav } from '../views/projectNav'
@@ -429,7 +430,8 @@ export class BoardView extends ItemView {
 
 /**
  * Export one board: as a Markdown note (StoryLine's ExportDialog, #125), or as
- * a spreadsheet of card titles — a CSV file, or a table on the clipboard (#18).
+ * a spreadsheet of card titles — a CSV file or a table on the clipboard (#18),
+ * or an Excel file with merged cells (#19).
  */
 class ExportModal extends Modal {
   private format: 'markdown' | 'csv' = 'markdown'
@@ -457,7 +459,7 @@ class ExportModal extends Modal {
     new Setting(contentEl).setName('Format').addDropdown((d) =>
       d
         .addOption('markdown', 'Markdown note')
-        .addOption('csv', 'Spreadsheet (CSV)')
+        .addOption('csv', 'Spreadsheet (Excel or CSV)')
         .setValue(this.format)
         .onChange((v) => {
           this.format = v === 'csv' ? 'csv' : 'markdown'
@@ -503,7 +505,7 @@ class ExportModal extends Modal {
   private renderSpreadsheet(contentEl: HTMLElement): void {
     contentEl.createEl('p', {
       cls: 'muted',
-      text: 'Card titles on the board’s grid, without note text. The CSV file is written next to the project folder and opens in Excel; Google Sheets can import it. “Copy as table” lets you paste straight into either.'
+      text: 'Card titles on the board’s grid, without note text. The file is written next to the project folder. Excel keeps column groups and cards that span columns as merged cells, with bold, frozen headers; Google Sheets and LibreOffice open it too. CSV is plain text for any program. “Copy as table” lets you paste straight into Excel or Google Sheets.'
     })
     new Setting(contentEl)
       .setName('Only what the board shows')
@@ -511,16 +513,17 @@ class ExportModal extends Modal {
       .addToggle((t) => t.setValue(this.visibleOnly).onChange((v) => (this.visibleOnly = v)))
     new Setting(contentEl)
       .addButton((b) => b.setButtonText('Copy as table').onClick(() => void this.copyTable()))
+      .addButton((b) => b.setButtonText('Export CSV').onClick(() => void this.saveCsv()))
       .addButton((b) =>
         b
-          .setButtonText('Export CSV')
+          .setButtonText('Export Excel')
           .setCta()
-          .onClick(() => void this.saveCsv())
+          .onClick(() => void this.saveXlsx())
       )
   }
 
   /** The board as a sheet, or null (with a notice) when there is nothing to export. */
-  private sheet(): { sheet: Sheet; name: string } | null {
+  private sheet(): { layout: SheetLayout; name: string } | null {
     const snap = this.store.snapshot
     const data = this.store.board(this.boardId)
     if (!snap || !data) {
@@ -537,8 +540,8 @@ class ExportModal extends Modal {
           statusIds: new Set(cardStatuses(snap.project).map((s) => s.id))
         }
       : null
-    const sheet = buildBoardSheet(data, boardForExport(data, filters), snap.project)
-    return { sheet, name: data.board.name }
+    const layout = buildBoardLayout(data, boardForExport(data, filters), snap.project)
+    return { layout, name: data.board.name }
   }
 
   private async saveCsv(): Promise<void> {
@@ -546,7 +549,19 @@ class ExportModal extends Modal {
     if (!got) return
     this.close()
     try {
-      const path = await this.plugin.saveSpreadsheet(toCsv(got.sheet), got.name)
+      const path = await this.plugin.saveSpreadsheet(toCsv(got.layout.cells), got.name)
+      new Notice(`Exported to ${path}`, 8000)
+    } catch (err) {
+      new Notice(`Export failed: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  private async saveXlsx(): Promise<void> {
+    const got = this.sheet()
+    if (!got) return
+    this.close()
+    try {
+      const path = await this.plugin.saveWorkbook(toXlsx(got.layout, got.name), got.name)
       new Notice(`Exported to ${path}`, 8000)
     } catch (err) {
       new Notice(`Export failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -556,13 +571,13 @@ class ExportModal extends Modal {
   private async copyTable(): Promise<void> {
     const got = this.sheet()
     if (!got) return
-    const tsv = toTsv(got.sheet)
+    const tsv = toTsv(got.layout.cells)
     try {
       // HTML keeps a cell's several titles on separate lines when pasted; the
       // tab-separated text is for anything that only takes plain text.
       await navigator.clipboard.write([
         new ClipboardItem({
-          'text/html': new Blob([toHtmlTable(got.sheet)], { type: 'text/html' }),
+          'text/html': new Blob([toHtmlTable(got.layout.cells)], { type: 'text/html' }),
           'text/plain': new Blob([tsv], { type: 'text/plain' })
         })
       ])

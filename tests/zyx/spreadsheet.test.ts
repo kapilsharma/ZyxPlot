@@ -4,6 +4,7 @@ import { MANUSCRIPT_ROW_ID } from '@shared/types'
 import type { BoardData } from '@shared/ipc'
 import {
   boardForExport,
+  buildBoardLayout,
   buildBoardSheet,
   toCsv,
   toHtmlTable,
@@ -189,5 +190,55 @@ describe('writers', () => {
     expect(html).toContain('One<br style="mso-data-placement:same-cell">Two &lt;b&gt;&amp;')
     expect(html.match(/<tr>/g)).toHaveLength(1)
     expect(html.match(/<td /g)).toHaveLength(2)
+  })
+})
+
+const layoutOf = (d: BoardData, filters: BoardFilters | null = noFilters()) => buildBoardLayout(d, boardForExport(d, filters), project)
+
+describe('buildBoardLayout (#19)', () => {
+  it('gives the same cells as the CSV sheet, with the header rows and row-name columns counted', () => {
+    const d = data(board({ cards: [card('a', 's1', 's1', 'Arrival')] }))
+    const layout = layoutOf(d)
+    expect(layout.cells).toEqual(sheetOf(d))
+    expect(layout.headerRows).toBe(2)
+    expect(layout.leadCols).toBe(1)
+    expect(layoutOf(data(board({}), characters, [])).headerRows).toBe(1)
+  })
+
+  it('merges a column group over its columns, not a group of one column', () => {
+    const d = data(board({}))
+    expect(layoutOf(d).merges).toEqual([{ row: 0, col: 1, rows: 1, cols: 2 }])
+  })
+
+  it('merges a spanning card over its columns when nothing else on the row touches them', () => {
+    const d = data(board({ cards: [card('a', 's1', 's3', 'Long arc'), card('b', 's2', 's4', 'Chase'), card('b', 's1', 's1', 'Before')] }))
+    const cardMerges = layoutOf(d).merges.filter((m) => m.row >= 2)
+    expect(cardMerges).toEqual([
+      { row: 2, col: 1, rows: 1, cols: 3 },
+      { row: 3, col: 2, rows: 1, cols: 3 }
+    ])
+  })
+
+  it('does not merge over another card, so no title is hidden', () => {
+    const d = data(
+      board({
+        cards: [
+          card('a', 's1', 's3', 'Long arc'),
+          card('a', 's2', 's2', 'Inside'),
+          card('b', 's1', 's2', 'Shared'),
+          card('b', 's1', 's1', 'Same cell')
+        ]
+      })
+    )
+    const layout = layoutOf(d)
+    expect(layout.merges.filter((m) => m.row >= 2)).toEqual([])
+    expect(layout.cells[2].slice(1)).toEqual(['Long arc', 'Inside', '', ''])
+    expect(layout.cells[3][1]).toBe('Shared\nSame cell')
+  })
+
+  it('merges only over the columns still shown', () => {
+    const d = data(board({ hiddenCols: ['s2'], cards: [card('a', 's1', 's3', 'Arc')] }))
+    // Shown: S1, S3 | S4. The card covers S1 and S3.
+    expect(layoutOf(d).merges.filter((m) => m.row >= 2)).toEqual([{ row: 2, col: 1, rows: 1, cols: 2 }])
   })
 })
