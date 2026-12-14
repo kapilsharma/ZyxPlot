@@ -53,6 +53,7 @@ import {
   listTimeline,
   listViews,
   readBoard,
+  withDescription,
   readEntityBody,
   readNote,
   readProject,
@@ -688,19 +689,21 @@ export function registerIpc(_window?: unknown): void {
     return snap(root)
   })
 
-  ipcMain.handle('board:create', async (_e, root: string, name: string) => {
+  ipcMain.handle('board:create', async (_e, root: string, name: string, description?: string) => {
     const existing = await listBoardIds(root)
     const id = uniqueSlug(name || 'board', existing)
     await ensureBoardDirs(root, id)
-    await writeBoard(root, defaultBoard(id, name.trim() || 'New Board'))
+    await writeBoard(root, withDescription(defaultBoard(id, name.trim() || 'New Board'), description))
     const { value: project, mtimeMs } = await readProject(root)
     await writeProject(root, { ...project, boards: [...project.boards, id] }, mtimeMs)
     return snap(root)
   })
 
-  ipcMain.handle('board:rename', async (_e, root: string, id: string, name: string) => {
+  // `description` undefined keeps the board's own; '' clears it (Zyx Plot #34).
+  ipcMain.handle('board:rename', async (_e, root: string, id: string, name: string, description?: string) => {
     const { value: board } = await readBoard(root, id)
-    await writeBoard(root, { ...board, name })
+    const renamed = { ...board, name }
+    await writeBoard(root, description === undefined ? renamed : withDescription(renamed, description))
     return snap(root)
   })
 

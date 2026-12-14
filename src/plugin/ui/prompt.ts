@@ -50,6 +50,81 @@ export function askText(
   })
 }
 
+/** What the board dialog gives back: the name (trimmed, never empty) and the description ('' for none). */
+export interface BoardFields {
+  name: string
+  description: string
+}
+
+/**
+ * The New board / Edit board dialog (#34): a name and an optional description.
+ * Enter in the name, or Ctrl/Cmd+Enter in the description, saves. Resolves to
+ * null on Cancel or when the name is left empty.
+ */
+export function askBoard(
+  app: App,
+  opts: { title: string; cta: string; name?: string; description?: string }
+): Promise<BoardFields | null> {
+  return new Promise((resolve) => {
+    let done = false
+    const finish = (v: BoardFields | null): void => {
+      if (done) return
+      done = true
+      resolve(v)
+    }
+    const modal = new (class extends Modal {
+      override onOpen(): void {
+        this.modalEl.addClass('zyx-plot')
+        this.setTitle(opts.title)
+        let name = opts.name ?? ''
+        let description = opts.description ?? ''
+        const submit = (): void => {
+          finish(name.trim() ? { name: name.trim(), description: description.trim() } : null)
+          this.close()
+        }
+        new Setting(this.contentEl).setName('Name').addText((t) => {
+          t.setPlaceholder('Board name')
+            .setValue(name)
+            .onChange((v) => (name = v))
+          t.inputEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              submit()
+            }
+          })
+          window.setTimeout(() => {
+            t.inputEl.focus()
+            t.inputEl.select()
+          }, 0)
+        })
+        new Setting(this.contentEl)
+          .setName('Description')
+          .setDesc('Optional. What this board is for, in plain text; shown when the mouse rests on its tab.')
+        const area = this.contentEl.createEl('textarea', {
+          cls: 'zyx-long-text',
+          attr: { rows: '4', placeholder: 'e.g. Second draft, act by act' }
+        })
+        area.value = description
+        area.addEventListener('input', () => (description = area.value))
+        area.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault()
+            submit()
+          }
+        })
+        new Setting(this.contentEl)
+          .addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
+          .addButton((b) => b.setButtonText(opts.cta).setCta().onClick(submit))
+      }
+      override onClose(): void {
+        finish(null)
+        this.contentEl.empty()
+      }
+    })(app)
+    modal.open()
+  })
+}
+
 /**
  * A few lines of text, such as a card's hover text (#13). Resolves to the text,
  * trimmed — empty when the user cleared it — or null on Cancel. Ctrl/Cmd+Enter saves.
