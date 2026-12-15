@@ -28,6 +28,7 @@ import {
 import { el, rafThrottle } from '../ui/dom'
 import { hideCardHoverTip, showCardHoverTip } from '../ui/hoverTip'
 import type { BoardUi } from './boardUi'
+import { swapStyle } from './swap'
 import type { LinkTarget } from '../deepLink'
 import { addLinkItems, type CopyHow } from '../ui/linkMenu'
 
@@ -99,6 +100,12 @@ type Win = { first: number; last: number }
 /** Something on the board a link points at (#36). */
 export type GridTarget = { kind: 'card'; id: string } | { kind: 'column'; id: string } | { kind: 'colgroup'; id: string }
 
+/** A swapped board (#42): the character-header band's height, a chapter-group band's width. */
+const SWAP_HEAD_H = 56
+const SWAP_GROUP_W = 28
+/** The inline style properties {@link swapStyle} trades. */
+const AXIS_PROPS = ['gridRow', 'gridColumn', 'top', 'left', 'height', 'width', 'marginTop', 'marginLeft', 'alignSelf', 'justifySelf'] as const
+
 /** How long a card or column a link went to stays outlined. */
 const TARGET_MS = 3000
 
@@ -133,6 +140,11 @@ export class BoardGrid {
   private targetTimer: number | null = null
   /** A target still to be scrolled to, once the grid has a size. */
   private pendingScroll: GridTarget | null = null
+  /**
+   * Chapters as rows and characters as columns (#42). The layout doesn't change:
+   * its lines (characters) and slots (chapters) are drawn along the other axes.
+   */
+  private swapped = false
 
   constructor(
     parent: HTMLElement,
@@ -197,11 +209,87 @@ export class BoardGrid {
     const s = this.host.settings()
     return Math.max(this.cardH, imageCardHeight(s.cardImageMaxHeight, this.zoom, s.cardImageTitle, this.cardFont))
   }
+  /**
+   * A card's size across its line: its height, or on a swapped board its
+   * width. Image cards are drawn as text cards on a swapped board (#42, until #43).
+   */
   private slotHOf(lineIndex: number): number {
+    if (this.swapped) return this.colW - 16
     return this.layout!.imageLines.has(lineIndex) ? this.imageCardH : this.cardH
   }
+  /** A line's size: a row's height, or on a swapped board a column's width. */
   private rowHOf(lineIndex: number): number {
+    if (this.swapped) return this.colW
     return this.layout!.imageLines.has(lineIndex) ? this.imageCardH + 16 : this.rowH
+  }
+  /** A slot's size along the time axis: a column's width, or on a swapped board a row's height. */
+  private get slotLen(): number {
+    return this.swapped ? this.rowH : this.colW
+  }
+  /** The band of line headers (character names): the row-header width, or on a swapped board the header row's height. */
+  private get lineHeadSize(): number {
+    return this.swapped ? SWAP_HEAD_H : this.headerW
+  }
+  /** One chapter-group header band, and the chapter-header band, across the lines. */
+  private get groupBand(): number {
+    return this.swapped ? SWAP_GROUP_W : GROUP_H
+  }
+  private get slotHeadSize(): number {
+    return this.swapped ? ROW_HEADER_W_DEFAULT : COLHEAD_H
+  }
+  /** Expanding cards and names is off on a swapped board until #43. */
+  private cardExpanded(id: string): boolean {
+    return !this.swapped && this.ui.isExpanded(id)
+  }
+  private rowExpanded(id: string): boolean {
+    return !this.swapped && this.ui.isRowExpanded(id)
+  }
+
+  /** The scroll position, visible size and pointer position along the slot (time) axis and the line axis. */
+  private axes(): { slotScroll: number; slotClient: number; lineScroll: number; lineClient: number } {
+    const el = this.scrollEl
+    return this.swapped
+      ? { slotScroll: el.scrollTop, slotClient: el.clientHeight, lineScroll: el.scrollLeft, lineClient: el.clientWidth }
+      : { slotScroll: el.scrollLeft, slotClient: el.clientWidth, lineScroll: el.scrollTop, lineClient: el.clientHeight }
+  }
+  private scrollTo(slotScroll: number, lineScroll: number | null): void {
+    const el = this.scrollEl
+    if (this.swapped) {
+      el.scrollTop = slotScroll
+      if (lineScroll !== null) el.scrollLeft = lineScroll
+    } else {
+      el.scrollLeft = slotScroll
+      if (lineScroll !== null) el.scrollTop = lineScroll
+    }
+  }
+
+  get isSwapped(): boolean {
+    return this.swapped
+  }
+
+  /**
+   * Swap rows and columns, or swap them back (#42), keeping the first chapter
+   * and character on screen in view.
+   */
+  setSwapped(on: boolean): void {
+    if (on === this.swapped) return
+    let place: { slot: number; line: number } | null = null
+    if (this.data && this.layout && this.scrollEl.clientWidth) {
+      const a = this.axes()
+      const slot = Math.max(0, Math.floor(a.slotScroll / this.slotLen))
+      const at = a.lineScroll + this.lineTops[0]
+      let line = 0
+      while (line < this.lineTops.length - 2 && this.lineTops[line + 1] <= at) line++
+      place = { slot, line }
+    }
+    this.swapped = on
+    hideCardHoverTip()
+    this.render()
+    if (place && this.layout) {
+      const line = Math.min(place.line, this.lineTops.length - 2)
+      this.scrollTo(place.slot * this.slotLen, Math.max(0, this.lineTops[line] - this.lineTops[0]))
+      this.render()
+    }
   }
 
   // ── Layout ───────────────────────────────────────────────────────────────
@@ -256,20 +344,21 @@ export class BoardGrid {
   /** Lines that grow: an expanded card, or an expanded name. */
   private expandedLines(): Set<number> {
     const s = new Set<number>()
-    for (const pc of this.layout!.fullCards) if (this.ui.isExpanded(pc.card.id)) s.add(pc.lineIndex)
+    if (this.swapped) return s
+    for (const pc of this.layout!.fullCards) if (this.cardExpanded(pc.card.id)) s.add(pc.lineIndex)
     return s
   }
 
   private computeLineTops(expandedLines: Set<number>): number[] {
     const { rows, cols, stackDepth } = this.layout!
     const tops = new Array<number>(rows.lines.length + 1)
-    tops[0] = cols.depth * GROUP_H + COLHEAD_H
+    tops[0] = cols.depth * this.groupBand + this.slotHeadSize
     for (let i = 0; i < rows.lines.length; i++) {
       const line = rows.lines[i]
       const id = lineRowId(line)
       let h: number
       if (line.kind === 'groupHeader') h = GROUPHEAD_LINE_H * this.zoom
-      else if (id && (expandedLines.has(line.index) || this.ui.isRowExpanded(id)))
+      else if (id && (expandedLines.has(line.index) || this.rowExpanded(id)))
         h = this.rowHeights.get(id) ?? this.rowHOf(line.index)
       else {
         const depth = id ? (stackDepth.get(line.index) ?? 1) : 1
@@ -281,10 +370,10 @@ export class BoardGrid {
   }
 
   private computeWindows(): { col: Win | null; row: Win | null } {
-    const el = this.scrollEl
-    if (!this.layout || !el.clientWidth) return { col: null, row: null }
-    const col = columnWindow(el.scrollLeft, el.clientWidth, this.headerW, this.colW, this.layout.cols.slots.length, OVERSCAN_COLS)
-    const row = rowWindow(el.scrollTop, el.clientHeight, this.lineTops, OVERSCAN_ROWS)
+    if (!this.layout || !this.scrollEl.clientWidth) return { col: null, row: null }
+    const a = this.axes()
+    const col = columnWindow(a.slotScroll, a.slotClient, this.lineHeadSize, this.slotLen, this.layout.cols.slots.length, OVERSCAN_COLS)
+    const row = rowWindow(a.lineScroll, a.lineClient, this.lineTops, OVERSCAN_ROWS)
     return { col, row }
   }
 
@@ -348,7 +437,7 @@ export class BoardGrid {
       .map((line) => {
         if (line.kind === 'groupHeader') return `${GROUPHEAD_LINE_H * zoom}px`
         const id = lineRowId(line)
-        if (id && (expandedLines.has(line.index) || this.ui.isRowExpanded(id)))
+        if (id && (expandedLines.has(line.index) || this.rowExpanded(id)))
           return `minmax(${this.rowHOf(line.index)}px, auto)`
         const depth = id ? (stackDepth.get(line.index) ?? 1) : 1
         if (depth > 1) return `${depth * this.slotHOf(line.index) + (depth + 1) * STACK_GAP}px`
@@ -356,11 +445,15 @@ export class BoardGrid {
       })
       .join(' ')
 
+    // The time axis (slots) and the character axis (lines): columns and rows,
+    // or on a swapped board rows and columns (#42).
+    const slotTracks = `${this.lineHeadSize}px repeat(${cols.slots.length}, ${this.slotLen}px)`
+    const lineTracks = `${`${this.groupBand}px `.repeat(cols.depth)}${this.slotHeadSize}px ${rowTracks}`
     const grid = el('div', {
-      cls: 'board-grid',
+      cls: ['board-grid', this.swapped && 'swapped'],
       style: {
-        gridTemplateColumns: `${this.headerW}px repeat(${cols.slots.length}, ${this.colW}px)`,
-        gridTemplateRows: `${`${GROUP_H}px `.repeat(cols.depth)}${COLHEAD_H}px ${rowTracks}`,
+        gridTemplateColumns: this.swapped ? lineTracks : slotTracks,
+        gridTemplateRows: this.swapped ? slotTracks : lineTracks,
         '--card-font': `${this.cardFont}px`,
         '--card-image-h': `${Math.round(settings.cardImageMaxHeight * zoom)}px`,
         '--progress-0': settings.progressColorStart,
@@ -393,7 +486,8 @@ export class BoardGrid {
         }
       })
     )
-    grid.append(rail)
+    // Header resize is off on a swapped board until #43.
+    if (!this.swapped) grid.append(rail)
 
     // column group headers
     cols.headersByDepth.forEach((row, depth) => {
@@ -404,7 +498,7 @@ export class BoardGrid {
           style: {
             gridColumn: `${h.startIndex + 2} / ${h.startIndex + 2 + h.span}`,
             gridRow: String(depth + 1),
-            top: `${depth * GROUP_H}px`
+            top: `${depth * this.groupBand}px`
           },
           on: {
             contextmenu: (e) => {
@@ -441,7 +535,7 @@ export class BoardGrid {
         const unit = slot.unit
         const head = el('div', {
           cls: ['col-head', this.isTarget('column', unit.id) && 'zyx-link-target'],
-          style: { gridColumn: String(slot.index + 2), gridRow: String(colHeadRow), top: `${cols.depth * GROUP_H}px` },
+          style: { gridColumn: String(slot.index + 2), gridRow: String(colHeadRow), top: `${cols.depth * this.groupBand}px` },
           title: revising ? `Reveal or re-hide every card in ${unit.label}` : unit.summary,
           on: {
             click: () => {
@@ -478,7 +572,7 @@ export class BoardGrid {
         grid.append(
           el('div', {
             cls: ['col-head collapsed', this.isTarget('colgroup', slot.node.id) && 'zyx-link-target'],
-            style: { gridColumn: String(slot.index + 2), gridRow: String(colHeadRow), top: `${cols.depth * GROUP_H}px` },
+            style: { gridColumn: String(slot.index + 2), gridRow: String(colHeadRow), top: `${cols.depth * this.groupBand}px` },
             text: `${slot.members.length} cols`,
             title: `Expand ${slot.node.label}`,
             on: { click: () => this.toggleColGroup(slot.node.id) }
@@ -614,6 +708,7 @@ export class BoardGrid {
       grid.append(...lineCards(line.index, gridRow), ...lineLoneCards(line.index, gridRow))
     }
 
+    if (this.swapped) for (const child of Array.from(grid.children)) transpose(child as HTMLElement)
     if (this.gridEl) this.gridEl.replaceWith(grid)
     else {
       scroll.empty()
@@ -652,7 +747,8 @@ export class BoardGrid {
     const layout = this.layout
     if (!layout) return null
     const { cols } = layout
-    const span = (start: number, end: number): { x: number; w: number } => ({ x: this.headerW + start * this.colW, w: (end - start + 1) * this.colW })
+    // x and w run along the time axis: across a normal board, down a swapped one.
+    const span = (start: number, end: number): { x: number; w: number } => ({ x: this.lineHeadSize + start * this.slotLen, w: (end - start + 1) * this.slotLen })
     if (target.kind === 'card') {
       const pc = layout.fullCards.find((p) => p.card.id === target.id) ?? layout.loneCards.find((p) => p.card.id === target.id)
       return pc ? { ...span(pc.startSlot, pc.endSlot), line: pc.lineIndex, lines: 1 } : null
@@ -678,26 +774,29 @@ export class BoardGrid {
     this.pendingScroll = null
     const b = this.box(target)
     if (!b) return
-    const seenW = el.clientWidth - this.headerW
-    el.scrollLeft = Math.max(0, b.x - this.headerW - Math.max(0, (seenW - b.w) / 2))
+    const a = this.axes()
+    const seenW = a.slotClient - this.lineHeadSize
+    const slotScroll = Math.max(0, b.x - this.lineHeadSize - Math.max(0, (seenW - b.w) / 2))
+    let lineScroll: number | null = null
     if (b.line !== null) {
       const top = this.lineTops[b.line]
       const h = this.lineTops[b.line + b.lines] - top
       const headH = this.lineTops[0]
-      const seenH = el.clientHeight - headH
-      el.scrollTop = Math.max(0, top - headH - Math.max(0, (seenH - h) / 2))
+      const seenH = a.lineClient - headH
+      lineScroll = Math.max(0, top - headH - Math.max(0, (seenH - h) / 2))
     }
+    this.scrollTo(slotScroll, lineScroll)
   }
 
   /** Measure the auto-height rows on screen and feed their heights back (#157). */
   private measureExpandedRows(expandedLines: Set<number>): void {
-    if (!this.gridEl || !this.layout) return
+    if (!this.gridEl || !this.layout || this.swapped) return
     let changed = false
     this.gridEl.querySelectorAll<HTMLElement>('.row-head[data-rowid]').forEach((head) => {
       const id = head.dataset.rowid
       if (!id) return
       const line = this.layout!.rows.lines.find((l) => lineRowId(l) === id)
-      if (!line || !(expandedLines.has(line.index) || this.ui.isRowExpanded(id))) return
+      if (!line || !(expandedLines.has(line.index) || this.rowExpanded(id))) return
       const h = head.getBoundingClientRect().height
       if (h > 0 && Math.abs((this.rowHeights.get(id) ?? -1) - h) > 0.5) {
         this.rowHeights.set(id, h)
@@ -708,7 +807,7 @@ export class BoardGrid {
   }
 
   private renderRowHead(char: Character, line: Extract<RowLine, { kind: 'row' }>, gridRow: number): HTMLElement {
-    const expanded = this.ui.isRowExpanded(char.id)
+    const expanded = this.rowExpanded(char.id)
     const revising = this.ui.revising
     const head = el('div', {
       cls: ['row-head draggable', expanded && 'expanded'],
@@ -763,8 +862,9 @@ export class BoardGrid {
     })
     if (!expanded) expand.setCssStyles({ display: 'none' })
     head.append(expand)
-    // Offer expanding only when the name is actually clipped (measured after layout).
-    if (!expanded) {
+    // Offer expanding only when the name is actually clipped (measured after layout),
+    // and not on a swapped board until #43.
+    if (!expanded && !this.swapped) {
       window.requestAnimationFrame(() => {
         if (nameText.isConnected && nameText.scrollHeight > nameText.clientHeight + 1) expand.setCssStyles({ display: '' })
       })
@@ -781,15 +881,18 @@ export class BoardGrid {
     const imageTitle = this.host.settings().cardImageTitle
     const fixed = isManuscriptCard(card)
     const movable = !readOnly && !fixed && !this.host.readOnly
-    const pictured = !!image && !masked
-    const isExp = !readOnly && this.ui.isExpanded(card.id)
+    const isExp = !readOnly && this.cardExpanded(card.id)
     const hoverText = masked ? undefined : note?.hover
     const progress = masked ? undefined : note?.progress
     const title = note?.title ?? '(missing note)'
     const hasBody = !!note?.hasBody
     const hasLinks = !!note?.related && note.related.length > 0
-    const cardH = image ? this.imageCardH : this.cardH
+    // Image cards are drawn as text cards on a swapped board until #43.
+    const pictured = !!image && !masked && !this.swapped
     const slotH = this.slotHOf(pc.lineIndex)
+    const cardH = this.swapped ? slotH : image ? this.imageCardH : this.cardH
+    // The card's extent along the time axis on a swapped board: its slots, less its 6px margins.
+    const titleH = this.swapped ? (pc.endSlot - pc.startSlot + 1) * this.slotLen - 12 : cardH
 
     const titleContent = (): (Node | string)[] => {
       if (masked) return [el('span', { cls: 'card-masked', text: '• • •', attr: { 'aria-label': 'Hidden — click to reveal' } })]
@@ -810,7 +913,7 @@ export class BoardGrid {
     if (progress !== undefined) style['--pct'] = `${progress}%`
     // Whole title lines that fit the fixed card height (border 2+2, padding 6.4+6.4),
     // so the title ends with an ellipsis instead of a half-cut line.
-    if (!isExp && !pictured) style['--card-lines'] = String(cardTitleLines(cardH, this.cardFont))
+    if (!isExp && !pictured) style['--card-lines'] = String(cardTitleLines(titleH, this.cardFont))
     if (lineDepth > 1) {
       style.alignSelf = 'start'
       style.marginTop = `${STACK_GAP + pc.stackIndex * (slotH + STACK_GAP)}px`
@@ -870,7 +973,7 @@ export class BoardGrid {
     }
     if (hoverText) node.append(el('span', { cls: 'card-hover-icon', text: 'ℹ️', attr: { 'aria-label': 'Has hover text' } }))
     const expandable = (note?.title?.length ?? 0) > 36
-    if (expandable && !readOnly && !(pictured && imageTitle === 'none')) {
+    if (expandable && !readOnly && !this.swapped && !(pictured && imageTitle === 'none')) {
       node.append(
         el('button', {
           cls: 'card-expand',
@@ -1021,13 +1124,14 @@ export class BoardGrid {
     const layout = this.layout!
     const unitIdBySlot = layout.cols.slots.map((s) => (s.kind === 'col' ? s.unit.id : null))
     const fullOrder = orderedColumnIds(this.data!.timeline, this.data!.colGroups)
-    const slotAtX = (clientX: number): number => {
+    // Along the time axis: across a normal board, down a swapped one (#42).
+    const slotAt = (ev: PointerEvent): number => {
       const rect = grid.getBoundingClientRect()
-      const x = clientX - rect.left + grid.scrollLeft - this.headerW
-      return Math.min(layout.cols.slots.length - 1, Math.max(0, Math.floor(x / this.colW)))
+      const x = this.swapped ? ev.clientY - rect.top + grid.scrollTop - this.lineHeadSize : ev.clientX - rect.left + grid.scrollLeft - this.lineHeadSize
+      return Math.min(layout.cols.slots.length - 1, Math.max(0, Math.floor(x / this.slotLen)))
     }
     const move = rafThrottle((ev: PointerEvent) => {
-      const unitId = unitIdBySlot[slotAtX(ev.clientX)]
+      const unitId = unitIdBySlot[slotAt(ev)]
       if (!unitId) return
       this.preview =
         edge === 'end'
@@ -1226,4 +1330,15 @@ export class BoardGrid {
     this.addLinkItems(menu, { kind: 'column', id: unitId })
     menu.showAtMouseEvent(e)
   }
+}
+
+/** Transpose a grid element's placement in place, for a swapped board (#42). */
+function transpose(node: HTMLElement): void {
+  const style = node.style as unknown as Record<string, string>
+  const axis: Record<string, string | undefined> = {}
+  for (const k of AXIS_PROPS) {
+    if (style[k]) axis[k] = style[k]
+    style[k] = ''
+  }
+  for (const [k, v] of Object.entries(swapStyle(axis))) if (v) style[k] = v
 }

@@ -1851,3 +1851,69 @@
   background: var(--text-highlight-bg);
   border-radius: var(--radius-s);
 }
+
+/* ── A swapped board (#42): chapters as rows, characters as columns ──
+   The grid code transposes each element's placement, sticky offset, size and
+   stacking margin. These rules turn the class-level ones around to match. */
+.zyx-plot .board-grid.swapped .col-head,
+.zyx-plot .board-grid.swapped .col-group-head {
+  /* Chapter headers stick to the left (their offset comes inline), not the top. */
+  top: auto;
+}
+.zyx-plot .board-grid.swapped .col-group-head {
+  writing-mode: vertical-rl;
+  padding: 8px 0;
+}
+.zyx-plot .board-grid.swapped .col-head {
+  justify-content: flex-start;
+  text-align: left;
+}
+.zyx-plot .board-grid.swapped .row-head {
+  /* Character names head the columns and stick to the top. */
+  left: auto;
+  top: 0;
+  padding: 0 8px 0 11.2px;
+}
+.zyx-plot .board-grid.swapped .row-group-head {
+  writing-mode: vertical-rl;
+  align-items: flex-start;
+  border-bottom: 0;
+  border-right: 1px solid var(--border);
+}
+.zyx-plot .board-grid.swapped .row-group-label {
+  left: auto;
+  top: 56px;
+  padding: 11.2px 0;
+}
+.zyx-plot .board-grid.swapped .thread {
+  align-self: stretch;
+  justify-self: center;
+  height: auto;
+  width: 3px;
+  margin: -1px 0;
+}
+.zyx-plot .board-grid.swapped .board-card {
+  align-self: stretch;
+  justify-self: center;
+  margin: 6px 0;
+}
+.zyx-plot .board-grid.swapped .resize-handle {
+  top: auto;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 7px;
+  cursor: ns-resize;
+}
+.zyx-plot .board-grid.swapped .resize-handle.left {
+  top: -1px;
+}
+.zyx-plot .board-grid.swapped .resize-handle.right {
+  bottom: -1px;
+}
+.zyx-plot .board-grid.swapped .row-head.manuscript-head,
+.zyx-plot .board-grid.swapped .manuscript-cell {
+  border-bottom: 1px solid var(--border);
+  border-right: 2px solid var(--manuscript-colour);
+}
