@@ -141,6 +141,93 @@ describe('Swapping rows and columns', function () {
     if (SHOTS) await browser.saveScreenshot(`${SHOTS}/swapped-link.png`)
   })
 
+  it('makes a chapter row tall enough for an image card, and shows the image (#43)', async function () {
+    // A small picture in the board's assets, set on the first chapter's card.
+    await browser.executeObsidian(async ({ app }) => {
+      const png = Uint8Array.from(
+        atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='),
+        (c) => c.charCodeAt(0)
+      )
+      const dir = 'Dracula/boards/dracula/assets'
+      if (!(await app.vault.adapter.exists(dir))) await app.vault.createFolder(dir)
+      await app.vault.createBinary(`${dir}/e2e.png`, png.buffer)
+      const note = app.vault.getFileByPath('Dracula/boards/dracula/notes/leaves-the-west-behind.md')!
+      await app.fileManager.processFrontMatter(note, (fm: Record<string, unknown>) => {
+        fm.image = 'assets/e2e.png'
+      })
+    })
+    // Back to the top, where chapter 1's card is (the last test scrolled away from it).
+    await browser.execute(() => {
+      const scroll = document.querySelector<HTMLElement>('.workspace-leaf.mod-active .board-scroll')!
+      scroll.scrollTop = 0
+      scroll.scrollLeft = 0
+    })
+    const card = browser.$('.workspace-leaf.mod-active .board-card.image-card')
+    await card.waitForExist({ timeoutMsg: 'the image card was not drawn' })
+    const fit = await browser.execute(() => {
+      const leaf = document.querySelector('.workspace-leaf.mod-active')!
+      const c = leaf.querySelector<HTMLElement>('.board-card.image-card')!.getBoundingClientRect()
+      const img = leaf.querySelector<HTMLElement>('.board-card.image-card img')!.getBoundingClientRect()
+      const row = [...leaf.querySelectorAll<HTMLElement>('.col-head')].find((h) => {
+        const r = h.getBoundingClientRect()
+        return r.top <= c.top && r.bottom >= c.bottom
+      })!.getBoundingClientRect()
+      return { rowTaller: row.height > 66, imageInside: img.top >= c.top && img.bottom <= c.bottom + 1, cardWidth: Math.round(c.width) }
+    })
+    expect(fit).toEqual({ rowTaller: true, imageInside: true, cardWidth: 144 })
+    if (SHOTS) await browser.saveScreenshot(`${SHOTS}/swapped-image.png`)
+  })
+
+  it('grows a chapter row for an expanded card (#43)', async function () {
+    const grown = await browser.execute(async () => {
+      const leaf = document.querySelector('.workspace-leaf.mod-active')!
+      const frame = (): Promise<unknown> => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      const button = leaf.querySelector<HTMLElement>('.board-card:not(.image-card) .card-expand')
+      if (!button) return null
+      const title = button.closest<HTMLElement>('.board-card')!.innerText.split('\n')[0]
+      const find = (): HTMLElement => [...leaf.querySelectorAll<HTMLElement>('.board-card')].find((c) => c.innerText.startsWith(title))!
+      const before = find().getBoundingClientRect().height
+      button.click()
+      await frame()
+      await frame()
+      const card = find()
+      const r = card.getBoundingClientRect()
+      const content = card.querySelector<HTMLElement>('.card-title')!.getBoundingClientRect()
+      return { expanded: card.classList.contains('expanded'), taller: r.height > before, titleFits: content.bottom <= r.bottom + 1 }
+    })
+    expect(grown).toEqual({ expanded: true, taller: true, titleFits: true })
+    // Collapse it again.
+    await browser.execute(() => document.querySelector<HTMLElement>('.workspace-leaf.mod-active .board-card.expanded .card-expand')!.click())
+  })
+
+  it('resizes the chapter-name column by dragging its edge, saved in Zyx Plot (#43)', async function () {
+    const widths = await browser.execute(async () => {
+      const leaf = document.querySelector('.workspace-leaf.mod-active')!
+      const frame = (): Promise<unknown> => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      const width = (): number => Math.round(leaf.querySelector<HTMLElement>('.col-head')!.getBoundingClientRect().width)
+      const before = width()
+      const handle = leaf.querySelector<HTMLElement>('.header-resize')!
+      const r = handle.getBoundingClientRect()
+      const y = r.top + 100
+      handle.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: r.left + 5, clientY: y }))
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + 65, clientY: y }))
+      window.dispatchEvent(new PointerEvent('pointerup', { clientX: r.left + 65, clientY: y }))
+      await frame()
+      await frame()
+      return { before, after: width() }
+    })
+    expect(widths.after - widths.before).toBeGreaterThan(50)
+    const saved = await browser.executeObsidian(({ plugins }) => plugins.zyxPlot.prefs.swappedHeaderWidths)
+    expect(Object.keys(saved)).toEqual(['Dracula::dracula'])
+    // A view setting: the board's file and its row-header width are untouched.
+    expect(await readVaultFile(BOARD_JSON)).not.toContain('"rowHeaderWidth"')
+    // Double-click resets it.
+    await browser.execute(() => document.querySelector<HTMLElement>('.workspace-leaf.mod-active .header-resize')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+    await browser.waitUntil(async () => Object.keys(await browser.executeObsidian(({ plugins }) => plugins.zyxPlot.prefs.swappedHeaderWidths)).length === 0, {
+      timeoutMsg: 'the width was not reset'
+    })
+  })
+
   it('swaps back with the toolbar button, leaving the board as it was', async function () {
     const before = await readVaultFile(BOARD_JSON)
     await browser.$('.workspace-leaf.mod-active .board-toolbar button[title^="Show characters as rows"]').click()

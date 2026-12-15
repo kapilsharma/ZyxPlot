@@ -32,6 +32,8 @@ export type ZyxSettings = AppSettings & {
    * project, so StoryLine and the published site never see it.
    */
   swappedBoards: string[]
+  /** A swapped board's chapter-name column width in px (#43), by the same key; absent for the default. */
+  swappedHeaderWidths: Record<string, number>
 }
 
 /** The % complete bar's thickness (#26): the default is the old fixed 3 px. */
@@ -60,7 +62,7 @@ export const NOTE_VIEW_DESC =
 
 export function loadSettings(raw: unknown): ZyxSettings {
   const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<ZyxSettings>
-  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], ...data }
+  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], swappedHeaderWidths: {}, ...data }
   s.progressBarHeight = clampProgressBarHeight(s.progressBarHeight)
   s.cardImageMaxHeight = clampCardImageHeight(s.cardImageMaxHeight)
   s.cardImageTitle = normalizeCardImageTitle(s.cardImageTitle)
@@ -68,6 +70,8 @@ export function loadSettings(raw: unknown): ZyxSettings {
   if (s.boardNoteView !== 'panel') s.boardNoteView = 'popup'
   if (typeof s.escapeClosesSideNote !== 'boolean') s.escapeClosesSideNote = true
   s.swappedBoards = Array.isArray(s.swappedBoards) ? s.swappedBoards.filter((k): k is string => typeof k === 'string') : []
+  const widths = s.swappedHeaderWidths && typeof s.swappedHeaderWidths === 'object' ? s.swappedHeaderWidths : {}
+  s.swappedHeaderWidths = Object.fromEntries(Object.entries(widths).filter(([, w]) => typeof w === 'number' && Number.isFinite(w) && w > 0))
   return s
 }
 
