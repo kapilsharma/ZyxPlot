@@ -26,7 +26,7 @@ import { disposeHoverTip } from './ui/hoverTip'
 import { handleEditorFiles } from './attachments'
 import { ProjectLinks } from './projectLinks'
 import { isLinkPath } from './projectLink'
-import { movedSwaps } from './board/swap'
+import { movedSwapValues, movedSwaps } from './board/swap'
 
 /** A board name as part of a file name: letters, digits, `.`, `-` and `_` only. */
 const safeFileName = (name: string): string => name.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'export'
@@ -217,8 +217,11 @@ export default class ZyxPlotPlugin extends Plugin {
     if (from === '' || from === to) return
     // Swapped boards (#42) are kept by project folder: follow the move, open or not.
     const swaps = movedSwaps(this.prefs.swappedBoards, from, to)
-    if (swaps.some((k, i) => k !== this.prefs.swappedBoards[i])) {
+    const widths = movedSwapValues(this.prefs.swappedHeaderWidths, from, to)
+    const widthsMoved = Object.keys(widths).some((k) => !(k in this.prefs.swappedHeaderWidths))
+    if (widthsMoved || swaps.some((k, i) => k !== this.prefs.swappedBoards[i])) {
       this.prefs.swappedBoards = swaps
+      this.prefs.swappedHeaderWidths = widths
       void this.saveData(this.prefs)
     }
     const moved = (root: string): string | null => {

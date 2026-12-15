@@ -26,7 +26,7 @@ import { el } from '../ui/dom'
 import { BoardGrid, type GridHost, type GridTarget } from './boardGrid'
 import type { ResolvedItem } from '../deepLink'
 import { addLinkItems } from '../ui/linkMenu'
-import { isSwapped, withSwapped } from './swap'
+import { isSwapped, swapKey, withSwapped } from './swap'
 import { BoardUi } from './boardUi'
 import { renderFilterBar } from './filterBar'
 import { boardForExport, buildBoardLayout, toCsv, toHtmlTable, toTsv, type SheetLayout } from './spreadsheet'
@@ -214,7 +214,6 @@ export class BoardView extends ItemView {
     this.plugin.prefs.swappedBoards = withSwapped(this.plugin.prefs.swappedBoards, this.root, this.boardId, on)
     // Saving redraws every board tab, so another tab on this board follows.
     void this.plugin.saveSettings()
-    if (on) new Notice('Chapters are now rows. On a swapped board, image cards show as text cards, and cards and names can’t be expanded yet.', 8000)
   }
 
   private renderTabs(store: ProjectStore): void {
@@ -357,12 +356,9 @@ export class BoardView extends ItemView {
       m.showAtMouseEvent(e)
     }
     const swapped = this.swapped
-    btn(
-      this.ui.allExpanded ? '⤡' : '⤢',
-      swapped ? 'Cards can’t be expanded on a swapped board yet' : this.ui.allExpanded ? 'Collapse all cards' : 'Expand all cards',
-      () => this.ui.setAll(!this.ui.allExpanded),
-      { disabled: empty || swapped }
-    )
+    btn(this.ui.allExpanded ? '⤡' : '⤢', this.ui.allExpanded ? 'Collapse all cards' : 'Expand all cards', () => this.ui.setAll(!this.ui.allExpanded), {
+      disabled: empty
+    })
     // Chapters as rows, characters as columns (#42): how this board is drawn, saved per board in Zyx Plot.
     btn('⇄', swapped ? 'Show characters as rows again' : 'Swap rows and columns: chapters as rows, characters as columns', () => this.toggleSwap(), {
       active: swapped
@@ -470,6 +466,17 @@ export class BoardView extends ItemView {
         })
       },
       openEntityNote: (boardId, kind, id) => this.store && this.plugin.notes.openEntity(this.store, boardId, kind, id),
+      swappedHeadWidth: (boardId) => (this.root === null ? undefined : this.plugin.prefs.swappedHeaderWidths[swapKey(this.root, boardId)]),
+      saveSwappedHeadWidth: (boardId, width) => {
+        if (this.root === null) return
+        const key = swapKey(this.root, boardId)
+        const widths = { ...this.plugin.prefs.swappedHeaderWidths }
+        if (width === null) delete widths[key]
+        else widths[key] = Math.round(width)
+        this.plugin.prefs.swappedHeaderWidths = widths
+        // Saving redraws every board tab, this one included.
+        void this.plugin.saveSettings()
+      },
       copyLink: (boardId, target, how) => this.store && void this.plugin.links.copyLink(this.store.root, boardId, target, how),
       resolveAsset: (boardId, src) => this.app.vault.adapter.getResourcePath(join(this.root ?? '', 'boards', boardId, src)),
       askText: (opts) => askText(this.app, opts),

@@ -59,6 +59,8 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
     },
     editHoverText: (boardId, noteId) => opened.push(`hover:${boardId}/${noteId}`),
     openEntityNote: (_b, kind, id) => opened.push(`${kind}:${id}`),
+    swappedHeadWidth: () => undefined,
+    saveSwappedHeadWidth: (_b, w) => opened.push(`head-width:${w}`),
     copyLink: (_b, target, how) => opened.push(`copy:${how}:${JSON.stringify(target)}`),
     chooseImage: (_b, id, current) => opened.push(`image:${id}:${current ?? ''}`),
     resolveAsset: (_b, src) => `app://${src}`,
@@ -114,14 +116,14 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     expect(place('.row-head')).toEqual(flip(before.heads))
     expect(place('.col-head')).toEqual(flip(before.cols))
     // Characters keep a card's width and chapters a row's height: the sizes don't transpose.
-    expect(el.style.gridTemplateRows).toMatch(/^56px repeat\(\d+, 66px\)$/)
+    expect(el.style.gridTemplateRows).toMatch(/^56px( 66px)+$/)
     expect(el.style.gridTemplateColumns).toContain('160px')
-    // A card's fixed size runs across its column; the header-size drag and expand buttons are off.
+    // A card's fixed size runs across its column.
     const card = host.querySelector<HTMLElement>('.board-card')!
     expect(card.style.width).toBe('144px')
     expect(card.style.height).toBe('')
-    expect(host.querySelector('.header-resize')).toBeNull()
-    expect(host.querySelector('.card-expand')).toBeNull()
+    // The header drag sits on the chapter-name column (#43).
+    expect(host.querySelector('.header-resize')!.getAttribute('title')).toContain('chapter names')
 
     grid.setSwapped(false)
     expect(host.querySelector('.board-grid')!.classList.contains('swapped')).toBe(false)
@@ -175,6 +177,51 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     await vi.waitFor(() => expect(store.board(null)!.board.cards.length).toBe(before + 1))
     expect(store.board(null)!.notes.some((n) => n.title === 'A new card')).toBe(true)
     unsub()
+    grid.destroy()
+  })
+
+  it('makes room for image cards, expanded cards and names on a swapped board (#43)', async () => {
+    const data = store.board(null)!
+    const host = document.createElement('div')
+    document.body.append(host)
+    const ui = new BoardUi()
+    const widths: Record<string, number> = {}
+    const gh = { ...gridHost(store, []), swappedHeadWidth: (b: string) => widths[b], saveSwappedHeadWidth: () => {} }
+    const grid = new BoardGrid(host, gh, ui)
+    grid.setSwapped(true)
+    grid.setData(data)
+    const rows = (): string[] => (host.querySelector('.board-grid') as HTMLElement).style.gridTemplateRows.match(/minmax\([^)]*\)|\S+/g)!
+
+    // An image card: its chapter row grows to the image card's height, and it is drawn with its image.
+    const target = data.board.cards[0]
+    const note = data.notes.find((n) => n.uid === target.noteUid)!
+    const withImage = { ...data, notes: data.notes.map((n) => (n === note ? { ...n, image: 'assets/x.png' } : n)) }
+    grid.setData(withImage)
+    expect(host.querySelector('.board-card.image-card')).not.toBeNull()
+    const sizes = rows().slice(1).map((r) => parseFloat(r))
+    expect(Math.max(...sizes)).toBeGreaterThan(66)
+    grid.setData(data)
+    expect(rows().slice(1).every((r) => r === '66px')).toBe(true)
+
+    // An expanded card: its chapter rows become auto rows, measured after layout.
+    ui.toggle(target.id)
+    grid.render()
+    expect(rows().some((r) => r.startsWith('minmax(66px, auto)'))).toBe(true)
+    ui.toggle(target.id)
+
+    // An expanded name: the name row grows instead of the character's column.
+    const charId = host.querySelector<HTMLElement>('.row-head[data-rowid]')!.dataset.rowid!
+    const colsBefore = (host.querySelector('.board-grid') as HTMLElement).style.gridTemplateColumns
+    ui.toggleRow(charId)
+    grid.render()
+    expect(rows()[0]).toBe('minmax(56px, auto)')
+    expect((host.querySelector('.board-grid') as HTMLElement).style.gridTemplateColumns).toBe(colsBefore)
+    ui.toggleRow(charId)
+
+    // The chapter-name column takes the saved width.
+    widths[data.board.id] = 240
+    grid.render()
+    expect((host.querySelector('.board-grid') as HTMLElement).style.gridTemplateColumns).toMatch(/(^| )240px /)
     grid.destroy()
   })
 

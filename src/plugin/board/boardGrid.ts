@@ -28,7 +28,7 @@ import {
 import { el, rafThrottle } from '../ui/dom'
 import { hideCardHoverTip, showCardHoverTip } from '../ui/hoverTip'
 import type { BoardUi } from './boardUi'
-import { swapStyle } from './swap'
+import { offsets, slotSizes, swapStyle } from './swap'
 import type { LinkTarget } from '../deepLink'
 import { addLinkItems, type CopyHow } from '../ui/linkMenu'
 
@@ -87,6 +87,10 @@ export interface GridHost {
   editHoverText(boardId: string, noteId: string, current: string | undefined): void
   /** Open a character / column / column-group note. */
   openEntityNote(boardId: string, kind: 'character' | 'timeline' | 'colgroup', id: string): void
+  /** A swapped board's chapter-column width (#43), saved in Zyx Plot's settings; undefined for the default. */
+  swappedHeadWidth(boardId: string): number | undefined
+  /** Save it (null: back to the default). */
+  saveSwappedHeadWidth(boardId: string, width: number | null): void
   /** Copy a link to a card, column, column group or character (#37). */
   copyLink(boardId: string, target: LinkTarget, how: CopyHow): void
   /** A URL for a board asset (`assets/<file>`). */
@@ -145,6 +149,16 @@ export class BoardGrid {
    * its lines (characters) and slots (chapters) are drawn along the other axes.
    */
   private swapped = false
+  /**
+   * Where each slot (chapter) starts along the time axis, `slotTops[0]` being
+   * the line-header band. Even steps on a normal board; on a swapped board a
+   * chapter row is taller for an image card or an expanded card (#43).
+   */
+  private slotTops: number[] = []
+  /** Measured heights of chapter rows grown by an expanded card on a swapped board, by slot id (#43). */
+  private slotHeights = new Map<string, number>()
+  /** Measured height of a swapped board's name row while a name is expanded (#43). */
+  private headHeight: number | null = null
 
   constructor(
     parent: HTMLElement,
@@ -173,6 +187,8 @@ export class BoardGrid {
     if (boardChanged) {
       this.pendingZoom = null
       this.rowHeights.clear()
+      this.slotHeights.clear()
+      this.headHeight = null
       this.scrollEl.scrollLeft = 0
       this.scrollEl.scrollTop = 0
     } else if (this.pendingZoom !== null && data && data.board.zoom === this.pendingZoom) {
@@ -209,10 +225,7 @@ export class BoardGrid {
     const s = this.host.settings()
     return Math.max(this.cardH, imageCardHeight(s.cardImageMaxHeight, this.zoom, s.cardImageTitle, this.cardFont))
   }
-  /**
-   * A card's size across its line: its height, or on a swapped board its
-   * width. Image cards are drawn as text cards on a swapped board (#42, until #43).
-   */
+  /** A card's size across its line: its height, or on a swapped board its width. */
   private slotHOf(lineIndex: number): number {
     if (this.swapped) return this.colW - 16
     return this.layout!.imageLines.has(lineIndex) ? this.imageCardH : this.cardH
@@ -226,23 +239,61 @@ export class BoardGrid {
   private get slotLen(): number {
     return this.swapped ? this.rowH : this.colW
   }
-  /** The band of line headers (character names): the row-header width, or on a swapped board the header row's height. */
+  /**
+   * The band of line headers (character names): the row-header width, or on a
+   * swapped board the name row's height, taller while a name is expanded (#43).
+   */
   private get lineHeadSize(): number {
-    return this.swapped ? SWAP_HEAD_H : this.headerW
+    if (!this.swapped) return this.headerW
+    return this.namesGrow() ? Math.max(SWAP_HEAD_H, this.headHeight ?? 0) : SWAP_HEAD_H
+  }
+  /** A swapped board whose name row grows to fit an expanded name (#43). */
+  private namesGrow(): boolean {
+    return this.swapped && !!this.layout?.rows.lines.some((l) => l.kind === 'row' && this.ui.isRowExpanded(l.char.id))
   }
   /** One chapter-group header band, and the chapter-header band, across the lines. */
   private get groupBand(): number {
     return this.swapped ? SWAP_GROUP_W : GROUP_H
   }
+  /** The chapter-header band: its height, or on a swapped board the chapter-name column's width (dragged, #43). */
   private get slotHeadSize(): number {
-    return this.swapped ? ROW_HEADER_W_DEFAULT : COLHEAD_H
+    if (!this.swapped) return COLHEAD_H
+    return this.headerDrag ?? this.host.swappedHeadWidth(this.board.id) ?? ROW_HEADER_W_DEFAULT
   }
-  /** Expanding cards and names is off on a swapped board until #43. */
   private cardExpanded(id: string): boolean {
-    return !this.swapped && this.ui.isExpanded(id)
+    return this.ui.isExpanded(id)
   }
+  /** Whether an expanded name makes its line grow: a row does; on a swapped board the name row grows instead (#43). */
   private rowExpanded(id: string): boolean {
     return !this.swapped && this.ui.isRowExpanded(id)
+  }
+
+  /** The slot a time-axis position (in the grid's own coordinates) falls in. */
+  private slotAtPos(pos: number): number {
+    const tops = this.slotTops
+    const n = tops.length - 1
+    let i = 0
+    while (i < n - 1 && tops[i + 1] <= pos) i++
+    return Math.max(0, Math.min(n - 1, i))
+  }
+
+  /** On a swapped board, the slots an expanded card makes grow (#43). */
+  private growingSlots(): Set<number> {
+    const s = new Set<number>()
+    if (!this.swapped) return s
+    for (const pc of this.layout!.fullCards) {
+      if (this.cardExpanded(pc.card.id)) for (let i = pc.startSlot; i <= pc.endSlot; i++) s.add(i)
+    }
+    return s
+  }
+
+  private computeSlotTops(grows: Set<number>): number[] {
+    const { cols, fullCards, loneCards } = this.layout!
+    if (!this.swapped) return offsets(this.lineHeadSize, cols.slots.map(() => this.colW))
+    const need = this.imageCardH + 16
+    const needs = [...fullCards, ...loneCards].filter((pc) => pc.note?.image).map((pc) => ({ start: pc.startSlot, end: pc.endSlot, size: need }))
+    const sizes = slotSizes(cols.slots.length, this.rowH, needs, (i) => (grows.has(i) ? this.slotHeights.get(slotKey(cols.slots[i])) : undefined))
+    return offsets(this.lineHeadSize, sizes)
   }
 
   /** The scroll position, visible size and pointer position along the slot (time) axis and the line axis. */
@@ -276,7 +327,7 @@ export class BoardGrid {
     let place: { slot: number; line: number } | null = null
     if (this.data && this.layout && this.scrollEl.clientWidth) {
       const a = this.axes()
-      const slot = Math.max(0, Math.floor(a.slotScroll / this.slotLen))
+      const slot = this.slotAtPos(a.slotScroll + this.slotTops[0])
       const at = a.lineScroll + this.lineTops[0]
       let line = 0
       while (line < this.lineTops.length - 2 && this.lineTops[line + 1] <= at) line++
@@ -287,7 +338,8 @@ export class BoardGrid {
     this.render()
     if (place && this.layout) {
       const line = Math.min(place.line, this.lineTops.length - 2)
-      this.scrollTo(place.slot * this.slotLen, Math.max(0, this.lineTops[line] - this.lineTops[0]))
+      const slot = Math.min(place.slot, this.slotTops.length - 2)
+      this.scrollTo(Math.max(0, this.slotTops[slot] - this.slotTops[0]), Math.max(0, this.lineTops[line] - this.lineTops[0]))
       this.render()
     }
   }
@@ -372,7 +424,10 @@ export class BoardGrid {
   private computeWindows(): { col: Win | null; row: Win | null } {
     if (!this.layout || !this.scrollEl.clientWidth) return { col: null, row: null }
     const a = this.axes()
-    const col = columnWindow(a.slotScroll, a.slotClient, this.lineHeadSize, this.slotLen, this.layout.cols.slots.length, OVERSCAN_COLS)
+    // Even columns on a normal board; chapter rows of their own heights on a swapped one (#43).
+    const col = this.swapped
+      ? rowWindow(a.slotScroll, a.slotClient, this.slotTops, OVERSCAN_COLS)
+      : columnWindow(a.slotScroll, a.slotClient, this.lineHeadSize, this.slotLen, this.layout.cols.slots.length, OVERSCAN_COLS)
     const row = rowWindow(a.lineScroll, a.lineClient, this.lineTops, OVERSCAN_ROWS)
     return { col, row }
   }
@@ -418,6 +473,8 @@ export class BoardGrid {
 
     const expandedLines = this.expandedLines()
     this.lineTops = this.computeLineTops(expandedLines)
+    const growingSlots = this.growingSlots()
+    this.slotTops = this.computeSlotTops(growingSlots)
     const win = this.computeWindows()
     this.colWin = win.col
     this.rowWin = win.row
@@ -447,7 +504,17 @@ export class BoardGrid {
 
     // The time axis (slots) and the character axis (lines): columns and rows,
     // or on a swapped board rows and columns (#42).
-    const slotTracks = `${this.lineHeadSize}px repeat(${cols.slots.length}, ${this.slotLen}px)`
+    // On a swapped board each chapter row has its own height, and a row (or the
+    // name row) grown by an expanded card (or name) is measured after layout (#43).
+    const slotTracks = this.swapped
+      ? [
+          this.namesGrow() ? `minmax(${SWAP_HEAD_H}px, auto)` : `${SWAP_HEAD_H}px`,
+          ...cols.slots.map((_, i) => {
+            const size = this.slotTops[i + 1] - this.slotTops[i]
+            return growingSlots.has(i) ? `minmax(${size}px, auto)` : `${size}px`
+          })
+        ].join(' ')
+      : `${this.lineHeadSize}px repeat(${cols.slots.length}, ${this.slotLen}px)`
     const lineTracks = `${`${this.groupBand}px `.repeat(cols.depth)}${this.slotHeadSize}px ${rowTracks}`
     const grid = el('div', {
       cls: ['board-grid', this.swapped && 'swapped'],
@@ -472,22 +539,25 @@ export class BoardGrid {
     // corner
     grid.append(el('div', { cls: 'grid-corner', style: { gridColumn: '1', gridRow: `1 / ${headerRows + 1}` } }))
     // header-width rail
+    // On a swapped board it sits on the chapter-name column's right edge (#43);
+    // placed here as a band across the board, then transposed like the rest.
     const rail = el('div', {
       cls: 'header-resize-rail',
-      style: { gridColumn: '1', gridRow: `1 / ${dataRowBase + rows.lines.length}` }
+      style: this.swapped
+        ? { gridRow: String(colHeadRow), gridColumn: `1 / ${cols.slots.length + 2}`, top: `${cols.depth * this.groupBand}px` }
+        : { gridColumn: '1', gridRow: `1 / ${dataRowBase + rows.lines.length}` }
     })
     rail.append(
       el('span', {
         cls: 'header-resize',
-        title: 'Drag to resize the row headers · double-click to reset',
+        title: this.swapped ? 'Drag to resize the chapter names · double-click to reset' : 'Drag to resize the row headers · double-click to reset',
         on: {
           pointerdown: (e) => this.beginHeaderResize(e),
           dblclick: () => this.resetHeaderWidth()
         }
       })
     )
-    // Header resize is off on a swapped board until #43.
-    if (!this.swapped) grid.append(rail)
+    grid.append(rail)
 
     // column group headers
     cols.headersByDepth.forEach((row, depth) => {
@@ -535,6 +605,7 @@ export class BoardGrid {
         const unit = slot.unit
         const head = el('div', {
           cls: ['col-head', this.isTarget('column', unit.id) && 'zyx-link-target'],
+          attr: { 'data-slot': String(slot.index) },
           style: { gridColumn: String(slot.index + 2), gridRow: String(colHeadRow), top: `${cols.depth * this.groupBand}px` },
           title: revising ? `Reveal or re-hide every card in ${unit.label}` : unit.summary,
           on: {
@@ -572,6 +643,7 @@ export class BoardGrid {
         grid.append(
           el('div', {
             cls: ['col-head collapsed', this.isTarget('colgroup', slot.node.id) && 'zyx-link-target'],
+            attr: { 'data-slot': String(slot.index) },
             style: { gridColumn: String(slot.index + 2), gridRow: String(colHeadRow), top: `${cols.depth * this.groupBand}px` },
             text: `${slot.members.length} cols`,
             title: `Expand ${slot.node.label}`,
@@ -716,6 +788,7 @@ export class BoardGrid {
     }
     this.gridEl = grid
     this.measureExpandedRows(expandedLines)
+    this.measureSwappedGrowth(growingSlots)
     if (this.pendingScroll) this.scrollToTarget(this.pendingScroll)
   }
 
@@ -748,7 +821,7 @@ export class BoardGrid {
     if (!layout) return null
     const { cols } = layout
     // x and w run along the time axis: across a normal board, down a swapped one.
-    const span = (start: number, end: number): { x: number; w: number } => ({ x: this.lineHeadSize + start * this.slotLen, w: (end - start + 1) * this.slotLen })
+    const span = (start: number, end: number): { x: number; w: number } => ({ x: this.slotTops[start], w: this.slotTops[end + 1] - this.slotTops[start] })
     if (target.kind === 'card') {
       const pc = layout.fullCards.find((p) => p.card.id === target.id) ?? layout.loneCards.find((p) => p.card.id === target.id)
       return pc ? { ...span(pc.startSlot, pc.endSlot), line: pc.lineIndex, lines: 1 } : null
@@ -775,8 +848,9 @@ export class BoardGrid {
     const b = this.box(target)
     if (!b) return
     const a = this.axes()
-    const seenW = a.slotClient - this.lineHeadSize
-    const slotScroll = Math.max(0, b.x - this.lineHeadSize - Math.max(0, (seenW - b.w) / 2))
+    const head = this.slotTops[0]
+    const seenW = a.slotClient - head
+    const slotScroll = Math.max(0, b.x - head - Math.max(0, (seenW - b.w) / 2))
     let lineScroll: number | null = null
     if (b.line !== null) {
       const top = this.lineTops[b.line]
@@ -806,8 +880,38 @@ export class BoardGrid {
     if (changed) window.requestAnimationFrame(() => this.render())
   }
 
+  /**
+   * On a swapped board, measure the chapter rows an expanded card grew and the
+   * name row an expanded name grew, and feed them back so the on-screen window
+   * and scrolling stay exact (#43, as #157 does for rows).
+   */
+  private measureSwappedGrowth(grows: Set<number>): void {
+    if (!this.gridEl || !this.layout || !this.swapped) return
+    let changed = false
+    const slots = this.layout.cols.slots
+    this.gridEl.querySelectorAll<HTMLElement>('.col-head[data-slot]').forEach((head) => {
+      const i = Number(head.dataset.slot)
+      if (!grows.has(i)) return
+      const h = head.getBoundingClientRect().height
+      const key = slotKey(slots[i])
+      if (h > 0 && Math.abs((this.slotHeights.get(key) ?? -1) - h) > 0.5) {
+        this.slotHeights.set(key, h)
+        changed = true
+      }
+    })
+    if (this.namesGrow()) {
+      const name = this.gridEl.querySelector<HTMLElement>('.row-head[data-rowid]')
+      const h = name?.getBoundingClientRect().height ?? 0
+      if (h > 0 && Math.abs((this.headHeight ?? -1) - h) > 0.5) {
+        this.headHeight = h
+        changed = true
+      }
+    }
+    if (changed) window.requestAnimationFrame(() => this.render())
+  }
+
   private renderRowHead(char: Character, line: Extract<RowLine, { kind: 'row' }>, gridRow: number): HTMLElement {
-    const expanded = this.rowExpanded(char.id)
+    const expanded = this.ui.isRowExpanded(char.id)
     const revising = this.ui.revising
     const head = el('div', {
       cls: ['row-head draggable', expanded && 'expanded'],
@@ -862,9 +966,8 @@ export class BoardGrid {
     })
     if (!expanded) expand.setCssStyles({ display: 'none' })
     head.append(expand)
-    // Offer expanding only when the name is actually clipped (measured after layout),
-    // and not on a swapped board until #43.
-    if (!expanded && !this.swapped) {
+    // Offer expanding only when the name is actually clipped (measured after layout).
+    if (!expanded) {
       window.requestAnimationFrame(() => {
         if (nameText.isConnected && nameText.scrollHeight > nameText.clientHeight + 1) expand.setCssStyles({ display: '' })
       })
@@ -887,12 +990,12 @@ export class BoardGrid {
     const title = note?.title ?? '(missing note)'
     const hasBody = !!note?.hasBody
     const hasLinks = !!note?.related && note.related.length > 0
-    // Image cards are drawn as text cards on a swapped board until #43.
-    const pictured = !!image && !masked && !this.swapped
+    const pictured = !!image && !masked
     const slotH = this.slotHOf(pc.lineIndex)
+    // On a swapped board the fixed size is the card's width; its height is its chapter rows.
     const cardH = this.swapped ? slotH : image ? this.imageCardH : this.cardH
     // The card's extent along the time axis on a swapped board: its slots, less its 6px margins.
-    const titleH = this.swapped ? (pc.endSlot - pc.startSlot + 1) * this.slotLen - 12 : cardH
+    const titleH = this.swapped ? this.slotTops[pc.endSlot + 1] - this.slotTops[pc.startSlot] - 12 : cardH
 
     const titleContent = (): (Node | string)[] => {
       if (masked) return [el('span', { cls: 'card-masked', text: '• • •', attr: { 'aria-label': 'Hidden — click to reveal' } })]
@@ -907,7 +1010,7 @@ export class BoardGrid {
     const style: Record<string, string | undefined> = {
       gridColumn: `${pc.startSlot + 2} / ${pc.endSlot + 3}`,
       gridRow: String(gridRow),
-      height: isExp ? 'auto' : `${cardH}px`,
+      height: isExp && !this.swapped ? 'auto' : `${cardH}px`,
       '--card-border': pc.colour
     }
     if (progress !== undefined) style['--pct'] = `${progress}%`
@@ -973,7 +1076,7 @@ export class BoardGrid {
     }
     if (hoverText) node.append(el('span', { cls: 'card-hover-icon', text: 'ℹ️', attr: { 'aria-label': 'Has hover text' } }))
     const expandable = (note?.title?.length ?? 0) > 36
-    if (expandable && !readOnly && !this.swapped && !(pictured && imageTitle === 'none')) {
+    if (expandable && !readOnly && !(pictured && imageTitle === 'none')) {
       node.append(
         el('button', {
           cls: 'card-expand',
@@ -1127,7 +1230,8 @@ export class BoardGrid {
     // Along the time axis: across a normal board, down a swapped one (#42).
     const slotAt = (ev: PointerEvent): number => {
       const rect = grid.getBoundingClientRect()
-      const x = this.swapped ? ev.clientY - rect.top + grid.scrollTop - this.lineHeadSize : ev.clientX - rect.left + grid.scrollLeft - this.lineHeadSize
+      if (this.swapped) return this.slotAtPos(ev.clientY - rect.top + grid.scrollTop)
+      const x = ev.clientX - rect.left + grid.scrollLeft - this.lineHeadSize
       return Math.min(layout.cols.slots.length - 1, Math.max(0, Math.floor(x / this.slotLen)))
     }
     const move = rafThrottle((ev: PointerEvent) => {
@@ -1160,9 +1264,12 @@ export class BoardGrid {
   private beginHeaderResize(e: PointerEvent): void {
     e.preventDefault()
     e.stopPropagation()
-    if (this.host.readOnly) return
+    // A swapped board's width is a Zyx Plot setting, so it can change on a read-only project too.
+    if (this.host.readOnly && !this.swapped) return
     const startX = e.clientX
-    const startW = this.board.rowHeaderWidth ?? ROW_HEADER_W_DEFAULT
+    // A swapped board's chapter-name column (#43), or the row-header column.
+    const swapped = this.swapped
+    const startW = swapped ? this.slotHeadSize : (this.board.rowHeaderWidth ?? ROW_HEADER_W_DEFAULT)
     const maxW = Math.max(ROW_HEADER_W_MIN, Math.floor(this.scrollEl.clientWidth * ROW_HEADER_W_MAX_FRACTION))
     const move = rafThrottle((ev: PointerEvent) => {
       this.headerDrag = Math.min(maxW, Math.max(ROW_HEADER_W_MIN, startW + ev.clientX - startX))
@@ -1174,7 +1281,8 @@ export class BoardGrid {
       window.removeEventListener('pointerup', onUp)
       const w = this.headerDrag
       this.headerDrag = null
-      if (w != null && w !== startW) this.save({ ...this.board, rowHeaderWidth: w })
+      if (w != null && w !== startW && swapped) this.host.saveSwappedHeadWidth(this.board.id, w)
+      else if (w != null && w !== startW) this.save({ ...this.board, rowHeaderWidth: w })
       else this.render()
     }
     window.addEventListener('pointermove', move.run)
@@ -1182,6 +1290,10 @@ export class BoardGrid {
   }
 
   private resetHeaderWidth(): void {
+    if (this.swapped) {
+      if (this.host.swappedHeadWidth(this.board.id) !== undefined) this.host.saveSwappedHeadWidth(this.board.id, null)
+      return
+    }
     if ((this.board.rowHeaderWidth ?? ROW_HEADER_W_DEFAULT) !== ROW_HEADER_W_DEFAULT) {
       this.save({ ...this.board, rowHeaderWidth: ROW_HEADER_W_DEFAULT })
     }
@@ -1341,4 +1453,9 @@ function transpose(node: HTMLElement): void {
     style[k] = ''
   }
   for (const [k, v] of Object.entries(swapStyle(axis))) if (v) style[k] = v
+}
+
+/** A slot's id, to keep its measured height across redraws: a column's or a folded group's. */
+function slotKey(slot: { kind: 'col'; unit: { id: string } } | { kind: 'colGroup'; node: { id: string } }): string {
+  return slot.kind === 'col' ? slot.unit.id : `group:${slot.node.id}`
 }
