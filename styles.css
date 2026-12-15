@@ -2077,3 +2077,21 @@
   color: var(--text-muted);
   font-size: var(--font-ui-small);
 }
+
+/* A card's date line (#59): under the title, in the calendars chosen for the board. */
+.zyx-plot .card-date {
+  font-size: calc(var(--card-font, 13px) * 0.85);
+  line-height: 1.25;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A date that isn't a readable Gregorian year (#59). */
+.zyx-plot .card-date-problem {
+  cursor: help;
+}
+.zyx-plot .zyx-date-problem .setting-item-description {
+  color: var(--text-error);
+}

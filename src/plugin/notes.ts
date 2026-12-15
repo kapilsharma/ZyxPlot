@@ -12,6 +12,9 @@ import { classifyLink } from './linkTarget'
 import { isLinkPath } from './projectLink'
 import { findHeading } from './deepLink'
 import { CARD_COLOR_NAMES, cardColorLabel, normalizeCardColor, parseCardColor } from './cardColor'
+import { CardDateModal } from './views/cardDate'
+import { cardSpan, spanLines, storedDateProblems } from '../core/dates'
+import { noteDateNotices } from '../core/boardDates'
 
 /** Vault path of a note or entity file inside a project. */
 export function entityPath(root: string, boardId: string, kind: 'note' | EntityBodyKind, id: string): string {
@@ -324,6 +327,26 @@ class NotePopup extends Modal {
         .setDisabled(ro)
         .onClick(() => new ImagePicker(this.app, store, boardId, note.image, (image) => void save({ image })).open())
     )
+    // When it happens (#59): the same Date form as the card menu.
+    meta.addButton((b) =>
+      b
+        .setButtonText(note.date ? 'Date…' : 'Set date…')
+        .setDisabled(ro)
+        .onClick(() =>
+          new CardDateModal(this.app, {
+            title: note.title,
+            stored: { date: note.date, end: note.end },
+            calendars: store.calendars,
+            readOnly: ro,
+            onSave: async (patch) => {
+              await save(patch)
+              const data = store.board(boardId)
+              const notices = patch.date && data ? noteDateNotices(data, noteId, store.calendars) : []
+              if (notices.length) new Notice(`${notices.join('\n')}\nSaved anyway.`, 10000)
+            }
+          }).open()
+        )
+    )
     meta.addButton((b) =>
       b
         .setButtonText(note.hover ? 'Edit hover text…' : 'Add hover text…')
@@ -351,6 +374,14 @@ class NotePopup extends Modal {
       p.createSpan({ cls: 'muted', text: 'Hover text ' })
       p.appendText(note.hover)
     }
+    // Its dates in every calendar (#59), and what is wrong with one that can't be used.
+    const span = cardSpan(note, store.calendars)
+    if (span) {
+      const p = contentEl.createEl('p', { cls: 'zyx-note-hover' })
+      p.createSpan({ cls: 'muted', text: 'Date ' })
+      p.appendText(spanLines(span, store.calendars).map((l) => l.text).join(' · '))
+    }
+    for (const problem of storedDateProblems(note, store.calendars)) contentEl.createEl('p', { cls: 'zyx-convert-error', text: `${problem.message} Fix it with ${note.date ? 'Date…' : 'Set date…'}.` })
 
     const body = contentEl.createDiv({ cls: 'zyx-note-body markdown-rendered' })
     await renderMarkdown(this.app, note.body, body, path, this.owner)

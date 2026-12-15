@@ -68,7 +68,10 @@ const NOTE_KNOWN_KEYS = [
   'tags',
   'boards',
   'related',
-  'created'
+  'created',
+  // Zyx Plot #59, last: StoryLine keeps them as unknown keys, written after its own, so the order matches.
+  'date',
+  'end'
 ]
 
 function asString(v: unknown, fallback = ''): string {
@@ -318,9 +321,22 @@ export function frontmatterToNote(data: Record<string, unknown>, id: string, bod
   if (typeof data.image === 'string' && assetFile(data.image.trim())) note.image = data.image.trim()
   // Kept as written (Zyx Plot #38). An unquoted `color: 112233` reads as a number: keep its digits.
   if ((typeof data.color === 'string' && data.color.trim()) || typeof data.color === 'number') note.color = String(data.color).trim()
+  // Zyx Plot #59. An unquoted `date: 1875` reads as a number, `date: 1875-06-01` as a Date: keep what was meant.
+  const date = yearText(data.date)
+  if (date) note.date = date
+  const end = yearText(data.end)
+  if (end) note.end = end
   const extra = collectCustom(data, NOTE_KNOWN_KEYS)
   if (extra) note.extra = extra
   return note
+}
+
+/** A `date` / `end` value as text (Zyx Plot #59), or undefined when empty. */
+function yearText(v: unknown): string | undefined {
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? undefined : v.toISOString().slice(0, 10)
+  if (typeof v === 'number') return String(v)
+  if (typeof v === 'string' && v.trim()) return v.trim()
+  return undefined
 }
 
 export function noteToFrontmatter(n: Note): Record<string, unknown> {
@@ -338,7 +354,9 @@ export function noteToFrontmatter(n: Note): Record<string, unknown> {
       ...(n.related?.length
         ? { related: n.related.map((r) => ({ file: r.file, comment: r.comment })) }
         : {}),
-      ...(n.created !== undefined ? { created: n.created } : {})
+      ...(n.created !== undefined ? { created: n.created } : {}),
+      ...(n.date?.trim() ? { date: n.date.trim() } : {}),
+      ...(n.end?.trim() ? { end: n.end.trim() } : {})
     },
     n.extra,
     NOTE_KNOWN_KEYS

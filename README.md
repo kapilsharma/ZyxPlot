@@ -61,9 +61,11 @@ Keep the board short and high level, and put the details in the note. Because ca
   </tr>
 </table>
 
-Each project has its own settings (above): column levels, row labels, card statuses and more.
+Each project has its own settings (above): column levels, row labels, card statuses and more. Settings for the whole plugin are in Obsidian's **Settings → Zyx Plot**, and Obsidian's settings search finds them.
 
-**Calendars.** A story can have its own calendars besides Gregorian. In **Project settings → Calendars**, give each one a name, a short name, the Gregorian year its year 1 starts in, and how many Earth years its year lasts (for example *Visok*, `VC`, `376640 BC`, `20`). **Zyx Plot: Convert a date…** then shows any year in every calendar: type `85000 BC` or `14583 VC`. Dates are always saved as Gregorian years and the other calendars are worked out from them, so they can never disagree. The calendars are kept in `calendars.json` in the project folder. Settings for the whole plugin are in Obsidian's **Settings → Zyx Plot**, and Obsidian's settings search finds them.
+**Calendars.** A story can have its own calendars besides Gregorian. In **Project settings → Calendars**, give each one a name, a short name, the Gregorian year its year 1 starts in, and how many Earth years its year lasts (for example *Visok*, `VC`, `376640 BC`, `20`). **Zyx Plot: Convert a date…** then shows any year in every calendar: type `85000 BC` or `14583 VC`. Dates are always saved as Gregorian years and the other calendars are worked out from them, so they can never disagree. The calendars are kept in `calendars.json` in the project folder.
+
+**Dates on cards.** Right-click a card → **Set date…** and type when it happens, in Gregorian or any of your calendars, with an optional end for a span of time. It is saved in the card's note as a Gregorian year (`date: 85000 BC`). The hover tip shows the date in every calendar, and a board tab's **Dates on cards…** puts it under each card's title in the calendars you pick. Characters' **Born** and **Died** take BC years too. Zyx Plot tells you, without stopping you, when a card is dated before its character was born, after they died, or out of order with the columns.
 
 ## Status
 
