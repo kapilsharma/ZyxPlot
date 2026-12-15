@@ -1917,3 +1917,34 @@
   border-bottom: 1px solid var(--border);
   border-right: 2px solid var(--manuscript-colour);
 }
+
+/* ── A card's own background colour (#38): the note's `color:` ──
+   A named colour is a light tint of the theme's own colour over the card's
+   normal background, so it follows light and dark themes and the text stays
+   readable. A hex colour is set inline, with its text colour. The border stays
+   the character's colour. (The same tint, with fixed colours, is in
+   src/plugin/cardColor.ts for the published site and Excel.) */
+.zyx-plot .board-card.zyx-color-red { --zyx-tint: var(--color-red, #e93147); }
+.zyx-plot .board-card.zyx-color-orange { --zyx-tint: var(--color-orange, #ec7500); }
+.zyx-plot .board-card.zyx-color-yellow { --zyx-tint: var(--color-yellow, #e0ac00); }
+.zyx-plot .board-card.zyx-color-green { --zyx-tint: var(--color-green, #08b94e); }
+.zyx-plot .board-card.zyx-color-cyan { --zyx-tint: var(--color-cyan, #00bfbc); }
+.zyx-plot .board-card.zyx-color-blue { --zyx-tint: var(--color-blue, #086ddd); }
+.zyx-plot .board-card.zyx-color-purple { --zyx-tint: var(--color-purple, #7852ee); }
+.zyx-plot .board-card.zyx-color-pink { --zyx-tint: var(--color-pink, #d53984); }
+.zyx-plot .board-card.zyx-color-grey { --zyx-tint: var(--color-base-50, #8a8a8a); }
+.zyx-plot .board-card.zyx-tint {
+  --card-bg: color-mix(in srgb, var(--zyx-tint) 22%, var(--background-primary));
+  --card-bg-expanded: color-mix(in srgb, var(--zyx-tint) 22%, var(--background-secondary-alt));
+}
+/* The swatch before a colour's name in the card menu. Menus sit outside the
+   plugin's views, so this one isn't under .zyx-plot. */
+.zyx-color-swatch {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  border-radius: 3px;
+  border: 1px solid var(--background-modifier-border);
+  vertical-align: -0.1em;
+  margin-right: 0.4em;
+}

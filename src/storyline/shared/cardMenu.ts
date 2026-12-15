@@ -13,7 +13,7 @@ import { findCardStatus } from './cardStatus'
 import { PROGRESS_STEPS } from './cardProgress'
 
 /** The note fields the card menu can change. */
-export type CardMenuPatch = Partial<Pick<Note, 'status' | 'progress' | 'image'>>
+export type CardMenuPatch = Partial<Pick<Note, 'status' | 'progress' | 'image' | 'color'>>
 
 /** One choice in a list such as Status or Complete. */
 export interface CardMenuChoice {

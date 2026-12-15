@@ -72,7 +72,8 @@ const layout: SheetLayout = {
     { row: 2, col: 1, rows: 1, cols: 2 }
   ],
   headerRows: 2,
-  leadCols: 1
+  leadCols: 1,
+  fills: []
 }
 
 describe('toXlsx (#19)', () => {
@@ -145,5 +146,39 @@ describe('xlsx helpers (#19)', () => {
     expect(xmlText('low \uDC00 alone')).toBe('low  alone')
     expect(xmlText('a\u0000\u001f￾￿b\n')).toBe('ab\n')
     expect(xmlText('é 中 �')).toBe('é 中 �')
+  })
+})
+
+describe('card colours in Excel (#38)', () => {
+  const coloured: SheetLayout = {
+    ...layout,
+    fills: [
+      { row: 2, col: 1, background: '#fbe0e3', text: null },
+      { row: 2, col: 3, background: '#1a237e', text: '#f5f5f5' },
+      { row: 3, col: 2, background: '#fbe0e3', text: null }
+    ]
+  }
+  const files = unzip(toXlsx(coloured, 'Main plot'))
+  const styles = files.get('xl/styles.xml') ?? ''
+  const sheet = files.get('xl/worksheets/sheet1.xml') ?? ''
+
+  it('adds one solid fill per colour, and light text where a colour needs it', () => {
+    expect(styles).toContain('<fills count="4">')
+    expect(styles).toContain('<fgColor rgb="FFFBE0E3"/>')
+    expect(styles).toContain('<fgColor rgb="FF1A237E"/>')
+    expect(styles).toContain('<font><color rgb="FFF5F5F5"/>')
+    expect(styles).toContain('<cellXfs count="6">')
+  })
+
+  it('styles each filled card cell, sharing a style between cells of one colour', () => {
+    expect(sheet).toContain('<c r="B3" s="4"')
+    expect(sheet).toContain('<c r="D3" s="5"')
+    expect(sheet).toContain('<c r="C4" s="4"')
+  })
+
+  it('writes the plain styles when nothing is coloured', () => {
+    const plain = unzip(toXlsx(layout, 'Main plot')).get('xl/styles.xml') ?? ''
+    expect(plain).toContain('<fills count="2">')
+    expect(plain).toContain('<cellXfs count="4">')
   })
 })

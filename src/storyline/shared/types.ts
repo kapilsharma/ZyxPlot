@@ -213,6 +213,12 @@ export interface Note {
    */
   image?: string
   /**
+   * The card's background colour (Zyx Plot #38): a name (`red` … `grey`) or a
+   * hex colour (`#rrggbb`), see Zyx Plot's `src/plugin/cardColor.ts`. Kept as
+   * written; a value that isn't a colour is simply not shown. Absent = none.
+   */
+  color?: string
+  /**
    * Frontmatter keys StoryLine doesn't know (Issue #227): `aliases`,
    * `cssclasses`, a property added in Obsidian or another tool. Never shown in
    * the UI; kept as read and written back after the known keys, so saving a

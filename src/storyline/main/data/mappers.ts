@@ -64,6 +64,7 @@ const NOTE_KNOWN_KEYS = [
   'progress',
   'hover',
   'image',
+  'color',
   'tags',
   'boards',
   'related',
@@ -315,6 +316,8 @@ export function frontmatterToNote(data: Record<string, unknown>, id: string, bod
   // Only a board asset reference counts; anything else (a URL, a path out of the
   // folder) is ignored on read, so the card stays a text card.
   if (typeof data.image === 'string' && assetFile(data.image.trim())) note.image = data.image.trim()
+  // Kept as written (Zyx Plot #38). An unquoted `color: 112233` reads as a number: keep its digits.
+  if ((typeof data.color === 'string' && data.color.trim()) || typeof data.color === 'number') note.color = String(data.color).trim()
   const extra = collectCustom(data, NOTE_KNOWN_KEYS)
   if (extra) note.extra = extra
   return note
@@ -329,6 +332,7 @@ export function noteToFrontmatter(n: Note): Record<string, unknown> {
       ...(n.progress !== undefined ? { progress: n.progress } : {}),
       ...(n.hover?.trim() ? { hover: n.hover.trim() } : {}),
       ...(n.image ? { image: n.image } : {}),
+      ...(n.color?.trim() ? { color: n.color.trim() } : {}),
       ...(n.tags?.length ? { tags: n.tags } : {}),
       ...(n.boards?.length ? { boards: n.boards } : {}),
       ...(n.related?.length
