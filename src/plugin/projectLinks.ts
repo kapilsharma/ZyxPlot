@@ -2,7 +2,9 @@ import { FileView, Notice, TAbstractFile, TFile, TFolder, type WorkspaceLeaf } f
 import { join, normalize } from '@main/data/paths'
 import type ZyxPlotPlugin from './main'
 import { rootLabel } from './projects'
-import { BOARD_VIEW } from './board/boardView'
+import { BOARD_VIEW, BoardView } from './board/boardView'
+import { CHARACTERS_VIEW } from './views/charactersView'
+import { linkFromParams, parseSubpath, resolveLink, type DeepLink } from './deepLink'
 import {
   LINK_CONTENT,
   LINK_EXT,
@@ -18,8 +20,10 @@ import {
 
 /**
  * Opening a project from a link (#28): the `<Folder>.zyxp` file beside a
- * project folder, and `obsidian://zyxplot?vault=…&project=…`. The path rules
- * live in ./projectLink; this is the Obsidian side.
+ * project folder, and `obsidian://zyxplot?vault=…&project=…`. A link can go
+ * on to a board, card, chapter or character and a heading in its note (#36):
+ * `[[Thettana.zyxp#Board#card:Item#Heading]]`, or `&board=…&item=…&heading=…`.
+ * The path rules live in ./projectLink and ./deepLink; this is the Obsidian side.
  */
 
 export const LINK_VIEW = 'zyx-plot-link'
@@ -44,6 +48,49 @@ export class ProjectLinks {
     p.registerObsidianProtocolHandler(URI_ACTION, (params) => this.openUri(params))
     p.registerEvent(p.app.vault.on('rename', (file, oldPath) => void this.onRename(file, oldPath)))
     p.registerEvent(p.app.workspace.on('layout-change', () => this.forgetRedirects()))
+    p.notes.onLinkFile = (path, subpath, newTab) => this.openLinkFile(path, subpath, newTab)
+  }
+
+  /**
+   * Go where a link points: the project's board, or the board, card, chapter
+   * or character it names, then the heading in that item's note (#36). In
+   * `leaf` when given (a link file's own tab), else in the project's open
+   * board or characters tab, or a new one. What the link names but the
+   * project hasn't is said in a notice; the rest still opens.
+   */
+  async go(root: string, link: DeepLink, leaf: WorkspaceLeaf | null): Promise<void> {
+    const p = this.plugin
+    const store = await p.ensureStore(root)
+    const snap = store?.snapshot
+    if (!store || !snap) return
+    const r = resolveLink(snap.boards, link)
+    if (r.missing) new Notice(r.missing, 8000)
+    const item = r.item
+    const board = r.boardId ? { boardId: r.boardId } : {}
+    const show = async (type: string, state: Record<string, unknown>): Promise<WorkspaceLeaf> => {
+      if (!leaf) return p.openView(type, root, state)
+      await leaf.setViewState({ type, active: true, state: { root, ...state } })
+      return leaf
+    }
+    if (item?.kind === 'character') {
+      await show(CHARACTERS_VIEW, { ...board, characterId: item.id })
+    } else {
+      const shown = await show(BOARD_VIEW, board)
+      if (item && shown.view instanceof BoardView) shown.view.revealItem(item)
+    }
+    if (!item || !r.heading || !r.boardId) return
+    if (item.kind === 'card') p.notes.openNote(store, r.boardId, item.noteId, r.heading)
+    else p.notes.openEntity(store, r.boardId, item.kind === 'column' ? 'timeline' : item.kind, item.id, r.heading)
+  }
+
+  /** A link to a `.zyxp` file followed from inside Zyx Plot (a note popup). */
+  openLinkFile(path: string, subpath: string, newTab: boolean): void {
+    const root = this.resolve(path)
+    if (root === null) {
+      new Notice(`"${path}" is not beside a Zyx Plot project, so it opens nothing.`)
+      return
+    }
+    void this.go(root, parseSubpath(subpath), newTab ? this.plugin.app.workspace.getLeaf('tab') : null)
   }
 
   /** True when this leaf should jump from the link file to the board now. */
@@ -119,7 +166,7 @@ export class ProjectLinks {
       new Notice(`No Zyx Plot project at "${named}" in this vault.`)
       return
     }
-    void this.plugin.open(root)
+    void this.go(root, linkFromParams(params), null)
   }
 
   // ── Keeping the link file beside its folder ──────────────────────────────
@@ -169,8 +216,16 @@ export class ProjectLinks {
   }
 }
 
-/** What a `.zyxp` file shows: it opens its project's board in the same tab. */
+/**
+ * What a `.zyxp` file shows: it opens its project's board in the same tab, and
+ * goes on to what the link's `#…` part names (#36).
+ */
 export class LinkView extends FileView {
+  /** The `#Board#Item#Heading` part of the link that opened the file. */
+  private subpath = ''
+  /** The jump to the board, waiting for Obsidian to hand over the subpath. */
+  private pending: number | null = null
+
   constructor(
     leaf: WorkspaceLeaf,
     private readonly plugin: ZyxPlotPlugin
@@ -189,14 +244,39 @@ export class LinkView extends FileView {
   }
 
   override async onLoadFile(file: TFile): Promise<void> {
+    this.subpath = ''
     const root = this.plugin.links.resolve(file.path)
     this.draw(file, root)
     if (root === null || !this.plugin.links.shouldRedirect(this.leaf, file.path)) return
-    window.setTimeout(() => void this.plugin.openInLeaf(this.leaf, root), 0)
+    // Obsidian passes a link's `#…` part (setEphemeralState) just after the
+    // file loads, so the jump waits a tick for it.
+    this.pending = window.setTimeout(() => {
+      this.pending = null
+      this.go(root)
+    }, 0)
+  }
+
+  override setEphemeralState(state: unknown): void {
+    super.setEphemeralState(state)
+    const sub = (state as { subpath?: unknown } | null)?.subpath
+    if (typeof sub !== 'string' || !sub.replace(/^#+/, '').trim()) return
+    this.subpath = sub
+    // The file was already open here (its page shown after Back), so Obsidian
+    // did not load it again: a link into it still goes on to the board.
+    const file = this.file
+    if (this.pending !== null || !file) return
+    const root = this.plugin.links.resolve(file.path)
+    if (root !== null && this.plugin.links.shouldRedirect(this.leaf, file.path)) this.go(root)
   }
 
   override async onUnloadFile(): Promise<void> {
+    if (this.pending !== null) window.clearTimeout(this.pending)
+    this.pending = null
     this.contentEl.empty()
+  }
+
+  private go(root: string): void {
+    void this.plugin.links.go(root, parseSubpath(this.subpath), this.leaf)
   }
 
   private draw(file: TFile, root: string | null): void {
@@ -212,6 +292,6 @@ export class LinkView extends FileView {
     }
     c.createEl('p', { text: `Zyx Plot project: ${rootLabel(root)}` })
     const button = c.createEl('button', { text: 'Open board', cls: 'mod-cta' })
-    button.addEventListener('click', () => void this.plugin.openInLeaf(this.leaf, root))
+    button.addEventListener('click', () => this.go(root))
   }
 }

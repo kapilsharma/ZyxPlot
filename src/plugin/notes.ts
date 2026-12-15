@@ -9,6 +9,8 @@ import { api } from '../storyline/preload'
 import type { ProjectStore } from './store'
 import { askHoverText, askText } from './ui/prompt'
 import { classifyLink } from './linkTarget'
+import { isLinkPath } from './projectLink'
+import { findHeading } from './deepLink'
 
 /** Vault path of a note or entity file inside a project. */
 export function entityPath(root: string, boardId: string, kind: 'note' | EntityBodyKind, id: string): string {
@@ -27,6 +29,12 @@ export class NoteOpener {
   private sideLeaf: WorkspaceLeaf | null = null
   /** The tab that was active when the side note opened (the board), to return to on close. */
   private origin: WorkspaceLeaf | null = null
+
+  /**
+   * Follows a link to a `.zyxp` link file clicked in a note popup, so a link to
+   * a card, chapter or character (#36) goes to the board, not to a side tab.
+   */
+  onLinkFile: ((path: string, subpath: string, newTab: boolean) => void) | null = null
 
   constructor(
     private readonly app: App,
@@ -96,16 +104,31 @@ export class NoteOpener {
     this.app.workspace.setActiveLeaf(leaf, { focus: true })
   }
 
-  openNote(store: ProjectStore, boardId: string, noteId: string): void {
+  /** Open a card's note, as a popup or in the side tab. `heading` (`A` or `A#B`) scrolls to it (#36). */
+  openNote(store: ProjectStore, boardId: string, noteId: string, heading = ''): void {
     const path = entityPath(store.root, boardId, 'note', noteId)
-    if (this.mode() === 'panel') void this.openFile(path)
-    else new NotePopup(this.app, store, boardId, noteId, this).open()
+    if (this.mode() === 'panel') void this.openFile(path, true, this.headingSubpath(path, heading))
+    else new NotePopup(this.app, store, boardId, noteId, this, heading).open()
   }
 
-  openEntity(store: ProjectStore, boardId: string, kind: EntityBodyKind, id: string): void {
+  /**
+   * The subpath that opens a note file at a heading. Obsidian opens a note at
+   * the top when the heading isn't there, so say so instead of failing quietly.
+   */
+  private headingSubpath(path: string, heading: string): string {
+    if (!heading) return ''
+    const headings = this.app.metadataCache.getCache(path)?.headings ?? []
+    if (findHeading(headings.map((h) => ({ level: h.level, text: h.heading })), heading) < 0) {
+      new Notice(`No heading "${heading.replace(/#/g, ' › ')}" in ${path.split('/').pop()}.`)
+      return ''
+    }
+    return `#${heading}`
+  }
+
+  openEntity(store: ProjectStore, boardId: string, kind: EntityBodyKind, id: string, heading = ''): void {
     const path = entityPath(store.root, boardId, kind, id)
-    if (this.mode() === 'panel') void this.openFile(path)
-    else new EntityPopup(this.app, store, boardId, kind, id, this).open()
+    if (this.mode() === 'panel') void this.openFile(path, true, this.headingSubpath(path, heading))
+    else new EntityPopup(this.app, store, boardId, kind, id, this, heading).open()
   }
 
   /**
@@ -126,6 +149,7 @@ export class NoteOpener {
     if (target.kind === 'missing') new Notice(`No note called "${path || linktext}".`)
     else if (target.kind === 'card' && !newTab) this.openNote(store, boardId, target.noteId)
     else if (target.kind === 'card') void this.openFile(entityPath(store.root, boardId, 'note', target.noteId), false)
+    else if (isLinkPath(target.path) && this.onLinkFile) this.onLinkFile(target.path, target.subpath, newTab)
     else void this.openFile(target.path, !newTab, target.subpath)
   }
 }
@@ -153,6 +177,29 @@ export function wireLinks(el: HTMLElement, follow: (linktext: string, newTab: bo
   })
 }
 
+/**
+ * Scroll a rendered note to a heading (`A`, or `A#B` for B under A) and mark it
+ * for a moment (#36). False when the note has no such heading.
+ */
+export function scrollToHeading(body: HTMLElement, heading: string): boolean {
+  const els = Array.from(body.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6'))
+  const i = findHeading(
+    els.map((h) => ({ level: Number(h.tagName.slice(1)), text: h.textContent ?? '' })),
+    heading
+  )
+  if (i < 0) return false
+  const target = els[i]
+  target.scrollIntoView({ block: 'start' })
+  target.addClass('zyx-link-target')
+  window.setTimeout(() => target.removeClass('zyx-link-target'), 3000)
+  return true
+}
+
+/** The heading a popup was asked to open at, or a notice when the note has none such. */
+function goToHeading(body: HTMLElement, heading: string, name: string): void {
+  if (heading && !scrollToHeading(body, heading)) new Notice(`No heading "${heading.replace(/#/g, ' › ')}" in ${name}.`)
+}
+
 /** Render Markdown with Obsidian's renderer into `el`. */
 async function renderMarkdown(app: App, markdown: string, el: HTMLElement, sourcePath: string, owner: Component): Promise<void> {
   el.empty()
@@ -171,7 +218,9 @@ class NotePopup extends Modal {
     private readonly store: ProjectStore,
     private readonly boardId: string,
     private readonly noteId: string,
-    private readonly opener: NoteOpener
+    private readonly opener: NoteOpener,
+    /** Heading to open at (#36), once. */
+    private heading = ''
   ) {
     super(app)
   }
@@ -260,6 +309,8 @@ class NotePopup extends Modal {
 
     const body = contentEl.createDiv({ cls: 'zyx-note-body markdown-rendered' })
     await renderMarkdown(this.app, note.body, body, path, this.owner)
+    goToHeading(body, this.heading, `"${note.title}"`)
+    this.heading = ''
     wireLinks(body, (linktext, newTab) => {
       this.close()
       this.opener.followLink(store, boardId, linktext, path, newTab)
@@ -315,7 +366,9 @@ class EntityPopup extends Modal {
     private readonly boardId: string,
     private readonly kind: EntityBodyKind,
     private readonly id: string,
-    private readonly opener: NoteOpener
+    private readonly opener: NoteOpener,
+    /** Heading to open at (#36). */
+    private readonly heading = ''
   ) {
     super(app)
   }
@@ -350,6 +403,7 @@ class EntityPopup extends Modal {
     try {
       const md = await api.getEntityBody(store.root, boardId, kind, id)
       await renderMarkdown(this.app, md, body, path, this.owner)
+      goToHeading(body, this.heading, `the note for "${label ?? id}"`)
     } catch (err) {
       body.setText(`Could not read the note: ${err instanceof Error ? err.message : String(err)}`)
     }

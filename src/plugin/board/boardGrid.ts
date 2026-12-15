@@ -92,6 +92,12 @@ export interface GridHost {
 
 type Win = { first: number; last: number }
 
+/** Something on the board a link points at (#36). */
+export type GridTarget = { kind: 'card'; id: string } | { kind: 'column'; id: string } | { kind: 'colgroup'; id: string }
+
+/** How long a card or column a link went to stays outlined. */
+const TARGET_MS = 3000
+
 interface Preview {
   cardId: string
   colStart: string
@@ -118,6 +124,11 @@ export class BoardGrid {
   private rowHeights = new Map<string, number>()
   private resizeObserver: ResizeObserver
   private pendingManuscript: string | null = null
+  /** A link's target, outlined until the timer clears it (#36). */
+  private target: GridTarget | null = null
+  private targetTimer: number | null = null
+  /** A target still to be scrolled to, once the grid has a size. */
+  private pendingScroll: GridTarget | null = null
 
   constructor(
     parent: HTMLElement,
@@ -135,6 +146,7 @@ export class BoardGrid {
     this.resizeObserver.disconnect()
     if (this.zoomTimer !== null) window.clearTimeout(this.zoomTimer)
     if (this.scrollRaf !== null) window.cancelAnimationFrame(this.scrollRaf)
+    if (this.targetTimer !== null) window.clearTimeout(this.targetTimer)
     hideCardHoverTip()
   }
 
@@ -384,7 +396,7 @@ export class BoardGrid {
       for (const h of row) {
         if (!inWindow(h.startIndex, h.startIndex + h.span - 1)) continue
         const head = el('div', {
-          cls: `col-group-head depth-${Math.min(depth, 2)}`,
+          cls: [`col-group-head depth-${Math.min(depth, 2)}`, this.isTarget('colgroup', h.node.id) && 'zyx-link-target'],
           style: {
             gridColumn: `${h.startIndex + 2} / ${h.startIndex + 2 + h.span}`,
             gridRow: String(depth + 1),
@@ -418,7 +430,7 @@ export class BoardGrid {
       if (slot.kind === 'col') {
         const unit = slot.unit
         const head = el('div', {
-          cls: 'col-head',
+          cls: ['col-head', this.isTarget('column', unit.id) && 'zyx-link-target'],
           style: { gridColumn: String(slot.index + 2), gridRow: String(colHeadRow), top: `${cols.depth * GROUP_H}px` },
           title: revising ? `Reveal or re-hide every card in ${unit.label}` : unit.summary,
           on: {
@@ -455,7 +467,7 @@ export class BoardGrid {
       } else {
         grid.append(
           el('div', {
-            cls: 'col-head collapsed',
+            cls: ['col-head collapsed', this.isTarget('colgroup', slot.node.id) && 'zyx-link-target'],
             style: { gridColumn: String(slot.index + 2), gridRow: String(colHeadRow), top: `${cols.depth * GROUP_H}px` },
             text: `${slot.members.length} cols`,
             title: `Expand ${slot.node.label}`,
@@ -599,6 +611,72 @@ export class BoardGrid {
     }
     this.gridEl = grid
     this.measureExpandedRows(expandedLines)
+    if (this.pendingScroll) this.scrollToTarget(this.pendingScroll)
+  }
+
+  // ── Going to a link's target (#36) ─────────────────────────────────────────
+
+  /**
+   * Scroll a card, column or column group into the middle of the board and
+   * outline it for a moment. False when it isn't drawn: hidden by a filter, a
+   * hidden row or column, or a folded group.
+   */
+  reveal(target: GridTarget): boolean {
+    if (!this.data) return false
+    this.computeLayout()
+    if (!this.box(target)) return false
+    this.target = target
+    this.pendingScroll = target
+    if (this.targetTimer !== null) window.clearTimeout(this.targetTimer)
+    this.targetTimer = window.setTimeout(() => {
+      this.targetTimer = null
+      this.target = null
+      this.render()
+    }, TARGET_MS)
+    this.render()
+    return true
+  }
+
+  /** Where a target sits in the grid's own coordinates (rows: line indexes). */
+  private box(target: GridTarget): { x: number; w: number; line: number | null; lines: number } | null {
+    const layout = this.layout
+    if (!layout) return null
+    const { cols } = layout
+    const span = (start: number, end: number): { x: number; w: number } => ({ x: this.headerW + start * this.colW, w: (end - start + 1) * this.colW })
+    if (target.kind === 'card') {
+      const pc = layout.fullCards.find((p) => p.card.id === target.id) ?? layout.loneCards.find((p) => p.card.id === target.id)
+      return pc ? { ...span(pc.startSlot, pc.endSlot), line: pc.lineIndex, lines: 1 } : null
+    }
+    if (target.kind === 'column') {
+      const slot = cols.slots.find((s) => s.kind === 'col' && s.unit.id === target.id)
+      return slot ? { ...span(slot.index, slot.index), line: null, lines: 0 } : null
+    }
+    const head = cols.headersByDepth.flat().find((h) => h.node.id === target.id)
+    if (head) return { ...span(head.startIndex, head.startIndex + head.span - 1), line: null, lines: 0 }
+    const folded = cols.slots.find((s) => s.kind === 'colGroup' && s.node.id === target.id)
+    return folded ? { ...span(folded.index, folded.index), line: null, lines: 0 } : null
+  }
+
+  private isTarget(kind: GridTarget['kind'], id: string): boolean {
+    return this.target?.kind === kind && this.target.id === id
+  }
+
+  /** Centre a target in the part of the board not under the sticky headers. */
+  private scrollToTarget(target: GridTarget): void {
+    const el = this.scrollEl
+    if (!el.clientWidth || !el.clientHeight) return // not laid out yet: the next render tries again
+    this.pendingScroll = null
+    const b = this.box(target)
+    if (!b) return
+    const seenW = el.clientWidth - this.headerW
+    el.scrollLeft = Math.max(0, b.x - this.headerW - Math.max(0, (seenW - b.w) / 2))
+    if (b.line !== null) {
+      const top = this.lineTops[b.line]
+      const h = this.lineTops[b.line + b.lines] - top
+      const headH = this.lineTops[0]
+      const seenH = el.clientHeight - headH
+      el.scrollTop = Math.max(0, top - headH - Math.max(0, (seenH - h) / 2))
+    }
   }
 
   /** Measure the auto-height rows on screen and feed their heights back (#157). */
@@ -736,7 +814,8 @@ export class BoardGrid {
         isExp && 'expanded',
         masked && 'masked',
         readOnly && 'read-only',
-        fixed && 'manuscript-card'
+        fixed && 'manuscript-card',
+        this.isTarget('card', card.id) && 'zyx-link-target'
       ],
       attr: { draggable: movable ? 'true' : undefined },
       style,

@@ -1,4 +1,5 @@
 import { basename, dirname, join, normalize } from '@main/data/paths'
+import { linkParams, type DeepLink } from './deepLink'
 
 /**
  * Project link files and links (#28), as pure path logic (no Obsidian imports,
@@ -74,9 +75,13 @@ export function folderFollowsLink(oldPath: string, newPath: string): Move | null
   return { from: join(parent, oldStem), to: join(parent, newStem) }
 }
 
-/** `obsidian://zyxplot?vault=…&project=…` for a project (`project=` empty is the vault root). */
-export function projectUri(vaultName: string, root: string): string {
-  return `obsidian://${URI_ACTION}?vault=${encodeURIComponent(vaultName)}&project=${encodeURIComponent(normalize(root))}`
+/**
+ * `obsidian://zyxplot?vault=…&project=…` for a project (`project=` empty is the
+ * vault root), with `&board=…&item=…&heading=…` when the link goes further (#36).
+ */
+export function projectUri(vaultName: string, root: string, link?: DeepLink): string {
+  const base = `obsidian://${URI_ACTION}?vault=${encodeURIComponent(vaultName)}&project=${encodeURIComponent(normalize(root))}`
+  return link ? base + linkParams(link) : base
 }
 
 /**

@@ -205,11 +205,6 @@ export default class ZyxPlotPlugin extends Plugin {
     await this.openView(BOARD_VIEW, root)
   }
 
-  /** Show a project's board in a given tab (a `.zyxp` link file's tab, #28). */
-  async openInLeaf(leaf: WorkspaceLeaf, root: string): Promise<void> {
-    await leaf.setViewState({ type: BOARD_VIEW, active: true, state: { root } })
-  }
-
   /**
    * A folder was renamed or moved in the vault. When it is (or holds) the open
    * project, point the open project and its views at the new place, so they

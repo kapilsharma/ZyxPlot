@@ -23,7 +23,8 @@ import type ZyxPlotPlugin from '../main'
 import type { ProjectStore } from '../store'
 import { askBoard, askHoverText, askText, confirmAction } from '../ui/prompt'
 import { el } from '../ui/dom'
-import { BoardGrid, type GridHost } from './boardGrid'
+import { BoardGrid, type GridHost, type GridTarget } from './boardGrid'
+import type { ResolvedItem } from '../deepLink'
 import { BoardUi } from './boardUi'
 import { renderFilterBar } from './filterBar'
 import { boardForExport, buildBoardLayout, toCsv, toHtmlTable, toTsv, type SheetLayout } from './spreadsheet'
@@ -80,7 +81,10 @@ export class BoardView extends ItemView {
 
   override async setState(state: BoardViewState, result: ViewStateResult): Promise<void> {
     if (typeof state.root === 'string') {
-      this.boardId = typeof state.boardId === 'string' ? state.boardId : null
+      const boardId = typeof state.boardId === 'string' ? state.boardId : null
+      // Another board (a link to one, #36): start it unfiltered, as a tab click does.
+      if (this.boardId !== null && boardId !== null && boardId !== this.boardId) this.ui.resetForBoard()
+      this.boardId = boardId
       await this.attach(state.root)
     }
     await super.setState(state, result)
@@ -128,6 +132,18 @@ export class BoardView extends ItemView {
       this.unsubscribe = store ? store.subscribe(() => this.refresh()) : null
     }
     this.refresh()
+  }
+
+  /**
+   * Scroll to a card, column or column group a link points at, and outline it
+   * (#36). Says so when the board doesn't show it.
+   */
+  revealItem(item: ResolvedItem): void {
+    if (item.kind === 'character') return
+    const target: GridTarget = item.kind === 'card' ? { kind: 'card', id: item.cardId } : { kind: item.kind, id: item.id }
+    if (this.grid?.reveal(target)) return
+    const what = item.kind === 'card' ? 'card' : 'chapter'
+    new Notice(`The ${what} "${item.label}" is not shown on this board: a filter, a hidden row or column, or a folded group hides it.`, 8000)
   }
 
   selectBoard(boardId: string): void {

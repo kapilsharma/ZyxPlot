@@ -84,3 +84,12 @@ describe('obsidian://zyxplot links (#28)', () => {
     expect(projectFromUri({ action: 'zyxplot', vault: 'W' })).toBeNull()
   })
 })
+
+describe('obsidian://zyxplot links to a board or item (#36)', () => {
+  it('adds the board, item and heading to the link', () => {
+    expect(projectUri('W', 'Novels/Thettana', { board: 'Act One', item: { kind: 'card', name: 'The Arrival' }, heading: 'Aftermath' })).toBe(
+      'obsidian://zyxplot?vault=W&project=Novels%2FThettana&board=Act%20One&item=card%3AThe%20Arrival&heading=Aftermath'
+    )
+    expect(projectUri('W', 'Novels/Thettana', { board: null, item: null, heading: '' })).toBe('obsidian://zyxplot?vault=W&project=Novels%2FThettana')
+  })
+})
