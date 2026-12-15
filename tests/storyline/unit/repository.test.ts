@@ -18,7 +18,9 @@ import {
   listBoardIds,
   readEntityBody,
   writeEntityBody,
-  readProject
+  readProject,
+  writeTimelineUnit,
+  readTimelineUnit
 } from '@main/data/repository'
 
 let root: string
@@ -129,6 +131,32 @@ describe('character repository (per board)', () => {
     const { value } = await readCharacter(root, BID, 'k')
     expect(value.name).toBe('Rowan')
     expect(value.age).toBe(34)
+  })
+})
+
+// Zyx Plot #25: scenes are no longer seeded with `## Notes` / `## Research`.
+describe('timeline repository (per board)', () => {
+  it('writes a new scene with no body', async () => {
+    await writeTimelineUnit(root, BID, { id: 's1', label: 'Scene 1', order: 1 })
+    expect((await readEntityBody(root, BID, 'timeline', 's1')).trim()).toBe('')
+    const raw = await fs.readFile(join(root, 'boards', BID, 'timeline', 's1.md'), 'utf8')
+    expect(raw).not.toContain('## Notes')
+    expect(raw).not.toContain('## Research')
+    expect((await readTimelineUnit(root, BID, 's1')).value.hasNote).toBeUndefined()
+  })
+
+  it('keeps the body of an existing scene when it is rewritten', async () => {
+    await writeTimelineUnit(root, BID, { id: 's1', label: 'Scene 1', order: 1 })
+    await writeEntityBody(root, BID, 'timeline', 's1', 'The storm breaks.\n')
+    await writeTimelineUnit(root, BID, { id: 's1', label: 'Scene One', order: 1 })
+    expect(await readEntityBody(root, BID, 'timeline', 's1')).toContain('The storm breaks.')
+    expect((await readTimelineUnit(root, BID, 's1')).value.hasNote).toBe(true)
+  })
+
+  it('still reads an old seeded skeleton as no note', async () => {
+    await writeTimelineUnit(root, BID, { id: 's1', label: 'Scene 1', order: 1 })
+    await writeEntityBody(root, BID, 'timeline', 's1', '\n## Notes\n\n\n## Research\n\n')
+    expect((await readTimelineUnit(root, BID, 's1')).value.hasNote).toBeUndefined()
   })
 })
 
