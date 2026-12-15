@@ -61,7 +61,9 @@ Keep the board short and high level, and put the details in the note. Because ca
   </tr>
 </table>
 
-Each project has its own settings (above): column levels, row labels, card statuses and more. Settings for the whole plugin are in Obsidian's **Settings → Zyx Plot**, and Obsidian's settings search finds them.
+Each project has its own settings (above): column levels, row labels, card statuses and more.
+
+**Calendars.** A story can have its own calendars besides Gregorian. In **Project settings → Calendars**, give each one a name, a short name, the Gregorian year its year 1 starts in, and how many Earth years its year lasts (for example *Visok*, `VC`, `376640 BC`, `20`). **Zyx Plot: Convert a date…** then shows any year in every calendar: type `85000 BC` or `14583 VC`. Dates are always saved as Gregorian years and the other calendars are worked out from them, so they can never disagree. The calendars are kept in `calendars.json` in the project folder. Settings for the whole plugin are in Obsidian's **Settings → Zyx Plot**, and Obsidian's settings search finds them.
 
 ## Status
 
