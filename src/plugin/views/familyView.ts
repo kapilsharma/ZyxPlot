@@ -25,6 +25,7 @@ import type { ProjectStore } from '../store'
 import { askText, confirmAction } from '../ui/prompt'
 import { el } from '../ui/dom'
 import { ProjectView } from './projectView'
+import { addLinkItems } from '../ui/linkMenu'
 
 export const FAMILY_VIEW = 'zyx-plot-family'
 
@@ -251,7 +252,14 @@ export class FamilyView extends ProjectView {
       opts: this.opts(),
       fontSize: this.plugin.prefs.nodeFontSize ?? 13,
       readOnly: ro,
-      saveView
+      saveView,
+      nodeMenu: (e, id) => {
+        const m = new Menu()
+        m.addItem((i) => i.setTitle('Open note').setIcon('file-text').onClick(() => this.plugin.notes.openEntity(store, boardId, 'character', id)))
+        m.addSeparator()
+        addLinkItems(m, (how) => void this.plugin.links.copyLink(store.root, boardId, { kind: 'character', id }, how))
+        m.showAtMouseEvent(e)
+      }
     })
     if (this.showSettings) this.drawSettings(body, store, boardId, graph, view, data)
     if (this.showProblems) {
@@ -391,6 +399,8 @@ interface CanvasProps {
   fontSize: number
   readOnly: boolean
   saveView: (v: View) => void
+  /** Right-click on a person (#37). */
+  nodeMenu: (e: MouseEvent, id: string) => void
 }
 
 interface NodeDrag {
@@ -680,6 +690,13 @@ class TreeCanvas {
         },
         [el('span', { cls: 'name', text: displayName(n.character) }), span ? el('span', { cls: 'dates', text: span, style: { fontSize: `${fontSize - 2}px` } }) : null]
       )
+      if (!n.character.ghost) {
+        btn.addEventListener('contextmenu', (e) => {
+          e.preventDefault()
+          e.stopPropagation()
+          this.props.nodeMenu(e, n.id)
+        })
+      }
       world.append(btn)
     }
 

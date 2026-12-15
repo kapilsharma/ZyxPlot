@@ -1,10 +1,12 @@
-import { FileView, Notice, TAbstractFile, TFile, TFolder, type WorkspaceLeaf } from 'obsidian'
+import { FileView, Notice, SuggestModal, TAbstractFile, TFile, TFolder, type App, type HeadingCache, type WorkspaceLeaf } from 'obsidian'
 import { join, normalize } from '@main/data/paths'
 import type ZyxPlotPlugin from './main'
 import { rootLabel } from './projects'
 import { BOARD_VIEW, BoardView } from './board/boardView'
 import { CHARACTERS_VIEW } from './views/charactersView'
-import { linkFromParams, parseSubpath, resolveLink, type DeepLink } from './deepLink'
+import { headingPathFor, linkFromParams, linkTo, parseSubpath, resolveLink, wikiLink, type DeepLink, type LinkTarget } from './deepLink'
+import { entityPath } from './notes'
+import type { CopyHow } from './ui/linkMenu'
 import {
   LINK_CONTENT,
   LINK_EXT,
@@ -143,6 +145,67 @@ export class ProjectLinks {
     } catch (err) {
       this.plugin.fail(`Could not create "${path}"`, err)
     }
+  }
+
+  /**
+   * Copy a link to a board, card, chapter or character (#37): "Copy path" gives
+   * `[[Thettana.zyxp#Board#card:Item|Item]]` for a note (making the project's
+   * link file first if it has none), "Copy web link" the `obsidian://` form,
+   * and "Copy path to heading…" asks which heading of the item's note.
+   */
+  async copyLink(root: string, boardId: string, target: LinkTarget, how: CopyHow): Promise<void> {
+    const store = await this.plugin.ensureStore(root)
+    const snap = store?.snapshot
+    if (!snap) return
+    let heading = ''
+    if (how === 'heading') {
+      const path = this.notePath(root, boardId, target)
+      const headings = path ? (this.plugin.app.metadataCache.getCache(path)?.headings ?? []) : []
+      if (headings.length === 0) {
+        new Notice('This note has no headings to link to.')
+        return
+      }
+      const index = await pickHeading(this.plugin.app, headings)
+      if (index === null) return
+      heading = headingPathFor(
+        headings.map((h) => ({ level: h.level, text: h.heading })),
+        index
+      )
+    }
+    const built = linkTo(snap.boards, boardId, target, heading)
+    if (!built) {
+      new Notice('Could not make a link to this: its name and id both hold characters a link can’t.')
+      return
+    }
+    const text = how === 'web' ? projectUri(this.vaultName, root, built.link) : await this.pathLink(root, built.link, built.label)
+    if (text === null) return
+    try {
+      await navigator.clipboard.writeText(text)
+      new Notice(`Copied a ${how === 'web' ? 'web link' : 'link'} to "${built.label}".`)
+    } catch (err) {
+      this.plugin.fail('Could not copy the link', err)
+    }
+  }
+
+  /** `[[…zyxp#…|label]]`, written as Obsidian would link to the link file from anywhere. */
+  private async pathLink(root: string, link: DeepLink, label: string): Promise<string | null> {
+    const path = linkPathFor(root, this.vaultName)
+    if (!this.existing(root)) await this.ensure(root, false)
+    const file = this.plugin.app.vault.getFileByPath(path)
+    if (!file) return null // ensure() said why
+    return wikiLink(this.plugin.app.metadataCache.fileToLinktext(file, ''), link, label)
+  }
+
+  /** The note file of a card, chapter or character; null for a board. */
+  private notePath(root: string, boardId: string, target: LinkTarget): string | null {
+    if (target.kind === 'board') return null
+    if (target.kind === 'card') {
+      const data = this.plugin.store?.board(boardId)
+      const card = data?.board.cards.find((c) => c.id === target.cardId)
+      const note = card && data?.notes.find((n) => n.uid === card.noteUid)
+      return note ? entityPath(root, boardId, 'note', note.id) : null
+    }
+    return entityPath(root, boardId, target.kind === 'column' ? 'timeline' : target.kind, target.id)
   }
 
   async copyUri(root: string): Promise<void> {
@@ -294,4 +357,32 @@ export class LinkView extends FileView {
     const button = c.createEl('button', { text: 'Open board', cls: 'mod-cta' })
     button.addEventListener('click', () => this.go(root))
   }
+}
+
+/** Ask which heading of a note to link to: its index in `headings`, or null. */
+function pickHeading(app: App, headings: HeadingCache[]): Promise<number | null> {
+  return new Promise((resolve) => {
+    let chosen: number | null = null
+    class HeadingPicker extends SuggestModal<number> {
+      getSuggestions(query: string): number[] {
+        const q = query.trim().toLowerCase()
+        return headings.map((_, i) => i).filter((i) => headings[i].heading.toLowerCase().includes(q))
+      }
+      renderSuggestion(i: number, el: HTMLElement): void {
+        el.createSpan({ cls: 'zyx-heading-level', text: '#'.repeat(headings[i].level) + ' ' })
+        el.createSpan({ text: headings[i].heading })
+      }
+      onChooseSuggestion(i: number): void {
+        chosen = i
+      }
+      override onClose(): void {
+        super.onClose()
+        // onChooseSuggestion runs after onClose: wait for it.
+        window.setTimeout(() => resolve(chosen), 0)
+      }
+    }
+    const picker = new HeadingPicker(app)
+    picker.setPlaceholder('Link to which heading?')
+    picker.open()
+  })
 }

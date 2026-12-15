@@ -4,12 +4,15 @@ import {
   EMPTY_LINK,
   buildSubpath,
   findHeading,
+  headingPathFor,
   isSafePart,
   linkFromParams,
   linkParams,
   linkPart,
+  linkTo,
   parseSubpath,
   resolveLink,
+  wikiLink,
   type DeepLink
 } from '../../src/plugin/deepLink'
 
@@ -196,5 +199,84 @@ describe('finding a heading in a note (#36)', () => {
     expect(findHeading(headings, 'Aftermath: day one#Notes')).toBe(3)
     expect(findHeading(headings, 'Scene#Who?')).toBe(-1)
     expect(findHeading(headings, 'Aftermath day one#Who?')).toBe(4)
+  })
+})
+
+describe('copying a link to something (#37)', () => {
+  it('writes the board and item by name, with the kind', () => {
+    expect(linkTo(boards, 'b1', { kind: 'board' })).toEqual({ link: link('Act One'), label: 'Act One' })
+    expect(linkTo(boards, 'b1', { kind: 'card', cardId: 'c1' })).toEqual({
+      link: link('Act One', { kind: 'card', name: 'The Arrival' }),
+      label: 'The Arrival'
+    })
+    expect(linkTo(boards, 'b1', { kind: 'column', id: 'ch2' })?.link.item).toEqual({ kind: 'chapter', name: 'Chapter 2' })
+    expect(linkTo(boards, 'b1', { kind: 'colgroup', id: 'p1' })?.link.item).toEqual({ kind: 'chapter', name: 'Part One' })
+    expect(linkTo(boards, 'b1', { kind: 'character', id: 'ben' })?.link.item).toEqual({ kind: 'character', name: 'Ben' })
+  })
+
+  it('falls back to an id when another item of the kind takes the name first', () => {
+    // "The  arrival" matches "The Arrival" (c1) first, so c3 is written by its note uid.
+    expect(linkTo(boards, 'b1', { kind: 'card', cardId: 'c3' })).toEqual({
+      link: link('Act One', { kind: 'card', name: 'n_3' }),
+      label: 'The  arrival'
+    })
+  })
+
+  it('falls back to an id when the name can’t go in a link, and every link leads back', () => {
+    const odd = board('b#', 'Act #3', {
+      characters: [{ id: 'x', type: 'character', name: 'X [the] one', colour: '#000' }]
+    } as unknown as Partial<BoardData>)
+    const all = [...boards, odd]
+    const got = linkTo(all, 'b#', { kind: 'character', id: 'x' })
+    // The board id holds a # too: no part works, so there is no link.
+    expect(got).toBeNull()
+    const fine = board('b3', 'Act #3', { characters: odd.characters } as unknown as Partial<BoardData>)
+    expect(linkTo([...boards, fine], 'b3', { kind: 'character', id: 'x' })?.link).toEqual(link('b3', { kind: 'character', name: 'x' }))
+  })
+
+  it('carries a heading, and shows its last part', () => {
+    expect(linkTo(boards, 'b1', { kind: 'card', cardId: 'c1' }, 'Scene#Aftermath')).toEqual({
+      link: link('Act One', { kind: 'card', name: 'The Arrival' }, 'Scene#Aftermath'),
+      label: 'Aftermath'
+    })
+  })
+
+  it('is null for something not in the project', () => {
+    expect(linkTo(boards, 'nope', { kind: 'board' })).toBeNull()
+    expect(linkTo(boards, 'b1', { kind: 'card', cardId: 'nope' })).toBeNull()
+    expect(linkTo(boards, 'b1', { kind: 'character', id: 'nope' })).toBeNull()
+  })
+
+  it('writes an Obsidian link, with the label when it fits', () => {
+    const l = link('Act One', { kind: 'card', name: 'The Arrival' }, 'Aftermath')
+    expect(wikiLink('Thettana.zyxp', l, 'Aftermath')).toBe('[[Thettana.zyxp#Act One#card:The Arrival#Aftermath|Aftermath]]')
+    expect(wikiLink('Thettana.zyxp', l, 'A|B')).toBe('[[Thettana.zyxp#Act One#card:The Arrival#Aftermath]]')
+    expect(wikiLink('Novels/Thettana.zyxp', link('Act One'))).toBe('[[Novels/Thettana.zyxp#Act One]]')
+  })
+})
+
+describe('the heading part of a copied link (#37)', () => {
+  const headings = [
+    { level: 1, text: 'Scene' },
+    { level: 2, text: 'Notes' },
+    { level: 1, text: 'Aftermath: day one' },
+    { level: 2, text: 'Notes' },
+    { level: 3, text: 'Who?' }
+  ]
+
+  it('uses the heading’s own text when that finds it', () => {
+    expect(headingPathFor(headings, 0)).toBe('Scene')
+    expect(headingPathFor(headings, 1)).toBe('Notes')
+    expect(headingPathFor(headings, 4)).toBe('Who?')
+  })
+
+  it('drops what a link can’t hold', () => {
+    expect(headingPathFor(headings, 2)).toBe('Aftermath day one')
+    expect(findHeading(headings, headingPathFor(headings, 2))).toBe(2)
+  })
+
+  it('writes the path from the top for a repeated heading', () => {
+    expect(headingPathFor(headings, 3)).toBe('Aftermath day one#Notes')
+    expect(findHeading(headings, headingPathFor(headings, 3))).toBe(3)
   })
 })

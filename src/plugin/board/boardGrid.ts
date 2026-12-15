@@ -28,6 +28,8 @@ import {
 import { el, rafThrottle } from '../ui/dom'
 import { hideCardHoverTip, showCardHoverTip } from '../ui/hoverTip'
 import type { BoardUi } from './boardUi'
+import type { LinkTarget } from '../deepLink'
+import { addLinkItems, type CopyHow } from '../ui/linkMenu'
 
 /**
  * The plot grid: a port of StoryLine's BoardGrid.tsx to plain TypeScript.
@@ -84,6 +86,8 @@ export interface GridHost {
   editHoverText(boardId: string, noteId: string, current: string | undefined): void
   /** Open a character / column / column-group note. */
   openEntityNote(boardId: string, kind: 'character' | 'timeline' | 'colgroup', id: string): void
+  /** Copy a link to a card, column, column group or character (#37). */
+  copyLink(boardId: string, target: LinkTarget, how: CopyHow): void
   /** A URL for a board asset (`assets/<file>`). */
   resolveAsset(boardId: string, src: string): string
   askText(opts: { title: string; placeholder?: string; value?: string; cta?: string }): Promise<string | null>
@@ -401,6 +405,12 @@ export class BoardGrid {
             gridColumn: `${h.startIndex + 2} / ${h.startIndex + 2 + h.span}`,
             gridRow: String(depth + 1),
             top: `${depth * GROUP_H}px`
+          },
+          on: {
+            contextmenu: (e) => {
+              e.preventDefault()
+              this.openColGroupMenu(e, h.node.id)
+            }
           }
         })
         head.append(
@@ -1100,6 +1110,7 @@ export class BoardGrid {
         .setDisabled(!note)
         .onClick(() => note && this.host.openNote(this.board.id, note.id))
     )
+    if (note) this.addLinkItems(menu, { kind: 'card', cardId: card.id })
     if (!this.host.readOnly) {
       if (note) {
         menu.addSeparator()
@@ -1157,9 +1168,28 @@ export class BoardGrid {
     menu.showAtMouseEvent(e)
   }
 
-  private openRowMenu(e: MouseEvent, char: Character): void {
-    if (this.host.readOnly) return
+  /** "Copy path" and friends (#37), after a separator. */
+  private addLinkItems(menu: Menu, target: LinkTarget): void {
+    menu.addSeparator()
+    addLinkItems(menu, (how) => this.host.copyLink(this.board.id, target, how))
+  }
+
+  private openColGroupMenu(e: MouseEvent, groupId: string): void {
     const menu = new Menu()
+    menu.addItem((i) => i.setTitle('Open note').setIcon('file-text').onClick(() => this.host.openEntityNote(this.board.id, 'colgroup', groupId)))
+    this.addLinkItems(menu, { kind: 'colgroup', id: groupId })
+    menu.showAtMouseEvent(e)
+  }
+
+  private openRowMenu(e: MouseEvent, char: Character): void {
+    const menu = new Menu()
+    menu.addItem((i) => i.setTitle('Open note').setIcon('file-text').onClick(() => this.host.openEntityNote(this.board.id, 'character', char.id)))
+    this.addLinkItems(menu, { kind: 'character', id: char.id })
+    if (this.host.readOnly) {
+      menu.showAtMouseEvent(e)
+      return
+    }
+    menu.addSeparator()
     menu.addItem((i) => i.setTitle('Hide row').setIcon('eye-off').onClick(() => this.save({ ...this.board, hiddenRows: [...this.board.hiddenRows, char.id] })))
     menu.addItem((i) =>
       i
@@ -1183,15 +1213,17 @@ export class BoardGrid {
   }
 
   private openColumnMenu(e: MouseEvent, unitId: string, label: string): void {
-    if (this.host.readOnly) return
     const menu = new Menu()
-    menu.addItem((i) =>
-      i
-        .setTitle(`Hide ${label}`)
-        .setIcon('eye-off')
-        .onClick(() => this.save({ ...this.board, hiddenCols: [...this.board.hiddenCols, unitId] }))
-    )
+    if (!this.host.readOnly) {
+      menu.addItem((i) =>
+        i
+          .setTitle(`Hide ${label}`)
+          .setIcon('eye-off')
+          .onClick(() => this.save({ ...this.board, hiddenCols: [...this.board.hiddenCols, unitId] }))
+      )
+    }
     menu.addItem((i) => i.setTitle('Open note').setIcon('file-text').onClick(() => this.host.openEntityNote(this.board.id, 'timeline', unitId)))
+    this.addLinkItems(menu, { kind: 'column', id: unitId })
     menu.showAtMouseEvent(e)
   }
 }

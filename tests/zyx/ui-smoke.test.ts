@@ -58,6 +58,7 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
     },
     editHoverText: (boardId, noteId) => opened.push(`hover:${boardId}/${noteId}`),
     openEntityNote: (_b, kind, id) => opened.push(`${kind}:${id}`),
+    copyLink: (_b, target, how) => opened.push(`copy:${how}:${JSON.stringify(target)}`),
     chooseImage: (_b, id, current) => opened.push(`image:${id}:${current ?? ''}`),
     resolveAsset: (_b, src) => `app://${src}`,
     askText: async () => 'A new card',
@@ -167,7 +168,23 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
 
     cardEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
     const hoverItem = noteOf().hover ? 'Edit hover text…' : 'Add hover text…'
-    expect(shown.at(-1)!.entries.map((e) => e.title)).toEqual(['Open note', 'Status…', 'Complete…', 'Choose image…', hoverItem, 'Delete card'])
+    expect(shown.at(-1)!.entries.map((e) => e.title)).toEqual([
+      'Open note',
+      'Copy path',
+      'Copy path to heading…',
+      'Copy web link',
+      'Status…',
+      'Complete…',
+      'Choose image…',
+      hoverItem,
+      'Delete card'
+    ])
+
+    // Copy path (#37): the menu asks the host for a link to this card.
+    shown.at(-1)!.entries.find((e) => e.title === 'Copy path')!.click()
+    const cardId = data.board.cards.find((c) => c.noteUid === noteOf().uid)!.id
+    expect(opened.at(-1)).toBe(`copy:path:${JSON.stringify({ kind: 'card', cardId })}`)
+    cardEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
 
     // Hover text (#13): the menu item asks the host, which saves it on the note.
     shown.at(-1)!.entries.find((e) => e.title === hoverItem)!.click()

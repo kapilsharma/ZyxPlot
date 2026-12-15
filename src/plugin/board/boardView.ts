@@ -25,6 +25,7 @@ import { askBoard, askHoverText, askText, confirmAction } from '../ui/prompt'
 import { el } from '../ui/dom'
 import { BoardGrid, type GridHost, type GridTarget } from './boardGrid'
 import type { ResolvedItem } from '../deepLink'
+import { addLinkItems } from '../ui/linkMenu'
 import { BoardUi } from './boardUi'
 import { renderFilterBar } from './filterBar'
 import { boardForExport, buildBoardLayout, toCsv, toHtmlTable, toTsv, type SheetLayout } from './spreadsheet'
@@ -217,6 +218,8 @@ export class BoardView extends ItemView {
             const m = new Menu()
             m.addItem((i) => i.setTitle('Edit board…').setIcon('pencil').onClick(() => void this.editBoard(b)))
             m.addItem((i) => i.setTitle('Delete').setIcon('trash').setWarning(true).onClick(() => void this.deleteBoard(b)))
+            m.addSeparator()
+            addLinkItems(m, (how) => void this.plugin.links.copyLink(store.root, b.id, { kind: 'board' }, how), { heading: false })
             m.showAtMouseEvent(e)
           },
           dragstart: (e) => {
@@ -440,6 +443,7 @@ export class BoardView extends ItemView {
         })
       },
       openEntityNote: (boardId, kind, id) => this.store && this.plugin.notes.openEntity(this.store, boardId, kind, id),
+      copyLink: (boardId, target, how) => this.store && void this.plugin.links.copyLink(this.store.root, boardId, target, how),
       resolveAsset: (boardId, src) => this.app.vault.adapter.getResourcePath(join(this.root ?? '', 'boards', boardId, src)),
       askText: (opts) => askText(this.app, opts),
       confirm: (opts) => confirmAction(this.app, opts)
