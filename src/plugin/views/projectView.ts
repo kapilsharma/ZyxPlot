@@ -2,6 +2,7 @@ import { ItemView, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
 import type { BoardData } from '@shared/ipc'
 import { normalize } from '@main/data/paths'
 import type ZyxPlotPlugin from '../main'
+import { longPressToContextMenu } from '../ui/longPress'
 import { renderProjectNav, type NavTab } from './projectNav'
 import type { ProjectStore } from '../store'
 
@@ -53,6 +54,8 @@ export abstract class ProjectView extends ItemView {
     this.contentEl.addClass('zyx-plot', 'zyx-project-view')
     this.bodyEl = this.contentEl.createDiv({ cls: 'zyx-view-body' })
     this.register(this.plugin.onStoreChange(() => this.followStore()))
+    // Long-press opens the right-click menus on a touch screen (#47).
+    this.register(longPressToContextMenu(this.contentEl))
     this.refresh()
   }
 

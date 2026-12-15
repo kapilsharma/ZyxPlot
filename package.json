@@ -1,6 +1,6 @@
 {
   "name": "zyx-plot",
-  "version": "1.6.7",
+  "version": "1.7.0",
   "description": "Visual story planning in Obsidian: a characters × timeline plot grid. Compatible with ZN Story Line projects.",
   "private": true,
   "type": "module",
@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "vitest run",
-    "test:e2e": "npm run build && wdio run ./wdio.conf.mts",
+    "test:e2e": "npm run build && wdio run ./wdio.conf.mts && wdio run ./wdio.mobile.conf.mts",
     "test:watch": "vitest",
     "lint": "eslint ."
   },

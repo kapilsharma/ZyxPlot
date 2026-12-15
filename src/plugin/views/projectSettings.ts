@@ -5,7 +5,7 @@ import type { ProjectKind } from '@shared/types'
 import { api } from '../../storyline/preload'
 import type { ProjectStore } from '../store'
 import type ZyxPlotPlugin from '../main'
-import { NOTE_VIEW_DESC, NOTE_VIEW_OPTIONS } from '../settings'
+import { NOTE_VIEW_DESC, NOTE_VIEW_OPTIONS, asNoteView } from '../settings'
 
 /**
  * The Project section of StoryLine's Settings: name, column levels, the
@@ -50,11 +50,12 @@ export class ProjectSettingsModal extends Modal {
         .setDesc(NOTE_VIEW_DESC)
         .addDropdown((d) =>
           d
+            .addOption('tab', NOTE_VIEW_OPTIONS.tab)
             .addOption('popup', NOTE_VIEW_OPTIONS.popup)
             .addOption('panel', NOTE_VIEW_OPTIONS.panel)
             .setValue(plugin.prefs.boardNoteView)
             .onChange((v) => {
-              plugin.prefs.boardNoteView = v === 'panel' ? 'panel' : 'popup'
+              plugin.prefs.boardNoteView = asNoteView(v)
               void plugin.saveSettings()
             })
         )

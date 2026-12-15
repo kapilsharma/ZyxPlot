@@ -18,7 +18,7 @@ export type PreviewPosition = 'left' | 'right'
  * check mid-thought against sitting with a note while the plot is on screen —
  * and the popup stays the default.
  */
-export type BoardNoteView = 'popup' | 'panel'
+export type BoardNoteView = 'popup' | 'panel' | 'tab'
 
 /**
  * Where an image card puts its title on the board (Issue #218): beside the
@@ -287,7 +287,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   previewPosition: 'left',
   // The view the app has always had. Someone who prefers the side panel says so
   // in Settings; nobody is moved off what they are used to by an update.
-  boardNoteView: 'popup',
+  // Zyx Plot #47: one reused note tab beside the board, on desktop and mobile.
+  boardNoteView: 'tab',
   notePanelFraction: NOTE_PANEL_FRACTION_DEFAULT,
   editorStyles: DEFAULT_EDITOR_STYLES,
   showWordCount: true,

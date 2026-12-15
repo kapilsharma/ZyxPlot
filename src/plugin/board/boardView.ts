@@ -26,6 +26,7 @@ import { el } from '../ui/dom'
 import { BoardGrid, type GridHost, type GridTarget } from './boardGrid'
 import type { ResolvedItem } from '../deepLink'
 import { addLinkItems } from '../ui/linkMenu'
+import { longPressToContextMenu } from '../ui/longPress'
 import { isSwapped, swapKey, withSwapped } from './swap'
 import { BoardUi } from './boardUi'
 import { renderFilterBar } from './filterBar'
@@ -101,6 +102,8 @@ export class BoardView extends ItemView {
     this.grid = new BoardGrid(this.mainEl, this.gridHost(), this.ui)
     this.register(() => this.grid?.destroy())
     this.register(this.plugin.onStoreChange(() => this.followStore()))
+    // Long-press opens the right-click menus on a touch screen (#47).
+    this.register(longPressToContextMenu(this.contentEl))
     this.refresh()
   }
 

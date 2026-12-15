@@ -32,6 +32,11 @@ export type ZyxSettings = AppSettings & {
    * project, so StoryLine and the published site never see it.
    */
   swappedBoards: string[]
+  /**
+   * Set once Zyx Plot 1.7.0 has made "In a new tab" the note view (#47). Until
+   * then every existing user is switched to it once, with a notice.
+   */
+  noteViewTabDefault?: boolean
   /** A swapped board's chapter-name column width in px (#43), by the same key; absent for the default. */
   swappedHeaderWidths: Record<string, number>
 }
@@ -45,20 +50,36 @@ export const clampProgressBarHeight = (value: unknown): number => {
   return Number.isFinite(n) && n > 0 ? Math.min(PROGRESS_BAR_MAX, Math.max(PROGRESS_BAR_MIN, n)) : PROGRESS_BAR_DEFAULT
 }
 
-/** StoryLine's "Note opened from a board" (#83). Its side panel is an Obsidian tab on the right here. */
-export const NOTE_VIEW_OPTIONS = { popup: 'Popup', panel: 'To the side (Obsidian tab on the right)' }
 /**
- * The command that switches "Note opened from a board" (#9): the other mode,
- * and the notice that says which one is on now.
+ * "Note opened from a board" (StoryLine #83, Zyx Plot #47): a popup, an
+ * Obsidian tab on the right, or one reused tab beside the board's (the default).
+ */
+export const NOTE_VIEW_OPTIONS = { tab: 'In a new tab', popup: 'Popup', panel: 'To the side (Obsidian tab on the right)' }
+
+/** A saved value as a note view; anything else is the default, a tab. */
+export const asNoteView = (value: unknown): BoardNoteView => (value === 'popup' || value === 'panel' ? value : 'tab')
+
+/**
+ * The command that switches "Note opened from a board" (#9, #47): the next of
+ * tab → popup → to the side → tab, and the notice that says which is on now.
  */
 export function switchNoteView(current: BoardNoteView): { next: BoardNoteView; notice: string } {
-  return current === 'panel'
-    ? { next: 'popup', notice: 'Notes from the board now open in a popup.' }
-    : { next: 'panel', notice: 'Notes from the board now open to the side.' }
+  if (current === 'tab') return { next: 'popup', notice: 'Notes from the board now open in a popup.' }
+  if (current === 'popup') return { next: 'panel', notice: 'Notes from the board now open to the side.' }
+  return { next: 'tab', notice: 'Notes from the board now open in a new tab.' }
+}
+
+/**
+ * Whether these saved settings are from before 1.7.0 made "In a new tab" the
+ * default (#47), so the note view is switched to it once. Not for a new
+ * install (nothing saved yet), nor once done.
+ */
+export function needsTabSwitch(raw: unknown): boolean {
+  return !!raw && typeof raw === 'object' && (raw as { noteViewTabDefault?: unknown }).noteViewTabDefault !== true
 }
 
 export const NOTE_VIEW_DESC =
-  'What a click on a card, a row name or a column note opens: a read-only popup over the board, or the note itself in a tab beside the board, ready to edit.'
+  'What a click on a card, a row name or a column note opens: the note in a tab next to the board’s (one tab, reused), a read-only popup over the board, or the note in a tab on the right, beside the board. On a phone or tablet, “to the side” opens a tab too.'
 
 export function loadSettings(raw: unknown): ZyxSettings {
   const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<ZyxSettings>
@@ -67,7 +88,10 @@ export function loadSettings(raw: unknown): ZyxSettings {
   s.cardImageMaxHeight = clampCardImageHeight(s.cardImageMaxHeight)
   s.cardImageTitle = normalizeCardImageTitle(s.cardImageTitle)
   s.cardFontSize = Math.min(CARD_FONT_MAX, Math.max(CARD_FONT_MIN, Number(s.cardFontSize) || DEFAULT_SETTINGS.cardFontSize))
-  if (s.boardNoteView !== 'panel') s.boardNoteView = 'popup'
+  s.boardNoteView = asNoteView(s.boardNoteView)
+  // 1.7.0 (#47): "In a new tab" for everyone, once. A setting chosen after that stays.
+  if (needsTabSwitch(raw)) s.boardNoteView = 'tab'
+  s.noteViewTabDefault = true
   if (typeof s.escapeClosesSideNote !== 'boolean') s.escapeClosesSideNote = true
   s.swappedBoards = Array.isArray(s.swappedBoards) ? s.swappedBoards.filter((k): k is string => typeof k === 'string') : []
   const widths = s.swappedHeaderWidths && typeof s.swappedHeaderWidths === 'object' ? s.swappedHeaderWidths : {}
@@ -104,7 +128,7 @@ export class ZyxSettingTab extends PluginSettingTab {
 
   override async setControlValue(key: string, value: unknown): Promise<void> {
     const s = this.plugin.prefs
-    if (key === 'boardNoteView') s.boardNoteView = value === 'panel' ? 'panel' : 'popup'
+    if (key === 'boardNoteView') s.boardNoteView = asNoteView(value)
     else if (key === 'cardImageTitle') s.cardImageTitle = normalizeCardImageTitle(value)
     else (s as unknown as Record<string, unknown>)[key] = value
     await this.plugin.saveSettings()
