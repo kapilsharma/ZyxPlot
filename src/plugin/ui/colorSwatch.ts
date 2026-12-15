@@ -15,9 +15,10 @@ export function swatchBackground(value: string): string | null {
 
 /** A menu title: a small swatch, then the colour's name. */
 export function colorTitle(value: string, label = cardColorLabel(value)): DocumentFragment {
-  const frag = document.createDocumentFragment()
   const background = swatchBackground(value)
-  if (background) frag.append(el('span', { cls: 'zyx-color-swatch', style: { background } }))
-  frag.append(label)
-  return frag
+  // Obsidian's createFragment, not document.createDocumentFragment (#51).
+  return createFragment((frag) => {
+    if (background) frag.append(el('span', { cls: 'zyx-color-swatch', style: { background } }))
+    frag.appendText(label)
+  })
 }

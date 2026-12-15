@@ -122,15 +122,17 @@ function multiSelect(
   root.append(pop)
 
   // Close on a click outside any filter dropdown.
-  if (outsideListener) document.removeEventListener('mousedown', outsideListener, true)
+  // The filter bar's own window: a popout has its own document (#51).
+  const doc = activeDocument
+  if (outsideListener) doc.removeEventListener('mousedown', outsideListener, true)
   outsideListener = (e: MouseEvent) => {
     if ((e.target as HTMLElement).closest('.filter-select')) return
-    document.removeEventListener('mousedown', outsideListener!, true)
+    doc.removeEventListener('mousedown', outsideListener!, true)
     outsideListener = null
     openLabel = null
     ui.changed()
   }
-  document.addEventListener('mousedown', outsideListener, true)
+  doc.addEventListener('mousedown', outsideListener, true)
   return root
 }
 

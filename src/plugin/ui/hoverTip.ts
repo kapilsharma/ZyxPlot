@@ -12,10 +12,11 @@ let tip: HTMLElement | null = null
 let timer: number | null = null
 
 function ensure(): HTMLElement {
-  if (tip && host?.isConnected) return tip
-  host = document.body.createDiv({ cls: 'zyx-plot zyx-tip-host' })
-  tip = host.createDiv({ cls: 'card-hover-tip', attr: { role: 'tooltip' } })
-  tip.setCssStyles({ display: 'none' })
+  if (tip && host?.isConnected && host.doc === activeDocument) return tip
+  host?.remove()
+  // In the window being used (a popout has its own document, #51).
+  host = activeDocument.body.createDiv({ cls: 'zyx-plot zyx-tip-host' })
+  tip = host.createDiv({ cls: ['card-hover-tip', 'zyx-hidden'], attr: { role: 'tooltip' } })
   return tip
 }
 
@@ -26,21 +27,24 @@ export function showCardHoverTip(anchor: HTMLElement, text: string): void {
     if (!anchor.isConnected) return
     const t = ensure()
     t.textContent = text
-    t.setCssStyles({ display: '', visibility: 'hidden' })
+    // Shown but invisible while it is measured, then placed.
+    t.removeClass('zyx-hidden')
+    t.addClass('zyx-measuring')
     const r = anchor.getBoundingClientRect()
     const pos = placeTip(
       { left: r.left, top: r.top, width: r.width, height: r.height },
       { width: t.offsetWidth, height: t.offsetHeight },
       { width: window.innerWidth, height: window.innerHeight }
     )
-    t.setCssStyles({ left: `${pos.left}px`, top: `${pos.top}px`, visibility: '' })
+    t.setCssStyles({ left: `${pos.left}px`, top: `${pos.top}px` })
+    t.removeClass('zyx-measuring')
   }, HOVER_TIP_DELAY)
 }
 
 export function hideCardHoverTip(): void {
   if (timer !== null) window.clearTimeout(timer)
   timer = null
-  if (tip) tip.setCssStyles({ display: 'none' })
+  if (tip) tip.addClass('zyx-hidden')
 }
 
 /** Remove the tip host (plugin unload). */

@@ -85,6 +85,41 @@ describe('Board', function () {
     await expect(browser.$$('.workspace-leaf.mod-active .board-card.masked')).toBeElementsArrayOfSize(0)
   })
 
+  it('shows a card’s hover text when the mouse rests on it, and hides it after (#51)', async function () {
+    await browser.executeObsidian(async ({ app }) => {
+      const note = app.vault.getFileByPath('Dracula/boards/dracula/notes/leaves-the-west-behind.md')!
+      await app.fileManager.processFrontMatter(note, (fm: Record<string, unknown>) => {
+        fm.hover = 'Sets out for the castle.'
+      })
+    })
+    // A real mouse resting on the card.
+    await browser.waitUntil(
+      () =>
+        browser.execute(() => {
+          document.querySelectorAll('[data-e2e]').forEach((e) => e.removeAttribute('data-e2e'))
+          const card = [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .board-card')].find(
+            (c) => c.innerText.includes('Leaves the West behind') && !!c.querySelector('.card-hover-icon')
+          )
+          card?.setAttribute('data-e2e', 'hover')
+          return !!card
+        }),
+      { timeoutMsg: 'the card did not get its hover text' }
+    )
+    await browser.$('[data-e2e="hover"]').moveTo()
+    const tip = browser.$('.zyx-tip-host .card-hover-tip')
+    await browser.waitUntil(async () => (await tip.isExisting()) && (await tip.isDisplayed()), { timeoutMsg: 'the hover tip did not show' })
+    expect(await tip.getText()).toBe('Sets out for the castle.')
+    const placed = await browser.execute(() => {
+      const t = document.querySelector<HTMLElement>('.zyx-tip-host .card-hover-tip')!
+      const r = t.getBoundingClientRect()
+      return { measuring: t.classList.contains('zyx-measuring'), onScreen: r.top >= 0 && r.left >= 0 && r.width > 0 }
+    })
+    expect(placed).toEqual({ measuring: false, onScreen: true })
+    // Away from the card: hidden again.
+    await browser.$('.workspace-leaf.mod-active .board-toolbar').moveTo()
+    await browser.waitUntil(async () => !(await tip.isDisplayed()), { timeoutMsg: 'the hover tip stayed' })
+  })
+
   it('logged no errors', async function () {
     expect(await zyxErrors()).toEqual([])
   })

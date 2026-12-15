@@ -41,7 +41,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   }
   for (const c of children) {
     if (c === null || c === undefined || c === false) continue
-    node.append(typeof c === 'string' ? document.createTextNode(c) : c)
+    node.append(c)
   }
   return node
 }

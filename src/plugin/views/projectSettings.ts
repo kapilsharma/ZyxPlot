@@ -128,7 +128,7 @@ export class ProjectSettingsModal extends Modal {
       new Setting(contentEl)
         .addText((t) => {
           t.setPlaceholder('🙂').setValue(s.icon).onChange((v) => (s.icon = v))
-          t.inputEl.setCssStyles({ width: '3.5em' })
+          t.inputEl.addClass('status-icon-input')
         })
         .addText((t) => t.setPlaceholder('What this status means').setValue(s.label).onChange((v) => (s.label = v)))
         .addExtraButton((b) =>

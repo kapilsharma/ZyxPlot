@@ -25,7 +25,7 @@ export function askText(
           t.setPlaceholder(opts.placeholder ?? '')
             .setValue(value)
             .onChange((v) => (value = v))
-          t.inputEl.setCssStyles({ width: '100%' })
+          t.inputEl.addClass('zyx-input-full')
           t.inputEl.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
               e.preventDefault()

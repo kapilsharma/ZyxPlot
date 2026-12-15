@@ -69,16 +69,27 @@ Each project has its own settings (above): column levels, row labels, card statu
 
 ### Good to know
 - **Notes are ordinary Obsidian notes:** search, backlinks, graph and other plugins work on them.
-  They open in a side tab; Escape closes it.
+  They open in a new tab by default; Escape closes it.
 - **Your own properties are kept.** Properties added in Obsidian (for example `aliases`) stay on
   notes when Zyx Plot saves them.
 - **Small and plain.** Written in plain TypeScript with no UI framework bundled: Obsidian provides the
   editor, Markdown rendering and popups.
 - **Newer projects open read-only.** A project saved by a newer version of the file format opens
   read-only until you update Zyx Plot.
-- **Clipboard:** Zyx Plot writes to the clipboard only when you click **Copy as table** (board
-  export) or **Copy Zyx Plot link**. It reads only pictures you paste into a project note, to save
-  them in the board's assets folder. It never reads the clipboard on its own.
+- **Vault files:** Zyx Plot lists the vault's files only to find project folders (folders with a
+  `project.json`) for **Open project**, and folders for **Create project**. It reads and writes
+  only inside project folders (pictures pasted into a project note go to the board's `assets`
+  folder there), plus two kinds of file beside a project folder:
+  - its `.zyxp` link file;
+  - exports you ask for (Markdown and Excel).
+- **Clipboard:** Zyx Plot writes to the clipboard only when you choose to copy:
+  - **Copy as table** (board export);
+  - **Copy Zyx Plot link**;
+  - **Copy path**;
+  - **Copy web link**.
+
+  It reads only pictures you paste into a project note, to save them in the board's assets folder.
+  It never reads the clipboard on its own.
 - **Known limits:** not yet tested on very large projects.
 
 ## Install

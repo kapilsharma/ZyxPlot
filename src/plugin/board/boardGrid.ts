@@ -973,12 +973,12 @@ export class BoardGrid {
         }
       }
     })
-    if (!expanded) expand.setCssStyles({ display: 'none' })
+    if (!expanded) expand.addClass('zyx-hidden')
     head.append(expand)
     // Offer expanding only when the name is actually clipped (measured after layout).
     if (!expanded) {
       window.requestAnimationFrame(() => {
-        if (nameText.isConnected && nameText.scrollHeight > nameText.clientHeight + 1) expand.setCssStyles({ display: '' })
+        if (nameText.isConnected && nameText.scrollHeight > nameText.clientHeight + 1) expand.removeClass('zyx-hidden')
       })
     }
     return head

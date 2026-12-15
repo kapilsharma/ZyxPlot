@@ -2027,3 +2027,16 @@
     border-top: 1px solid var(--border);
   }
 }
+
+/* Hidden and measured without inline styles (#51: Obsidian's review asks for
+   classes over styles set from code). */
+.zyx-plot .zyx-hidden {
+  display: none;
+}
+.zyx-plot .zyx-measuring {
+  visibility: hidden;
+}
+/* The text field of a one-line prompt fills its row. Prompts sit outside the views. */
+.zyx-input-full {
+  width: 100%;
+}

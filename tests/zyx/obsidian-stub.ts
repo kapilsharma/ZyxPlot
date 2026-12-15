@@ -65,6 +65,27 @@ export function installDomHelpers(): void {
   // Obsidian's global createEl / createDiv: a detached element.
   if (!g.createEl) g.createEl = (tag: string, o?: Opts | string) => apply(document.createElement(tag), o)
   if (!g.createDiv) g.createDiv = (o?: Opts | string) => apply(document.createElement('div'), o)
+  // Obsidian's popout-window helpers (#51): the window in use, and checks that
+  // work across windows. jsdom has one window, so they are the plain ones.
+  if (!g.activeDocument) g.activeDocument = document
+  if (!g.createFragment) {
+    g.createFragment = (fill?: (f: DocumentFragment) => void): DocumentFragment => {
+      const f = document.createDocumentFragment()
+      fill?.(f)
+      return f
+    }
+  }
+  const N = Node.prototype as unknown as Record<string, unknown>
+  if (!N.instanceOf) N.instanceOf = function (this: Node, type: new () => unknown) {
+    return this instanceof type
+  }
+  if (!('doc' in Node.prototype)) {
+    Object.defineProperty(Node.prototype, 'doc', { configurable: true, get(this: Node) { return this.ownerDocument ?? this } })
+  }
+  const F = DocumentFragment.prototype as unknown as Record<string, unknown>
+  if (!F.appendText) F.appendText = function (this: DocumentFragment, t: string) {
+    this.append(t)
+  }
   if (!g.ResizeObserver) {
     g.ResizeObserver = class {
       observe(): void {}
