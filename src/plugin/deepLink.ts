@@ -231,3 +231,94 @@ export function findHeading(headings: readonly Heading[], path: string): number 
   }
   return found
 }
+
+// ── Writing a link to something (#37) ───────────────────────────────────────
+
+/** What a copied link points at. */
+export type LinkTarget =
+  | { kind: 'board' }
+  | { kind: 'card'; cardId: string }
+  | { kind: 'column'; id: string }
+  | { kind: 'colgroup'; id: string }
+  | { kind: 'character'; id: string }
+
+const PREFIX_OF: Record<Exclude<LinkTarget['kind'], 'board'>, ItemKind> = {
+  card: 'card',
+  column: 'chapter',
+  colgroup: 'chapter',
+  character: 'character'
+}
+
+const sameItem = (r: ResolvedItem | null, t: LinkTarget): boolean => {
+  if (!r || t.kind === 'board') return false
+  if (t.kind === 'card') return r.kind === 'card' && r.cardId === t.cardId
+  return r.kind === t.kind && r.id === t.id
+}
+
+/**
+ * The link to a board or an item on it, with what to show for it. Each part is
+ * the name when that is safe in a link and leads back to the same thing (no
+ * other board, or item of the same kind, takes it first), else the id. Null
+ * when the board or item isn't in the project.
+ */
+export function linkTo(boards: readonly BoardData[], boardId: string, target: LinkTarget, heading = ''): { link: DeepLink; label: string } | null {
+  const data = boards.find((b) => b.board.id === boardId)
+  if (!data) return null
+  const boardOk = (part: string): boolean => isSafePart(part) && resolveLink(boards, { board: part, item: null, heading: '' }).boardId === boardId
+  const board = [data.board.name, boardId].find(boardOk)
+  if (board === undefined) return null
+  if (target.kind === 'board') return { link: { board, item: null, heading: '' }, label: data.board.name }
+
+  let names: { label: string; parts: (string | undefined)[] } | null = null
+  if (target.kind === 'card') {
+    const card = data.board.cards.find((c) => c.id === target.cardId)
+    const note = card && data.notes.find((n) => n.uid === card.noteUid)
+    if (card && note) names = { label: note.title, parts: [note.title, note.uid, card.id] }
+  } else if (target.kind === 'column') {
+    const unit = data.timeline.find((u) => u.id === target.id)
+    if (unit) names = { label: unit.label, parts: [unit.label, unit.id] }
+  } else if (target.kind === 'colgroup') {
+    const group = data.colGroups.find((g) => g.id === target.id)
+    if (group) names = { label: group.label, parts: [group.label, group.id] }
+  } else {
+    const char = data.characters.find((c) => c.id === target.id)
+    if (char) names = { label: char.name, parts: [char.name, char.id] }
+  }
+  if (!names) return null
+  const kind = PREFIX_OF[target.kind]
+  for (const part of names.parts) {
+    if (!part || !isSafePart(part)) continue
+    const link: DeepLink = { board, item: { kind, name: part }, heading }
+    if (sameItem(resolveLink(boards, link).item, target)) {
+      return { link, label: heading ? heading.split('#').pop()! : names.label }
+    }
+  }
+  return null
+}
+
+/** `[[file#Board#kind:Item#Heading|label]]`; the label is left out when it can't go in a link. */
+export function wikiLink(linktext: string, link: DeepLink, label = ''): string {
+  const alias = label && isSafePart(label) ? `|${label}` : ''
+  return `[[${linktext}${buildSubpath(link)}${alias}]]`
+}
+
+/** A heading's text as a link writes it: the characters a link can't hold become spaces. */
+export const headingLinkText = (text: string): string => text.replace(/[#|^:%[\]\\]/g, ' ').replace(/\s+/g, ' ').trim()
+
+/**
+ * The heading part of a link to `headings[index]`: its own text when that finds
+ * it, else the path from its top-level heading down (`Scene#Aftermath`), so a
+ * second "Notes" heading in a note gets a link of its own.
+ */
+export function headingPathFor(headings: readonly Heading[], index: number): string {
+  const own = headingLinkText(headings[index].text)
+  if (findHeading(headings, own) === index) return own
+  const chain = [index]
+  for (let i = index - 1, level = headings[index].level; i >= 0; i--) {
+    if (headings[i].level < level) {
+      chain.unshift(i)
+      level = headings[i].level
+    }
+  }
+  return chain.map((i) => headingLinkText(headings[i].text)).join('#')
+}

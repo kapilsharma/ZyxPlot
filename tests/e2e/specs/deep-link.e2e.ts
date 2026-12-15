@@ -101,3 +101,116 @@ describe('Links to a board, card, chapter or character', function () {
     expect(await zyxErrors()).toEqual([])
   })
 })
+
+/** Right-click → Copy path (#37). The clipboard is caught, not read, so the test needs no permission. */
+describe('Copy path', function () {
+  before(async function () {
+    await freshStart()
+    await browser.executeObsidian(async ({ app }, note) => {
+      const file = app.vault.getFileByPath(note)!
+      const text = await app.vault.read(file)
+      await app.vault.modify(file, `${text}\n## Before\n\nFirst.\n\n## Aftermath\n\nThe stake.\n`)
+    }, NOTE)
+    await browser.execute(() => {
+      const w = window as unknown as { __copied?: string }
+      navigator.clipboard.writeText = async (t: string) => {
+        w.__copied = t
+      }
+    })
+  })
+
+  const copied = (): Promise<string | undefined> => browser.execute(() => (window as unknown as { __copied?: string }).__copied)
+
+  const CARD = 'A night too late'
+
+  /**
+   * Right-click an element of the active tab (`card`: the test card, found by
+   * its text) and pick a menu item. Done inside the page in one go: the board
+   * redraws often, so an element found in one step can be gone in the next.
+   */
+  async function menuPick(selector: string, item: string): Promise<void> {
+    await browser.execute(() => ((window as unknown as { __copied?: string }).__copied = undefined))
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          (sel, card) => {
+            const scope = document.querySelector('.workspace-leaf.mod-active')!
+            const target =
+              sel === 'card'
+                ? [...scope.querySelectorAll<HTMLElement>('.board-card')].find((e) => e.innerText.includes(card))
+                : scope.querySelector<HTMLElement>(sel)
+            if (!target) return false
+            const r = target.getBoundingClientRect()
+            target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 }))
+            return true
+          },
+          selector,
+          CARD
+        ),
+      { timeoutMsg: `nothing to right-click: ${selector}` }
+    )
+    await browser.waitUntil(
+      () =>
+        browser.execute((title) => {
+          const entry = [...document.querySelectorAll<HTMLElement>('.menu .menu-item')].find(
+            (e) => e.querySelector('.menu-item-title')?.textContent?.trim() === title
+          )
+          entry?.click()
+          return !!entry
+        }, item),
+      { timeoutMsg: `no menu item "${item}"` }
+    )
+  }
+
+  it('copies a link to a card, making the project’s link file first', async function () {
+    // No link file yet: Copy path makes it.
+    expect(await browser.executeObsidian(({ app }) => !!app.vault.getFileByPath('Dracula.zyxp'))).toBe(false)
+    // Bring the card on screen (#36), then right-click it.
+    await browser.executeObsidian(({ plugins }) =>
+      plugins.zyxPlot.links.go('Dracula', { board: 'Dracula', item: { kind: 'card', name: 'A night too late' }, heading: '' }, null)
+    )
+    await browser.$('.workspace-leaf.mod-active .board-card.zyx-link-target').waitForExist()
+    await menuPick('card', 'Copy path')
+    await browser.waitUntil(async () => (await copied()) !== undefined, { timeoutMsg: 'nothing was copied' })
+    expect(await copied()).toBe('[[Dracula.zyxp#Dracula#card:A night too late|A night too late]]')
+    expect(await browser.executeObsidian(({ app }) => !!app.vault.getFileByPath('Dracula.zyxp'))).toBe(true)
+    await noticeShowing('Copied a link to "A night too late"')
+  })
+
+  it('leads back to the same card', async function () {
+    const text = (await copied())!
+    await follow(text.slice(2, text.indexOf('|')))
+    const card = browser.$('.workspace-leaf.mod-active .board-card.zyx-link-target')
+    await card.waitForExist()
+    expect(await card.getText()).toContain('A night too late')
+  })
+
+  it('copies a link to a heading picked from the note', async function () {
+    await menuPick('card', 'Copy path to heading…')
+    const input = browser.$('.prompt .prompt-input')
+    await input.waitForDisplayed()
+    await input.setValue('after')
+    await browser.keys('Enter')
+    await browser.waitUntil(async () => (await copied()) !== undefined, { timeoutMsg: 'nothing was copied' })
+    expect(await copied()).toBe('[[Dracula.zyxp#Dracula#card:A night too late#Aftermath|Aftermath]]')
+  })
+
+  it('copies a web link', async function () {
+    await menuPick('card', 'Copy web link')
+    await browser.waitUntil(async () => (await copied()) !== undefined, { timeoutMsg: 'nothing was copied' })
+    const vault = await browser.executeObsidian(({ app }) => app.vault.getName())
+    expect(await copied()).toBe(
+      `obsidian://zyxplot?vault=${encodeURIComponent(vault)}&project=Dracula&board=Dracula&item=card%3AA%20night%20too%20late`
+    )
+  })
+
+  it('copies a link to a character from its row header', async function () {
+    await menuPick('.workspace-leaf.mod-active .row-head[data-rowid="abraham-van-helsing"]', 'Copy path')
+    await browser.waitUntil(async () => (await copied()) !== undefined, { timeoutMsg: 'nothing was copied' })
+    expect(await copied()).toBe('[[Dracula.zyxp#Dracula#character:Abraham Van Helsing|Abraham Van Helsing]]')
+  })
+
+  it('logs no errors', async function () {
+    expect(await zyxErrors()).toEqual([])
+  })
+})

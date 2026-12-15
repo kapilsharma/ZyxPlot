@@ -19,6 +19,8 @@ import type { ProjectStore } from '../store'
 import { confirmAction } from '../ui/prompt'
 import { el } from '../ui/dom'
 import { ProjectView } from './projectView'
+import type { LinkTarget } from '../deepLink'
+import { addLinkItems } from '../ui/linkMenu'
 import { renderColumnGroupForm, renderTimelineForm } from '../forms'
 import { entityPath } from '../notes'
 
@@ -277,12 +279,19 @@ export class TimelineView extends ProjectView {
 
   private rowMenu(e: MouseEvent, store: ProjectStore, data: BoardData, tree: ColumnTree, row: TreeRow, levels: string[]): void {
     e.preventDefault()
-    if (store.readOnly) return
     const project = store.snapshot!.project
     const word = (d: number): string => levelLabel(project, d)
     const boardId = data.board.id
     const forms = this.plugin.forms
     const m = new Menu()
+    // Copy path (#37): also on a read-only project.
+    const target: LinkTarget = row.item.kind === 'node' ? { kind: 'colgroup', id: row.item.node.id } : { kind: 'column', id: row.item.unit.id }
+    addLinkItems(m, (how) => void this.plugin.links.copyLink(store.root, boardId, target, how))
+    if (store.readOnly) {
+      m.showAtMouseEvent(e)
+      return
+    }
+    m.addSeparator()
     if (row.item.kind === 'node') {
       const g = row.item.node
       m.addItem((i) => i.setTitle('Edit…').setIcon('pencil').onClick(() => forms.colgroup(store, boardId, g, null)))

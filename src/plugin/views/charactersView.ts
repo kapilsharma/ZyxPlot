@@ -1,4 +1,4 @@
-import { Component, MarkdownRenderer } from 'obsidian'
+import { Component, MarkdownRenderer, Menu } from 'obsidian'
 import type { BoardData } from '@shared/ipc'
 import type { Character } from '@shared/types'
 import { buildGraph } from '@shared/graph'
@@ -14,6 +14,7 @@ import { el } from '../ui/dom'
 import { renderCharacterForm } from '../forms'
 import { entityPath, wireLinks } from '../notes'
 import { ProjectView } from './projectView'
+import { addLinkItems } from '../ui/linkMenu'
 
 export const CHARACTERS_VIEW = 'zyx-plot-characters'
 
@@ -55,6 +56,16 @@ export class CharactersView extends ProjectView {
   override async setState(state: { root?: string; boardId?: string | null; characterId?: string | null }, result: Parameters<ProjectView['setState']>[1]): Promise<void> {
     if (typeof state.characterId === 'string') this.selectedId = state.characterId
     await super.setState(state, result)
+  }
+
+  /** Right-click a character in the list: copy a link to them (#37). */
+  private characterMenu(e: MouseEvent, store: ProjectStore, data: BoardData, c: Character): void {
+    e.preventDefault()
+    const m = new Menu()
+    m.addItem((i) => i.setTitle('Open note').setIcon('file-text').onClick(() => this.plugin.notes.openEntity(store, data.board.id, 'character', c.id)))
+    m.addSeparator()
+    addLinkItems(m, (how) => void this.plugin.links.copyLink(store.root, data.board.id, { kind: 'character', id: c.id }, how))
+    m.showAtMouseEvent(e)
   }
 
   private select(id: string | null, creating = false): void {
@@ -170,7 +181,7 @@ export class CharactersView extends ProjectView {
       for (const c of shown) {
         ul.append(
           el('li', {}, [
-            el('button', { cls: ['entity-row', c.id === this.selectedId && !this.creating && 'active'], on: { click: () => this.select(c.id) } }, [
+            el('button', { cls: ['entity-row', c.id === this.selectedId && !this.creating && 'active'], on: { click: () => this.select(c.id), contextmenu: (e) => this.characterMenu(e, store, data, c) } }, [
               el('span', { cls: 'swatch', style: { background: c.colour } }),
               el('span', { text: c.name }),
               c.hasNote ? el('span', { cls: 'entity-note-icon', text: '📝', title: `${c.name} has a note` }) : null,
