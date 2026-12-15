@@ -10,6 +10,7 @@ import { setDocumentSink } from '@main/electronShim'
 import { disposeIpc, noteExternalChange, registerIpc } from '@main/ipc'
 import { setApiHost } from '../storyline/preload'
 import { readSchemaVersion } from '../core/project'
+import { CALENDARS_FILE } from '../core/calendars'
 import { SCHEMA_VERSION } from '@shared/types'
 import { createVaultIo } from './vaultIo'
 import { FolderPickerModal, ProjectPickerModal, TextPromptModal, childPath, findProjectRoots, rootLabel } from './projects'
@@ -22,6 +23,7 @@ import { CHARACTERS_VIEW, CharactersView } from './views/charactersView'
 import { TIMELINE_VIEW, TimelineView } from './views/timelineView'
 import { FAMILY_VIEW, FamilyView } from './views/familyView'
 import { ProjectSettingsModal } from './views/projectSettings'
+import { ConvertDateModal } from './views/convertDate'
 import { disposeHoverTip } from './ui/hoverTip'
 import { handleEditorFiles } from './attachments'
 import { ProjectLinks } from './projectLinks'
@@ -157,6 +159,7 @@ export default class ZyxPlotPlugin extends Plugin {
         const version = await readSchemaVersion(root)
         const store = new ProjectStore(root, version > SCHEMA_VERSION)
         await store.open()
+        this.calendarNotice(await store.loadCalendars())
         this.store?.dispose()
         this.store = store
         if (store.readOnly) new Notice(`"${rootLabel(root)}" was saved by a newer version (schema v${version}). It opens read-only until you update Zyx Plot.`, 10000)
@@ -170,6 +173,11 @@ export default class ZyxPlotPlugin extends Plugin {
       }
     })()
     return this.opening
+  }
+
+  /** A broken calendars.json falls back to Gregorian only; say why (#58). */
+  private calendarNotice(problem: string | null): void {
+    if (problem) new Notice(`${problem} Showing Gregorian years only until it is fixed.`, 10000)
   }
 
   private pickAndOpen(): void {
@@ -335,6 +343,12 @@ export default class ZyxPlotPlugin extends Plugin {
         else new Notice('Open a Zyx Plot project first.')
       }
     })
+    // #58: a year in any of the open project's calendars (Gregorian only without a project).
+    this.addCommand({
+      id: 'convert-date',
+      name: 'Convert a date…',
+      callback: () => new ConvertDateModal(this.app, this.store?.calendars ?? []).open()
+    })
 
     const board = (id: string, name: string, fn: (view: BoardView) => void): void => {
       this.addCommand({
@@ -460,6 +474,11 @@ export default class ZyxPlotPlugin extends Plugin {
       // Our own write comes back as a vault event; the store already has it (#130).
       const at = this.ownWrites.get(p)
       if (at !== undefined && Date.now() - at < OWN_WRITE_MS && type !== 'unlink') return
+      // calendars.json is Zyx Plot's own file (#58), outside StoryLine's snapshot: read it again.
+      if (rel === CALENDARS_FILE) {
+        void store.loadCalendars().then((problem) => this.calendarNotice(problem))
+        return
+      }
       const change = classify(rel, type)
       if (change) {
         noteExternalChange()

@@ -2,6 +2,9 @@ import type { ProjectSnapshot, SnapshotReply, BoardData } from '@shared/ipc'
 import type { ProjectChange } from '@shared/changes'
 import { applyReply, planReload, type HeldSnapshot } from '@shared/patch'
 import { api } from '../storyline/preload'
+import { io, isEnoent } from '@main/data/io'
+import { join } from '@main/data/paths'
+import { CALENDARS_FILE, parseCalendarsFile, serializeCalendars, type Calendar } from '../core/calendars'
 
 /**
  * The open project, as the views see it. A vanilla-TS port of the parts of
@@ -21,6 +24,12 @@ export class ProjectStore {
   private timer: number | null = null
   /** The last error from a user action, shown by the views. */
   error: string | null = null
+  /**
+   * The project's fictional calendars (#58), from `calendars.json`. Kept here,
+   * beside StoryLine's snapshot rather than in it: StoryLine never reads or
+   * writes that file. Empty = Gregorian only, also when the file is broken.
+   */
+  calendars: Calendar[] = []
 
   constructor(
     readonly root: string,
@@ -41,6 +50,43 @@ export class ProjectStore {
   /** Read the project (runs StoryLine's migrations for an older schema). */
   async open(): Promise<void> {
     await this.receive(await api.openProject(this.root))
+  }
+
+  /**
+   * (Re)read `calendars.json`. Returns what is wrong with it, or null. A missing
+   * file is fine (Gregorian only); a broken one also falls back to Gregorian,
+   * and the caller tells the author why. The project opens either way.
+   */
+  async loadCalendars(): Promise<string | null> {
+    let problem: string | null = null
+    let next: Calendar[] = []
+    try {
+      const parsed = parseCalendarsFile(await io().readText(join(this.root, CALENDARS_FILE)))
+      if (parsed.ok) next = parsed.calendars
+      else problem = parsed.error
+    } catch (err) {
+      if (!isEnoent(err)) problem = `calendars.json can't be read: ${err instanceof Error ? err.message : String(err)}`
+    }
+    this.calendars = next
+    this.emit()
+    return problem
+  }
+
+  /** Save the calendars (already checked with `calendarProblems`). Nothing is written when none exist and there were none. */
+  async saveCalendars(calendars: Calendar[]): Promise<void> {
+    if (this.readOnly) {
+      this.fail(new Error('This project was saved by a newer version, so Zyx Plot opens it read-only. Update Zyx Plot to edit it.'))
+      return
+    }
+    const path = join(this.root, CALENDARS_FILE)
+    try {
+      if (calendars.length === 0 && this.calendars.length === 0 && !(await io().stat(path))) return
+      await io().writeText(path, serializeCalendars(calendars))
+      this.calendars = calendars.map((c) => ({ ...c }))
+      this.emit()
+    } catch (err) {
+      this.fail(err)
+    }
   }
 
   subscribe(fn: () => void): () => void {

@@ -6,6 +6,7 @@ import { api } from '../../storyline/preload'
 import type { ProjectStore } from '../store'
 import type ZyxPlotPlugin from '../main'
 import { NOTE_VIEW_DESC, NOTE_VIEW_OPTIONS, asNoteView } from '../settings'
+import { calendarProblems, serializeCalendars, type Calendar } from '../../core/calendars'
 
 /**
  * The Project section of StoryLine's Settings: name, column levels, the
@@ -14,6 +15,9 @@ import { NOTE_VIEW_DESC, NOTE_VIEW_OPTIONS, asNoteView } from '../settings'
  */
 export class ProjectSettingsModal extends Modal {
   private meta!: ProjectMeta
+  /** The calendars being edited (#58); saved with the rest on "Save project settings". */
+  private calendars: Calendar[] = []
+  private problemEl: HTMLElement | null = null
 
   constructor(
     app: App,
@@ -30,6 +34,7 @@ export class ProjectSettingsModal extends Modal {
     const project = this.store.snapshot?.project
     if (!project) return
     this.meta = structuredClone(readMeta(project))
+    this.calendars = this.store.calendars.map((c) => ({ ...c }))
     this.draw()
   }
 
@@ -155,6 +160,8 @@ export class ProjectSettingsModal extends Modal {
       .addButton((b) => b.setButtonText('+ Status').onClick(() => set('cardStatuses', [...statuses, { id: '', icon: '', label: '' }], true)))
       .addButton((b) => b.setButtonText('Reset to defaults').onClick(() => set('cardStatuses', structuredClone(DEFAULT_CARD_STATUSES), true)))
 
+    this.drawCalendars(contentEl)
+
     const foot = new Setting(contentEl).setDesc(this.store.root || '(vault root)')
     foot.addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
     foot.addButton((b) =>
@@ -164,10 +171,80 @@ export class ProjectSettingsModal extends Modal {
         .setDisabled(ro)
         .onClick(async () => {
           if (!meta.name.trim()) return
+          const problems = calendarProblems(this.calendars)
+          if (problems.length) {
+            this.problemEl?.setText(problems[0])
+            this.problemEl?.scrollIntoView({ block: 'nearest' })
+            return
+          }
           await this.store.mutate((root) => api.saveProjectMeta(root, meta))
+          if (serializeCalendars(this.calendars) !== serializeCalendars(this.store.calendars)) await this.store.saveCalendars(this.calendars)
           this.close()
         })
     )
+  }
+
+  /**
+   * Calendars (#58): saved to calendars.json, not project.json (StoryLine drops
+   * project.json keys it doesn't know). Dates are always stored as Gregorian
+   * years; these calendars are only ever calculated from them.
+   */
+  private drawCalendars(contentEl: HTMLElement): void {
+    const list = this.calendars
+    new Setting(contentEl)
+      .setName('Calendars')
+      .setDesc('Your story’s own calendars, besides Gregorian. Each starts at its year 1 in a Gregorian year, and its year lasts a number of Earth years: Visok, VC, 376640 BC, 20. Dates are saved as Gregorian years; other calendars are worked out from them.')
+      .setHeading()
+    list.forEach((c, i) => {
+      const s = new Setting(contentEl)
+        .addText((t) => t.setPlaceholder('Name').setValue(c.name).onChange((v) => (c.name = v)))
+        .addText((t) => {
+          t.setPlaceholder('Short').setValue(c.short).onChange((v) => (c.short = v))
+          t.inputEl.addClass('zyx-calendar-short')
+        })
+        .addText((t) => t.setPlaceholder('Year 1 starts, e.g. 376640 BC').setValue(c.start).onChange((v) => (c.start = v)))
+        .addText((t) => {
+          t.setPlaceholder('Earth years per year')
+            .setValue(Number.isFinite(c.yearLength) ? String(c.yearLength) : '')
+            .onChange((v) => (c.yearLength = v.trim() === '' ? Number.NaN : Number(v)))
+          t.inputEl.addClass('zyx-calendar-length')
+        })
+        .addExtraButton((b) =>
+          b
+            .setIcon('arrow-up')
+            .setDisabled(i === 0)
+            .onClick(() => {
+              ;[list[i - 1], list[i]] = [list[i], list[i - 1]]
+              this.draw()
+            })
+        )
+        .addExtraButton((b) =>
+          b
+            .setIcon('arrow-down')
+            .setDisabled(i === list.length - 1)
+            .onClick(() => {
+              ;[list[i + 1], list[i]] = [list[i], list[i + 1]]
+              this.draw()
+            })
+        )
+        .addExtraButton((b) =>
+          b
+            .setIcon('x')
+            .setTooltip('Remove this calendar')
+            .onClick(() => {
+              list.splice(i, 1)
+              this.draw()
+            })
+        )
+      s.settingEl.addClass('zyx-calendar-row')
+    })
+    new Setting(contentEl).addButton((b) =>
+      b.setButtonText('+ Calendar').onClick(() => {
+        list.push({ name: '', short: '', start: '', yearLength: 1 })
+        this.draw()
+      })
+    )
+    this.problemEl = contentEl.createDiv({ cls: 'zyx-calendar-problem' })
   }
 
   override onClose(): void {

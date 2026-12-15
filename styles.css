@@ -2040,3 +2040,40 @@
 .zyx-input-full {
   width: 100%;
 }
+
+/* Calendars in Project settings (#58): four fields on one row. */
+.zyx-plot .zyx-calendar-row .setting-item-control {
+  flex-wrap: wrap;
+}
+.zyx-plot .zyx-calendar-row input[type='text'] {
+  min-width: 0;
+  flex: 1 1 7em;
+}
+.zyx-plot .zyx-calendar-row input.zyx-calendar-short,
+.zyx-plot .zyx-calendar-row input.zyx-calendar-length {
+  flex: 0 1 5em;
+}
+.zyx-plot .zyx-calendar-problem {
+  color: var(--text-error);
+}
+
+/* "Convert a date" (#58). */
+.zyx-plot .zyx-convert-table {
+  border-collapse: collapse;
+  margin: var(--size-4-2) 0;
+}
+.zyx-plot .zyx-convert-table th {
+  text-align: left;
+  font-weight: var(--font-semibold);
+  padding: var(--size-4-1) var(--size-4-4) var(--size-4-1) 0;
+}
+.zyx-plot .zyx-convert-table td {
+  font-variant-numeric: tabular-nums;
+}
+.zyx-plot .zyx-convert-error {
+  color: var(--text-error);
+}
+.zyx-plot .zyx-convert-note {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}

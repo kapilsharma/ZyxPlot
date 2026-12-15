@@ -103,7 +103,8 @@ async function migrateV1toV2(root: string, project: Record<string, unknown>): Pr
   const backup = join(root, '.zn-story-line-backup-v1')
   if (!(await exists(backup))) {
     await io().mkdirp(backup)
-    for (const item of ['project.json', 'characters', 'timeline', 'notes', 'boards']) {
+    // Zyx Plot: calendars.json too (#58); copyAny is only called when it exists.
+    for (const item of ['project.json', 'calendars.json', 'characters', 'timeline', 'notes', 'boards']) {
       const src = join(root, item)
       if (await exists(src)) await copyAny(src, join(backup, item))
     }
@@ -210,7 +211,8 @@ async function migrateV2toV3(root: string, project: Record<string, unknown>): Pr
   const backup = join(root, '.zn-story-line-backup-v2')
   if (!(await exists(backup))) {
     await io().mkdirp(backup)
-    for (const item of ['project.json', 'boards']) {
+    // Zyx Plot: calendars.json too (#58).
+    for (const item of ['project.json', 'calendars.json', 'boards']) {
       const src = join(root, item)
       if (await exists(src)) await copyAny(src, join(backup, item))
     }
@@ -277,7 +279,8 @@ async function migrateV3toV4(root: string, project: Record<string, unknown>): Pr
   const backup = join(root, '.zn-story-line-backup-v3')
   if (!(await exists(backup))) {
     await io().mkdirp(backup)
-    for (const item of ['project.json', 'boards']) {
+    // Zyx Plot: calendars.json too (#58).
+    for (const item of ['project.json', 'calendars.json', 'boards']) {
       const src = join(root, item)
       if (await exists(src)) await copyAny(src, join(backup, item))
     }
