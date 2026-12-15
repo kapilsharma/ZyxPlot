@@ -11,6 +11,7 @@ export const FuzzySuggestModal = m.FuzzySuggestModal
 export const PluginSettingTab = m.PluginSettingTab
 export const Plugin = m.Plugin
 export const Notice = m.Notice
+export const Platform = m.Platform
 export const TFile = m.TFile
 export const TFolder = m.TFolder
 export const MarkdownRenderer = m.MarkdownRenderer

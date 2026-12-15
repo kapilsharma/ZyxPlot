@@ -1948,3 +1948,15 @@
   vertical-align: -0.1em;
   margin-right: 0.4em;
 }
+
+/* On a phone or tablet (#47), a long-press opens the right-click menu (see
+   ui/longPress.ts): keep the system's text-selection and callout from
+   starting on the board and its headers. */
+.is-mobile .zyx-plot .board-grid,
+.is-mobile .zyx-plot .board-tabs,
+.is-mobile .zyx-plot .entity-list,
+.is-mobile .zyx-plot .tree-body {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}

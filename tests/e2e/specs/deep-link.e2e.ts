@@ -54,11 +54,28 @@ describe('Links to a board, card, chapter or character', function () {
     expect(inside).toEqual({ scrolled: true, fits: true })
   })
 
-  it('goes on to a heading in the card’s note', async function () {
+  it('goes on to a heading in the card’s note: in the note tab (the default, #47)', async function () {
+    await follow('Dracula.zyxp#Dracula#card:A night too late#Aftermath')
+    await browser.waitUntil(
+      () =>
+        browser.executeObsidian(({ app }) =>
+          app.workspace.getLeavesOfType('markdown').some((l) => (l.view as unknown as { file?: { basename: string } }).file?.basename === 'a-night-too-late')
+        ),
+      { timeoutMsg: 'the note did not open in its tab' }
+    )
+  })
+
+  it('goes on to a heading in the card’s note: in the popup', async function () {
+    await browser.executeObsidian(({ plugins }) => {
+      plugins.zyxPlot.prefs.boardNoteView = 'popup'
+    })
     await follow('Dracula.zyxp#Dracula#card:A night too late#Aftermath')
     const heading = browser.$('.zyx-note-popup .zyx-note-body .zyx-link-target')
     await heading.waitForExist()
     expect(await heading.getText()).toBe('Aftermath')
+    await browser.executeObsidian(({ plugins }) => {
+      plugins.zyxPlot.prefs.boardNoteView = 'tab'
+    })
   })
 
   it('finds a card without its kind and by any case', async function () {

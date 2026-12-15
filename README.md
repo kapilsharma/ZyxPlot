@@ -29,7 +29,12 @@ The board can also show or hide rows and columns, collapse groups, zoom in and o
 
 ![A card's note open beside the board](./images/02-card.png)
 
-Every card is an ordinary Markdown note. Click a card to see its note. By default it opens as a quick read-only popup. Set **Note opened from a board** to *To the side* (as in the screenshot) and the note opens in a tab beside the board, ready to edit. Press `Esc` to close it and go back to the board. Switching to another tab, such as Characters, closes it too, so that view gets the full width. To switch between the two quickly, use the command **Zyx Plot: Switch board notes between popup and side tab**, and give it a hotkey in **Settings → Hotkeys** if you like.
+Every card is an ordinary Markdown note. Click a card to see its note.
+- **In a new tab** (the default): the note opens in a tab next to the board's, ready to edit. The next card reuses that tab.
+- **Popup:** a quick read-only preview over the board.
+- **To the side** (as in the screenshot): the note opens in a tab split off beside the board.
+
+Choose with **Note opened from a board** in Settings. Press `Esc` to close the note and go back to the board. To switch quickly, use the command **Zyx Plot: Switch how board notes open**, and give it a hotkey in **Settings → Hotkeys** if you like.
 
 Keep the board short and high level, and put the details in the note. Because cards are plain Obsidian notes, links, backlinks, search and other plugins all work on them.
 
@@ -74,14 +79,17 @@ Each project has its own settings (above): column levels, row labels, card statu
 - **Clipboard:** Zyx Plot writes to the clipboard only when you click **Copy as table** (board
   export) or **Copy Zyx Plot link**. It reads only pictures you paste into a project note, to save
   them in the board's assets folder. It never reads the clipboard on its own.
-- **Known limits:** desktop only; not yet tested on very large projects.
+- **Known limits:** on a phone or tablet, cards can't yet be moved by dragging (coming in 1.7.1); not yet tested on very large projects.
 
 ## Install
 
 1. In Obsidian, open **Settings → Community plugins** and select **Browse**.
 2. Search for **Zyx Plot**, then select **Install** and **Enable**.
 
-Zyx Plot needs **Obsidian 1.13 or later** and runs on **desktop only** (Windows, macOS and Linux). The board and family tree need a large screen, so it isn't offered on phones or tablets. On an older Obsidian, Obsidian installs the last version that supports it (1.0.1 for Obsidian 1.7.2 to 1.12).
+Zyx Plot needs **Obsidian 1.13 or later**. It runs on desktop (Windows, macOS and Linux) and, from 1.7.0, on phones and tablets, which suits checking a plot made on the desktop and synced to a phone.
+- **On a phone or tablet:** a long-press opens the menus that a right-click opens on desktop, and notes open in a new tab.
+- **Not yet on touch screens:** moving cards and reordering rows by dragging (coming in 1.7.1).
+- **Older Obsidian:** on an older version, Obsidian installs the last Zyx Plot that supports it (1.0.1 for Obsidian 1.7.2 to 1.12).
 
 <details>
 <summary>Manual install</summary>

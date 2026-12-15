@@ -1,4 +1,4 @@
-import { App, Component, Keymap, MarkdownRenderer, Modal, Notice, Setting, TFile, WorkspaceLeaf, normalizePath, parseLinktext } from 'obsidian'
+import { App, Component, Keymap, MarkdownRenderer, Modal, Notice, Platform, Setting, TFile, WorkspaceLeaf, normalizePath, parseLinktext } from 'obsidian'
 import type { Note } from '@shared/types'
 import type { EntityBodyKind } from '@shared/ipc'
 import { cardStatuses, findCardStatus } from '@shared/cardStatus'
@@ -20,14 +20,22 @@ export function entityPath(root: string, boardId: string, kind: 'note' | EntityB
 }
 
 /**
- * Opening notes from the board, in the two ways StoryLine offers (#83):
+ * Opening notes from the board (StoryLine #83, Zyx Plot #47):
+ *  - `tab` (the default): the file opens in a tab next to the board's, one tab
+ *    that the next note reuses;
  *  - `popup`: a read-only preview (StoryLine's NotePopup), with Edit opening
  *    the file in Obsidian;
- *  - `panel`: the file opens in an Obsidian tab beside the board, edited with
- *    Obsidian's own editor (replaces StoryLine's side panel).
+ *  - `panel`: the file opens in an Obsidian tab split off to the right of the
+ *    board (StoryLine's side panel). On a phone or tablet, which has no real
+ *    split panes, this opens the reused tab instead.
+ *
+ * Either way it is "the note Zyx Plot opened": the next note reuses it, and
+ * Escape closes it and goes back to the board.
  */
 export class NoteOpener {
   private sideLeaf: WorkspaceLeaf | null = null
+  /** How that note was opened: split off to the right, or as a tab (#47). */
+  private sideKind: 'split' | 'tab' = 'split'
   /** The tab that was active when the side note opened (the board), to return to on close. */
   private origin: WorkspaceLeaf | null = null
 
@@ -39,7 +47,7 @@ export class NoteOpener {
 
   constructor(
     private readonly app: App,
-    private readonly mode: () => 'popup' | 'panel'
+    private readonly mode: () => 'popup' | 'panel' | 'tab'
   ) {}
 
   private isOpen(leaf: WorkspaceLeaf | null): leaf is WorkspaceLeaf {
@@ -79,12 +87,23 @@ export class NoteOpener {
    * switching view (and already active) or being closed.
    */
   closeSideFrom(leaf: WorkspaceLeaf): boolean {
-    return this.origin === leaf ? this.closeSide(false) : false
+    // Only a note split off beside the board: a note tab has a place of its own (#47).
+    return this.origin === leaf && this.sideKind === 'split' ? this.closeSide(false) : false
   }
 
   /**
-   * Open a file in the tab beside the board (reused), or a new tab. `subpath`
-   * (`#Heading`, `#^block`) scrolls to that part of the note.
+   * Where the note Zyx Plot opens goes: a tab next to the board's, or split off
+   * to the right. A phone or tablet always gets the tab (#47).
+   */
+  private placeKind(): 'split' | 'tab' {
+    // A popup's Edit button also lands here: split on desktop, as before.
+    return this.mode() === 'tab' || Platform.isMobile ? 'tab' : 'split'
+  }
+
+  /**
+   * Open a file where notes from the board go (reused: split off beside the
+   * board, or the note tab, #47), or with `beside` false in a fresh tab.
+   * `subpath` (`#Heading`, `#^block`) scrolls to that part of the note.
    */
   async openFile(path: string, beside = true, subpath = ''): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(path)
@@ -96,8 +115,11 @@ export class NoteOpener {
     if (beside) {
       const current = this.app.workspace.getMostRecentLeaf()
       if (current && current !== this.sideLeaf) this.origin = current
-      leaf = this.openSideLeaf ?? this.app.workspace.getLeaf('split', 'vertical')
+      const kind = this.placeKind()
+      const reuse = this.openSideLeaf && this.sideKind === kind ? this.openSideLeaf : null
+      leaf = reuse ?? (kind === 'split' ? this.app.workspace.getLeaf('split', 'vertical') : this.app.workspace.getLeaf('tab'))
       this.sideLeaf = leaf
+      this.sideKind = kind
     } else {
       leaf = this.app.workspace.getLeaf('tab')
     }
@@ -108,7 +130,7 @@ export class NoteOpener {
   /** Open a card's note, as a popup or in the side tab. `heading` (`A` or `A#B`) scrolls to it (#36). */
   openNote(store: ProjectStore, boardId: string, noteId: string, heading = ''): void {
     const path = entityPath(store.root, boardId, 'note', noteId)
-    if (this.mode() === 'panel') void this.openFile(path, true, this.headingSubpath(path, heading))
+    if (this.mode() !== 'popup') void this.openFile(path, true, this.headingSubpath(path, heading))
     else new NotePopup(this.app, store, boardId, noteId, this, heading).open()
   }
 
@@ -128,7 +150,7 @@ export class NoteOpener {
 
   openEntity(store: ProjectStore, boardId: string, kind: EntityBodyKind, id: string, heading = ''): void {
     const path = entityPath(store.root, boardId, kind, id)
-    if (this.mode() === 'panel') void this.openFile(path, true, this.headingSubpath(path, heading))
+    if (this.mode() !== 'popup') void this.openFile(path, true, this.headingSubpath(path, heading))
     else new EntityPopup(this.app, store, boardId, kind, id, this, heading).open()
   }
 

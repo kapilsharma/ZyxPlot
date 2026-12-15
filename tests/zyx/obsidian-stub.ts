@@ -193,6 +193,8 @@ export function obsidianModule(): Record<string, unknown> {
     PluginSettingTab: class {},
     Plugin: class {},
     Notice: class {},
+    // Desktop, unless a test says otherwise (#47).
+    Platform: { isMobile: false, isDesktop: true },
     TFile: class {},
     TFolder: class {},
     MarkdownRenderer: { render: async () => {} },

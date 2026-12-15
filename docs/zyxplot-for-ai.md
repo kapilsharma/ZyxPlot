@@ -41,6 +41,6 @@ Obsidian users often add their own properties (`aliases`, `cssclasses`, or made-
 - **New project:** right-click a folder in the file explorer → **New Zyx Plot project here…**, or the command **Zyx Plot: Create project…**.
 - **Open an existing project folder:** right-click it → **Open as Zyx Plot project**, or **Zyx Plot: Open project**.
 - If you create a project from files (with the creating guide), the author opens it the same way.
-- Zyx Plot runs on desktop only and needs Obsidian 1.13 or later.
+- Zyx Plot runs on desktop and, from 1.7.0, on mobile, and needs Obsidian 1.13 or later.
 
 More about the plugin: https://github.com/kapilsharma/ZyxPlot
