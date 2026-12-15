@@ -241,10 +241,14 @@ export default class ZyxPlotPlugin extends Plugin {
     // The calendars on card date lines (#59) are kept by the same key.
     const dates = movedSwapValues(this.prefs.cardDateCalendars, from, to)
     const datesMoved = Object.keys(dates).some((k) => !(k in this.prefs.cardDateCalendars))
-    if (widthsMoved || datesMoved || swaps.some((k, i) => k !== this.prefs.swappedBoards[i])) {
+    // And the calendar view settings (#60).
+    const views = movedSwapValues(this.prefs.calendarViews, from, to)
+    const viewsMoved = Object.keys(views).some((k) => !(k in this.prefs.calendarViews))
+    if (widthsMoved || datesMoved || viewsMoved || swaps.some((k, i) => k !== this.prefs.swappedBoards[i])) {
       this.prefs.swappedBoards = swaps
       this.prefs.swappedHeaderWidths = widths
       this.prefs.cardDateCalendars = dates
+      this.prefs.calendarViews = views
       void this.saveData(this.prefs)
     }
     const moved = (root: string): string | null => {

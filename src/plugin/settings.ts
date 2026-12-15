@@ -11,6 +11,7 @@ import {
   type BoardNoteView
 } from '@shared/config'
 import type ZyxPlotPlugin from './main'
+import type { Breaks } from '../core/timeScale'
 
 /**
  * Plugin settings. They are StoryLine's `AppSettings` (so StoryLine code reads
@@ -45,6 +46,42 @@ export type ZyxSettings = AppSettings & {
    * date line. Kept here, like swap, so the project's files don't change.
    */
   cardDateCalendars: Record<string, string[]>
+  /** The calendar view of a board (#60), by the same key. Absent = the grid, with defaults. */
+  calendarViews: Record<string, CalendarViewPrefs>
+}
+
+/** How one board's calendar view is set (#60). Kept here, like swap: the project's files don't change. */
+export interface CalendarViewPrefs {
+  /** Shown as the calendar view instead of the grid. */
+  on?: boolean
+  /** Pixels per year; absent = fit the board's dates to the window. */
+  ppy?: number
+  /** Which rulers show, by calendar name (`Gregorian` for Gregorian); absent = every calendar. */
+  rulers?: string[]
+  /** Calendar rows hidden on this board, on the grid and the calendar view alike. */
+  hideCalendarRows?: boolean
+  /** How empty stretches are folded; absent = automatic at 10%. */
+  breaks?: Breaks
+}
+
+/** A saved calendar view setting, cleaned: unknown or broken parts are dropped. */
+export function normalizeCalendarView(raw: unknown): CalendarViewPrefs {
+  const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const out: CalendarViewPrefs = {}
+  if (o.on === true) out.on = true
+  if (typeof o.ppy === 'number' && Number.isFinite(o.ppy) && o.ppy > 0) out.ppy = o.ppy
+  if (Array.isArray(o.rulers)) out.rulers = o.rulers.filter((r): r is string => typeof r === 'string')
+  if (o.hideCalendarRows === true) out.hideCalendarRows = true
+  const b = (o.breaks ?? null) as Record<string, unknown> | null
+  if (b?.mode === 'off') out.breaks = { mode: 'off' }
+  else if (b?.mode === 'auto' && typeof b.pct === 'number' && b.pct > 0 && b.pct < 100) out.breaks = { mode: 'auto', pct: b.pct }
+  else if (b?.mode === 'manual' && Array.isArray(b.ranges)) {
+    const ranges = (b.ranges as unknown[])
+      .map((r) => r as { start?: unknown; end?: unknown })
+      .filter((r): r is { start: number; end: number } => typeof r.start === 'number' && typeof r.end === 'number')
+    out.breaks = { mode: 'manual', ranges: ranges.map((r) => ({ start: r.start, end: r.end })) }
+  }
+  return out
 }
 
 /** The % complete bar's thickness (#26): the default is the old fixed 3 px. */
@@ -89,7 +126,7 @@ export const NOTE_VIEW_DESC =
 
 export function loadSettings(raw: unknown): ZyxSettings {
   const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<ZyxSettings>
-  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], swappedHeaderWidths: {}, cardDateCalendars: {}, ...data }
+  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], swappedHeaderWidths: {}, cardDateCalendars: {}, calendarViews: {}, ...data }
   s.progressBarHeight = clampProgressBarHeight(s.progressBarHeight)
   s.cardImageMaxHeight = clampCardImageHeight(s.cardImageMaxHeight)
   s.cardImageTitle = normalizeCardImageTitle(s.cardImageTitle)
@@ -107,6 +144,12 @@ export function loadSettings(raw: unknown): ZyxSettings {
     Object.entries(dates)
       .map(([k, v]): [string, string[]] => [k, Array.isArray(v) ? v.filter((n): n is string => typeof n === 'string') : []])
       .filter(([, v]) => v.length > 0)
+  )
+  const views = s.calendarViews && typeof s.calendarViews === 'object' ? s.calendarViews : {}
+  s.calendarViews = Object.fromEntries(
+    Object.entries(views)
+      .map(([k, v]): [string, CalendarViewPrefs] => [k, normalizeCalendarView(v)])
+      .filter(([, v]) => Object.keys(v).length > 0)
   )
   return s
 }

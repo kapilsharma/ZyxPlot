@@ -67,6 +67,8 @@ Each project has its own settings (above): column levels, row labels, card statu
 
 **Dates on cards.** Right-click a card → **Set date…** and type when it happens, in Gregorian or any of your calendars, with an optional end for a span of time. It is saved in the card's note as a Gregorian year (`date: 85000 BC`). The hover tip shows the date in every calendar, and a board tab's **Dates on cards…** puts it under each card's title in the calendars you pick. Characters' **Born** and **Died** take BC years too. Zyx Plot tells you, without stopping you, when a card is dated before its character was born, after they died, or out of order with the columns.
 
+**Calendar view.** The 🗓 button shows the same board with time drawn to scale, like a Gantt chart: a ruler for each calendar, each dated card as a bar (or a point for a single year), faint life bars for characters with Born and Died, and the cards without a date listed below. Long empty stretches fold into a short break mark, so events 300,000 years apart stay readable. Zoom with − / Fit / +, Ctrl/Cmd + scroll, or two fingers. A row of the **Calendar** type (set in the row's form) holds periods such as eras or books, and sits at the top of the board. The calendar view is a way of looking at a board, saved per board on this device: it changes nothing in your files.
+
 ## Status
 
 **Early but working (version 1).** Boards, cards, filters, presets, revision mode, the Manuscript and plot rows, Characters, Chapters, family trees, Markdown export and spreadsheet export (Excel and CSV) all work. It has not yet had much real-world use, so keep a backup of projects you care about.

@@ -1,0 +1,246 @@
+/**
+ * The calendar view's time axis (#60). No Obsidian dependency, so it is unit-tested.
+ *
+ * Years are astronomical (1 BC = 0, see `calendars.ts`). A span of years
+ * `[start, end]` covers whole years, so it is drawn from `x(start)` to
+ * `x(end + 1)`. Long empty stretches can be folded into a short break mark
+ * ("axis breaks"), so events far apart in time stay readable: a world spanning
+ * 376,640 BC to today would otherwise be almost all empty space.
+ */
+import { formatGregorian, formatInCalendar, startAstro, type Calendar } from './calendars'
+
+/** Whole years, both ends included. */
+export interface Interval {
+  start: number
+  end: number
+}
+
+/** How empty stretches are folded. */
+export type Breaks = { mode: 'auto'; pct: number } | { mode: 'off' } | { mode: 'manual'; ranges: Interval[] }
+
+/** The default: fold any empty stretch longer than 10% of the whole span (#60). */
+export const DEFAULT_BREAKS: Breaks = { mode: 'auto', pct: 10 }
+
+/** How wide a folded stretch is drawn, in px. */
+export const BREAK_PX = 32
+
+/** A piece of the axis: years `[from, to)` drawn from `x`, either to scale or folded. */
+export interface Piece {
+  from: number
+  to: number
+  x: number
+  folded: boolean
+}
+
+export interface TimeScale {
+  pieces: Piece[]
+  /** Pixels per year in the pieces drawn to scale. */
+  ppy: number
+  width: number
+  /** Where a (possibly fractional) year falls, in px from the axis start. */
+  x(year: number): number
+  /** The year at a position, the inverse of `x` (inside a fold: spread over the fold). */
+  yearAt(x: number): number
+}
+
+/** The years shown: every item, with a little room on each side. Null when there is nothing. */
+export function domainOf(items: readonly Interval[]): { from: number; to: number } | null {
+  if (items.length === 0) return null
+  const lo = Math.min(...items.map((i) => i.start))
+  const hi = Math.max(...items.map((i) => i.end)) + 1
+  const pad = Math.max(1, Math.round((hi - lo) * 0.02))
+  return { from: lo - pad, to: hi + pad }
+}
+
+/** Items merged into the stretches of time that hold something, `[from, to)`, in order. */
+function occupied(items: readonly Interval[]): { from: number; to: number }[] {
+  const sorted = [...items].map((i) => ({ from: i.start, to: i.end + 1 })).sort((a, b) => a.from - b.from)
+  const out: { from: number; to: number }[] = []
+  for (const s of sorted) {
+    const last = out.at(-1)
+    if (last && s.from <= last.to) last.to = Math.max(last.to, s.to)
+    else out.push({ ...s })
+  }
+  return out
+}
+
+/** The stretches to fold, `[from, to)`, in order and not overlapping, inside the domain. */
+export function foldsFor(items: readonly Interval[], breaks: Breaks): { from: number; to: number }[] {
+  const domain = domainOf(items)
+  if (!domain || breaks.mode === 'off') return []
+  const span = domain.to - domain.from
+  if (breaks.mode === 'manual') {
+    const ranges = breaks.ranges
+      .map((r) => ({ from: Math.max(domain.from, Math.min(r.start, r.end)), to: Math.min(domain.to, Math.max(r.start, r.end) + 1) }))
+      .filter((r) => r.to > r.from)
+      .sort((a, b) => a.from - b.from)
+    const out: { from: number; to: number }[] = []
+    for (const r of ranges) {
+      const last = out.at(-1)
+      if (last && r.from <= last.to) last.to = Math.max(last.to, r.to)
+      else out.push(r)
+    }
+    return out
+  }
+  // Auto: a gap between two busy stretches longer than pct% of the span, with a
+  // margin kept on each side so the events next to it don't touch the break.
+  const busy = occupied(items)
+  const margin = Math.max(1, Math.round(span * 0.01))
+  const out: { from: number; to: number }[] = []
+  for (let i = 1; i < busy.length; i++) {
+    const gap = { from: busy[i - 1].to, to: busy[i].from }
+    if (gap.to - gap.from <= (span * breaks.pct) / 100) continue
+    const fold = { from: gap.from + margin, to: gap.to - margin }
+    if (fold.to > fold.from) out.push(fold)
+  }
+  return out
+}
+
+/** The axis for `items` at `ppy` pixels per year. Null when there is nothing to draw. */
+export function buildScale(items: readonly Interval[], ppy: number, breaks: Breaks, breakPx = BREAK_PX): TimeScale | null {
+  const domain = domainOf(items)
+  if (!domain) return null
+  const pieces: Piece[] = []
+  let x = 0
+  let at = domain.from
+  for (const f of foldsFor(items, breaks)) {
+    if (f.from > at) {
+      pieces.push({ from: at, to: f.from, x, folded: false })
+      x += (f.from - at) * ppy
+    }
+    pieces.push({ from: f.from, to: f.to, x, folded: true })
+    x += breakPx
+    at = f.to
+  }
+  if (domain.to > at) {
+    pieces.push({ from: at, to: domain.to, x, folded: false })
+    x += (domain.to - at) * ppy
+  }
+  const width = x
+  const sizeOf = (p: Piece): number => (p.folded ? breakPx : (p.to - p.from) * ppy)
+  return {
+    pieces,
+    ppy,
+    width,
+    x(year) {
+      if (year <= pieces[0].from) return (year - pieces[0].from) * ppy
+      for (const p of pieces) {
+        if (year < p.to) return p.x + ((year - p.from) / (p.to - p.from)) * sizeOf(p)
+      }
+      const last = pieces[pieces.length - 1]
+      return width + (year - last.to) * ppy
+    },
+    yearAt(px) {
+      for (const p of pieces) {
+        if (px < p.x + sizeOf(p)) return p.from + ((px - p.x) / sizeOf(p)) * (p.to - p.from)
+      }
+      const last = pieces[pieces.length - 1]
+      return last.to + (px - width) / ppy
+    }
+  }
+}
+
+/** Pixels per year that make `items` fill `widthPx` (folds keep their fixed width). */
+export function fitPpy(items: readonly Interval[], breaks: Breaks, widthPx: number, breakPx = BREAK_PX): number {
+  const domain = domainOf(items)
+  if (!domain) return 1
+  const folds = foldsFor(items, breaks)
+  const folded = folds.reduce((n, f) => n + (f.to - f.from), 0)
+  const years = domain.to - domain.from - folded
+  const room = Math.max(50, widthPx - folds.length * breakPx)
+  return years > 0 ? room / years : 1
+}
+
+// ── Rulers ────────────────────────────────────────────────────────────────────
+
+export interface Tick {
+  x: number
+  label: string
+}
+
+/** Round steps for ruler ticks, in a calendar's own years. */
+const NICE = [1, 2, 5]
+
+/** The smallest round step of at least `min`, and never finer than one Earth year. */
+export function niceStep(min: number, yearLength: number): number {
+  const floor = yearLength > 1 ? 1 / yearLength : 1
+  const target = Math.max(min, floor)
+  let p = 10 ** Math.floor(Math.log10(target))
+  for (;;) {
+    for (const n of NICE) if (n * p >= target - 1e-9) return Math.max(n * p, floor)
+    p *= 10
+  }
+}
+
+/** Gregorian year number as written (no year 0): astronomical 0 = 1 BC = −1. */
+const toHistorical = (astro: number): number => (astro >= 1 ? astro : astro - 1)
+const fromHistorical = (h: number): number => (h >= 1 ? h : h + 1)
+
+/**
+ * Ticks for one ruler: Gregorian (`calendar` null) or one of the project's
+ * calendars, at round numbers at least `minPx` apart. Only in the pieces drawn
+ * to scale; a calendar has no ticks before its year 1.
+ */
+export function rulerTicks(scale: TimeScale, calendar: Calendar | null, minPx = 90): Tick[] {
+  const length = calendar?.yearLength ?? 1
+  const step = niceStep(minPx / (scale.ppy * length), length)
+  const ticks: Tick[] = []
+  let lastX = -Infinity
+  for (const p of scale.pieces) {
+    if (p.folded) continue
+    if (calendar === null) {
+      const h0 = toHistorical(p.from)
+      const h1 = toHistorical(p.to)
+      for (let h = Math.ceil(h0 / step) * step; h < h1; h += step) {
+        if (h === 0) continue
+        const astro = fromHistorical(h)
+        if (astro < p.from || astro >= p.to) continue
+        const x = scale.x(astro)
+        if (x - lastX < minPx * 0.6) continue
+        ticks.push({ x, label: formatGregorian(astro) })
+        lastX = x
+      }
+      continue
+    }
+    const start = startAstro(calendar)
+    if (start === null) return []
+    const v0 = 1 + (p.from - start) / length
+    const v1 = 1 + (p.to - start) / length
+    for (let k = Math.ceil(Math.max(v0, 1) / step); k * step < v1; k++) {
+      const v = Math.round(k * step * 1e6) / 1e6
+      if (v < 1) continue
+      const astro = start + (v - 1) * length
+      const x = scale.x(astro)
+      if (x - lastX < minPx * 0.6) continue
+      const text = formatInCalendar(Math.round(astro), calendar) ?? ''
+      ticks.push({ x, label: text.replace(new RegExp(`\\s*${calendar.short}$`), '') })
+      lastX = x
+    }
+  }
+  return ticks
+}
+
+/** What a fold hides, for its label: `≈ 290,000 years`. */
+export function foldLabel(p: Piece): string {
+  const years = Math.round(p.to - p.from)
+  const shown = years >= 10000 ? years.toLocaleString('en-US') : String(years)
+  return `≈ ${shown} years`
+}
+
+// ── Lanes ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Stack items that would overlap into lanes, first fit, in the order given
+ * (sort by start first). `gap` keeps a little room between neighbours.
+ */
+export function packLanes(items: readonly { x0: number; x1: number }[], gap = 6): number[] {
+  const ends: number[] = []
+  return items.map((it) => {
+    let lane = ends.findIndex((end) => end + gap <= it.x0)
+    if (lane < 0) {
+      lane = ends.length
+      ends.push(it.x1)
+    } else ends[lane] = it.x1
+    return lane
+  })
+}

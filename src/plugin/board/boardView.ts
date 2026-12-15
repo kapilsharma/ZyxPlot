@@ -1,6 +1,6 @@
 import { ItemView, Menu, Notice, Setting, Modal, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
 import type { Board, Card, Note } from '@shared/types'
-import { isPlotRow } from '@shared/types'
+import { isCalendarRow, isPlotRow } from '@shared/types'
 import type { NewCardInput } from '@shared/ipc'
 import { cardStatuses } from '@shared/cardStatus'
 import type { CardMenuPatch } from '@shared/cardMenu'
@@ -39,6 +39,10 @@ import { renderProjectNav } from '../views/projectNav'
 import { ImagePicker } from '../notes'
 import { CardDateModal, type DatePatch } from '../views/cardDate'
 import { GREGORIAN } from '../../core/dates'
+import { DEFAULT_BREAKS } from '../../core/timeScale'
+import { CalendarBoard, type CalendarHost } from './calendarBoard'
+import { FoldsModal } from '../views/calendarFolds'
+import { normalizeCalendarView, type CalendarViewPrefs } from '../settings'
 import { noteDateNotices } from '../../core/boardDates'
 
 export const BOARD_VIEW = 'zyx-plot-board'
@@ -60,6 +64,7 @@ export class BoardView extends ItemView {
   private unsubscribe: (() => void) | null = null
   private ui = new BoardUi()
   private grid: BoardGrid | null = null
+  private calendar: CalendarBoard | null = null
   private headerEl!: HTMLElement
   private mainEl!: HTMLElement
 
@@ -105,6 +110,9 @@ export class BoardView extends ItemView {
     this.mainEl = c.createDiv({ cls: 'board-main' })
     this.grid = new BoardGrid(this.mainEl, this.gridHost(), this.ui)
     this.register(() => this.grid?.destroy())
+    // The same board drawn to scale in time (#60), shown instead of the grid when it is on.
+    this.calendar = new CalendarBoard(this.mainEl, this.calendarHost(), this.ui)
+    this.register(() => this.calendar?.destroy())
     this.register(this.plugin.onStoreChange(() => this.followStore()))
     // Long-press opens the right-click menus on a touch screen (#47).
     this.register(longPressToContextMenu(this.contentEl))
@@ -207,6 +215,92 @@ export class BoardView extends ItemView {
     }
     this.grid?.setSwapped(this.swapped)
     this.grid?.setData(data)
+    const calendarOn = !!data && this.calPrefs(data.board.id).on === true
+    this.mainEl.toggleClass('zyx-cal-on', calendarOn)
+    this.calendar?.setData(calendarOn ? data : null, this.swapped)
+  }
+
+  // ── Calendar view (#60) ────────────────────────────────────────────────
+
+  /** A board's calendar view settings (saved per board in the plugin's data, like swap). */
+  private calPrefs(boardId: string): CalendarViewPrefs {
+    return this.root === null ? {} : (this.plugin.prefs.calendarViews[swapKey(this.root, boardId)] ?? {})
+  }
+
+  private saveCalPrefs(boardId: string, prefs: CalendarViewPrefs): void {
+    if (this.root === null) return
+    const key = swapKey(this.root, boardId)
+    const all = { ...this.plugin.prefs.calendarViews }
+    const clean = normalizeCalendarView(prefs)
+    if (Object.keys(clean).length) all[key] = clean
+    else delete all[key]
+    this.plugin.prefs.calendarViews = all
+    // Saving redraws every board tab, this one included.
+    void this.plugin.saveSettings()
+  }
+
+  private calendarHost(): CalendarHost {
+    const isReadOnly = (): boolean => this.store?.readOnly ?? true
+    return {
+      get readOnly() {
+        return isReadOnly()
+      },
+      calendars: () => this.store?.calendars ?? [],
+      statuses: () => {
+        const p = this.store?.snapshot?.project
+        return p ? cardStatuses(p) : []
+      },
+      prefs: (boardId) => this.calPrefs(boardId),
+      savePrefs: (boardId, prefs) => this.saveCalPrefs(boardId, prefs),
+      saveBoard: (b) => this.saveBoard(b),
+      openNote: (boardId, noteId) => this.store && this.plugin.notes.openNote(this.store, boardId, noteId),
+      editCardDate: (boardId, noteId) => void this.editCardDate(boardId, noteId)
+    }
+  }
+
+  /** The calendar view's own menu (#60): rulers, folding of empty stretches. */
+  private openCalendarMenu(e: MouseEvent, boardId: string): void {
+    const prefs = this.calPrefs(boardId)
+    const names = [GREGORIAN, ...(this.store?.calendars ?? []).map((c) => c.name)]
+    const shown = prefs.rulers ?? names
+    const breaks = prefs.breaks ?? DEFAULT_BREAKS
+    const m = new Menu()
+    m.addItem((i) => i.setTitle('Rulers').setDisabled(true))
+    for (const name of names) {
+      const on = shown.includes(name)
+      m.addItem((i) =>
+        i
+          .setTitle(name)
+          .setChecked(on)
+          // At least one ruler stays.
+          .setDisabled(on && shown.length === 1)
+          .onClick(() => this.saveCalPrefs(boardId, { ...prefs, rulers: names.filter((n) => (n === name ? !on : shown.includes(n))) }))
+      )
+    }
+    m.addSeparator()
+    m.addItem((i) => i.setTitle('Empty stretches').setDisabled(true))
+    m.addItem((i) =>
+      i
+        .setTitle(`Fold automatically (longer than ${breaks.mode === 'auto' ? breaks.pct : 10}% of the span)`)
+        .setChecked(breaks.mode === 'auto')
+        .onClick(() => this.saveCalPrefs(boardId, { ...prefs, breaks: breaks.mode === 'auto' ? breaks : DEFAULT_BREAKS }))
+    )
+    m.addItem((i) =>
+      i.setTitle('Fold when longer than…').onClick(async () => {
+        const typed = await askText(this.app, { title: 'Fold empty stretches longer than this share of the whole span', placeholder: '10', value: breaks.mode === 'auto' ? String(breaks.pct) : '10', cta: 'Fold' })
+        const pct = typed === null ? NaN : Number(typed.replace('%', '').trim())
+        if (pct > 0 && pct < 100) this.saveCalPrefs(boardId, { ...prefs, breaks: { mode: 'auto', pct } })
+        else if (typed !== null) new Notice('Give a number between 1 and 99.')
+      })
+    )
+    m.addItem((i) =>
+      i
+        .setTitle('Choose the stretches to fold…')
+        .setChecked(breaks.mode === 'manual')
+        .onClick(() => new FoldsModal(this.app, this.store?.calendars ?? [], breaks.mode === 'manual' ? breaks.ranges : [], (ranges) => this.saveCalPrefs(boardId, { ...prefs, breaks: { mode: 'manual', ranges } })).open())
+    )
+    m.addItem((i) => i.setTitle('Don’t fold: all to scale').setChecked(breaks.mode === 'off').onClick(() => this.saveCalPrefs(boardId, { ...prefs, breaks: { mode: 'off' } })))
+    m.showAtMouseEvent(e)
   }
 
   /** Whether this board is drawn with chapters as rows (#42). */
@@ -395,12 +489,19 @@ export class BoardView extends ItemView {
       btn('📋', hidePlot ? 'Show plot rows' : 'Hide plot rows', () => setFlag('hidePlotRows', !hidePlot), { active: hidePlot, disabled: ro })
       btn('👥', hideChars ? 'Show character rows' : 'Hide character rows', () => setFlag('hideCharacterRows', !hideChars), { active: hideChars, disabled: ro })
     }
+    // Calendar rows (#60): hidden per board in Zyx Plot's settings, on the grid and the calendar alike.
+    const cal = this.calPrefs(board.id)
+    if (data.characters.some(isCalendarRow)) {
+      const hideCal = cal.hideCalendarRows === true
+      btn('⏳', hideCal ? 'Show calendar rows' : 'Hide calendar rows', () => this.saveCalPrefs(board.id, { ...cal, hideCalendarRows: !hideCal }), { active: hideCal })
+    }
     const empty = board.cards.length === 0
-    btn('🎓', this.ui.revising ? 'Leave revision mode' : 'Revision mode — hide card titles until clicked', () => this.ui.setRevising(!this.ui.revising), {
+    const calendarOn = cal.on === true
+    if (!calendarOn) btn('🎓', this.ui.revising ? 'Leave revision mode' : 'Revision mode — hide card titles until clicked', () => this.ui.setRevising(!this.ui.revising), {
       active: this.ui.revising,
       disabled: empty
     })
-    if (this.ui.revising) {
+    if (this.ui.revising && !calendarOn) {
       btn('👁', 'Reveal every card', () => this.ui.revealAll(true), { disabled: empty })
       btn('⊘', 'Hide every card again', () => this.ui.revealAll(false), { disabled: empty })
     }
@@ -420,20 +521,35 @@ export class BoardView extends ItemView {
       m.showAtMouseEvent(e)
     }
     const swapped = this.swapped
-    btn(this.ui.allExpanded ? '⤡' : '⤢', this.ui.allExpanded ? 'Collapse all cards' : 'Expand all cards', () => this.ui.setAll(!this.ui.allExpanded), {
-      disabled: empty
-    })
+    if (!calendarOn) {
+      btn(this.ui.allExpanded ? '⤡' : '⤢', this.ui.allExpanded ? 'Collapse all cards' : 'Expand all cards', () => this.ui.setAll(!this.ui.allExpanded), {
+        disabled: empty
+      })
+    }
     // Chapters as rows, characters as columns (#42): how this board is drawn, saved per board in Zyx Plot.
     btn('⇄', swapped ? 'Show characters as rows again' : 'Swap rows and columns: chapters as rows, characters as columns', () => this.toggleSwap(), {
       active: swapped
+    })
+    // The calendar view (#60): the same board with time drawn to scale.
+    btn('🗓', calendarOn ? 'Back to the grid' : 'Calendar view: the cards by their dates, time to scale', () => this.saveCalPrefs(board.id, { ...cal, on: !calendarOn }), {
+      active: calendarOn
     })
     btn('🔍', this.ui.filtersOpen ? 'Hide filters' : 'Filters', () => {
       this.ui.filtersOpen = !this.ui.filtersOpen
       this.ui.changed()
     }, { active: this.ui.filtersOpen || this.ui.filterActive })
-    btn('−', 'Zoom out', () => this.zoom('out'), { disabled: ro })
-    btn(`${Math.round((board.zoom || 1) * 100)}%`, 'Reset zoom (Ctrl/Cmd + scroll also zooms)', () => this.zoom('reset'), { disabled: ro })
-    btn('+', 'Zoom in', () => this.zoom('in'), { disabled: ro })
+    if (calendarOn) {
+      // Its own zoom (Ctrl/Cmd + scroll and pinch too), saved per board in Zyx Plot.
+      btn('−', 'Zoom out', () => this.calendar?.zoom(0.5))
+      btn('Fit', 'Fit the dates to the window', () => this.calendar?.zoom(null), { active: cal.ppy === undefined })
+      btn('+', 'Zoom in', () => this.calendar?.zoom(2))
+      const options = btn('⚙', 'Calendar view: rulers and empty stretches', () => {})
+      options.onclick = (e) => this.openCalendarMenu(e, board.id)
+    } else {
+      btn('−', 'Zoom out', () => this.zoom('out'), { disabled: ro })
+      btn(`${Math.round((board.zoom || 1) * 100)}%`, 'Reset zoom (Ctrl/Cmd + scroll also zooms)', () => this.zoom('reset'), { disabled: ro })
+      btn('+', 'Zoom in', () => this.zoom('in'), { disabled: ro })
+    }
     btn('📤', 'Export board to a Markdown note or a spreadsheet…', () => new ExportModal(this.plugin, store, board.id, this.ui).open())
   }
 
@@ -533,6 +649,7 @@ export class BoardView extends ItemView {
       calendars: () => this.store?.calendars ?? [],
       dateCalendars: (boardId) => this.dateCalendars(boardId),
       editCardDate: (boardId, noteId) => void this.editCardDate(boardId, noteId),
+      hideCalendarRows: (boardId) => this.calPrefs(boardId).hideCalendarRows === true,
       swappedHeadWidth: (boardId) => (this.root === null ? undefined : this.plugin.prefs.swappedHeaderWidths[swapKey(this.root, boardId)]),
       saveSwappedHeadWidth: (boardId, width) => {
         if (this.root === null) return

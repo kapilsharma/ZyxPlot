@@ -1,6 +1,7 @@
 import { Component, MarkdownRenderer, Menu } from 'obsidian'
 import type { BoardData } from '@shared/ipc'
 import type { Character } from '@shared/types'
+import { isCalendarRow, isPlotRow } from '@shared/types'
 import { buildGraph } from '@shared/graph'
 import { viewMembers } from '@shared/selection'
 import { rowLabel } from '@shared/project'
@@ -26,6 +27,16 @@ const FILTERS: { key: Where; label: string; hint: string }[] = [
   { key: 'reference', label: 'Reference', hint: 'Neither on the board nor on a tree' }
 ]
 
+/** #60: which kind of row: people, planning threads, or calendar rows (periods). */
+type Kind = 'any' | 'character' | 'plot' | 'calendar'
+const KINDS: { key: Kind; label: string; hint: string }[] = [
+  { key: 'any', label: 'Every kind', hint: 'Characters, plot rows and calendar rows' },
+  { key: 'character', label: 'Characters', hint: 'Rows that are people' },
+  { key: 'plot', label: 'Plot', hint: 'Planning threads' },
+  { key: 'calendar', label: 'Calendar', hint: 'Calendar rows: eras, books, wars' }
+]
+const kindOf = (c: Character): Exclude<Kind, 'any'> => (isCalendarRow(c) ? 'calendar' : isPlotRow(c) ? 'plot' : 'character')
+
 /**
  * StoryLine's Characters tab (CharacterEditor.tsx): three columns — the list,
  * the selected character's properties, and their note (the file's body).
@@ -37,6 +48,7 @@ export class CharactersView extends ProjectView {
   protected readonly navTab = 'characters' as const
   private query = ''
   private where: Where = 'all'
+  private kind: Kind = 'any'
   private selectedId: string | null = null
   private creating = false
   /** The form is kept across refreshes so typing isn't lost when the project reloads. */
@@ -156,8 +168,30 @@ export class CharactersView extends ProjectView {
         })
       )
     }
+    // #60: only worth showing once the board has rows that aren't people.
+    const mixed = characters.some(isPlotRow)
+    if (mixed) {
+      const kinds = list.createDiv({ cls: 'tag-filter' })
+      const kindCount = (k: Kind): number => (k === 'any' ? characters.length : characters.filter((c) => kindOf(c) === k).length)
+      for (const k of KINDS) {
+        kinds.append(
+          el('button', {
+            cls: ['tag-chip', this.kind === k.key && 'is-active'],
+            text: `${k.label} (${kindCount(k.key)})`,
+            title: k.hint,
+            on: {
+              click: () => {
+                this.kind = k.key
+                this.refresh()
+              }
+            }
+          })
+        )
+      }
+    }
     const ul = list.createEl('ul')
     const matches = (c: Character): boolean => {
+      if (mixed && this.kind !== 'any' && kindOf(c) !== this.kind) return false
       const b = onBoard.has(c.id)
       const t = onTree.has(c.id)
       if (this.where === 'board' && !b) return false

@@ -37,6 +37,12 @@ export interface Character {
    * kept out of the family tree / graph, since it is not a person.
    */
   rowKind?: 'character' | 'plot'
+  /**
+   * Zyx Plot #60: a calendar row, a plot row whose cards are periods (eras,
+   * books, wars). Pinned at the top of the board. Only with `rowKind: plot`, so
+   * StoryLine (which keeps the key as a custom field) shows an ordinary plot row.
+   */
+  calendarRow?: boolean
 
   // ── Family fields (all optional; see src/shared/families.ts) ──
   /**
@@ -80,6 +86,11 @@ export interface Character {
 /** A plot row (Issue #119) — a planning thread rather than a person. */
 export function isPlotRow(c: Character): boolean {
   return c.rowKind === 'plot'
+}
+
+/** Zyx Plot #60: a calendar row, which is always a plot row too. */
+export function isCalendarRow(c: Character): boolean {
+  return c.rowKind === 'plot' && c.calendarRow === true
 }
 
 /**

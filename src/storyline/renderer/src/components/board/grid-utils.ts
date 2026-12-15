@@ -1,6 +1,6 @@
 import type { Board, Card, Character, ColumnGroup, Note, Project, TimelineUnit } from '@shared/types'
 import { timelineLevelLabels } from '@shared/project'
-import { isPlotRow } from '@shared/types'
+import { isCalendarRow, isPlotRow } from '@shared/types'
 import { buildColumnTree, orderedLeaves } from '@shared/columns'
 import {
   MANUSCRIPT_ROW_ID,
@@ -510,7 +510,8 @@ export function buildRowLayout(board: Board, characters: Character[]): RowLayout
   // Plot blocks always sort above character blocks (Issue #119), regardless of
   // `rowGroupOrder` — so the high-level planning threads stay pinned at the top
   // even after the order is hand-edited. Within each kind the usual order holds.
-  const kindRank = (b: { members: Character[] }): number => (isPlotRow(b.members[0]) ? 0 : 1)
+  // Zyx Plot #60: calendar rows (periods) above every other plot row.
+  const kindRank = (b: { members: Character[] }): number => (isCalendarRow(b.members[0]) ? -1 : isPlotRow(b.members[0]) ? 0 : 1)
   const blocks = gathered
     .map((b, i) => ({ b, i }))
     .sort(
