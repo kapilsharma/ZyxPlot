@@ -115,6 +115,133 @@ describe('On a phone', function () {
     expect(await menuTitles()).toEqual(expect.arrayContaining(['Edit board…', 'Copy path']))
   })
 
+  it('moves a card with Move card…, from the long-press menu (#48)', async function () {
+    await longPress('.board-card', 'Leaves the West behind')
+    await browser.$('.menu').waitForExist()
+    await browser.execute(() =>
+      [...document.querySelectorAll<HTMLElement>('.menu .menu-item')].find((e) => e.querySelector('.menu-item-title')?.textContent?.trim() === 'Move card…')!.click()
+    )
+    await browser.$('.modal-container select.zyx-move-row').waitForExist()
+    // Pick by the labels a person sees: another character, a later chapter.
+    await browser.execute(() => {
+      // Obsidian's mobile dropdowns add hidden measuring selects: pick ours by class.
+      const rowSel = document.querySelector<HTMLSelectElement>('.modal-container select.zyx-move-row')!
+      const colSel = document.querySelector<HTMLSelectElement>('.modal-container select.zyx-move-col')!
+      const pick = (sel: HTMLSelectElement, text: string): void => {
+        sel.value = [...sel.options].find((o) => o.text.includes(text))!.value
+        sel.dispatchEvent(new Event('change'))
+      }
+      pick(rowSel, 'Mina Harker')
+      pick(colSel, 'Part One: Castle Dracula › 3')
+    })
+    await browser.execute(() => [...document.querySelectorAll<HTMLButtonElement>('.modal-container button')].find((b) => b.textContent === 'Move')!.click())
+    await browser.waitUntil(
+      () =>
+        browser.executeObsidian(({ plugins }) => {
+          const data = plugins.zyxPlot.store!.board(null)!
+          const note = data.notes.find((n) => n.title === 'Leaves the West behind')!
+          const card = data.board.cards.find((c) => c.noteUid === note.uid)!
+          const col = data.timeline.find((u) => u.id === card.colStart)!
+          return card.rowId === 'mina-harker' && col.label.startsWith('3 ')
+        }),
+      { timeoutMsg: 'the card did not move' }
+    )
+  })
+
+  it('reorders a row with Move down, from the long-press menu (#48)', async function () {
+    const order = (): Promise<string[]> =>
+      browser.executeObsidian(({ app }) =>
+        [...app.workspace.getLeavesOfType('zyx-plot-board')[0].view.containerEl.querySelectorAll<HTMLElement>('.row-head[data-rowid]')].map((h) => h.dataset.rowid!)
+      )
+    const before = await order()
+    await longPress('.row-head', 'Jonathan Harker')
+    await browser.$('.menu').waitForExist()
+    await browser.execute(() =>
+      [...document.querySelectorAll<HTMLElement>('.menu .menu-item')].find((e) => e.querySelector('.menu-item-title')?.textContent?.trim() === 'Move down')!.click()
+    )
+    await browser.waitUntil(async () => (await order()).indexOf('jonathan-harker') === before.indexOf('jonathan-harker') + 1, {
+      timeoutMsg: 'the row did not move down'
+    })
+  })
+
+  it('offers Move left and Move right on a board tab, off for the only board (#48)', async function () {
+    await longPress('.board-tab', 'Dracula')
+    await browser.$('.menu').waitForExist()
+    const items = await browser.execute(() =>
+      [...document.querySelectorAll<HTMLElement>('.menu .menu-item')]
+        .map((e) => ({ title: e.querySelector('.menu-item-title')?.textContent?.trim(), off: e.classList.contains('is-disabled') }))
+        .filter((i) => i.title === 'Move left' || i.title === 'Move right')
+    )
+    expect(items).toEqual([
+      { title: 'Move left', off: true },
+      { title: 'Move right', off: true }
+    ])
+    await browser.keys('Escape')
+  })
+
+  it('gives the card edge a wider grip on a touch screen (#48)', async function () {
+    // On the board's tab, shown: on mobile a tab that isn't shown has no size.
+    await browser.executeObsidian(({ app }) => app.workspace.setActiveLeaf(app.workspace.getLeavesOfType('zyx-plot-board')[0], { focus: true }))
+    await browser.pause(300)
+    const grip = await browser.execute(() => {
+      const handle = document.querySelector<HTMLElement>('.workspace-leaf .zyx-plot.boards-view .board-card .resize-handle')
+      return { coarse: matchMedia('(pointer: coarse)').matches, width: handle ? Math.round(handle.getBoundingClientRect().width) : null }
+    })
+    if (grip.coarse) expect(grip.width).toBe(18)
+    else expect(grip.width).toBe(7)
+  })
+
+  it('stacks the Characters tab on a phone, with nothing off the side (#48)', async function () {
+    await command('show-characters')
+    await browser.$('.workspace-leaf.mod-active .character-layout').waitForExist()
+    const shape = await browser.execute(() => {
+      const layout = document.querySelector<HTMLElement>('.workspace-leaf.mod-active .character-layout')!
+      const list = layout.querySelector<HTMLElement>('.entity-list')!.getBoundingClientRect()
+      const form = layout.querySelector<HTMLElement>('.entity-form')!.getBoundingClientRect()
+      return { stacked: form.top >= list.bottom - 1, fits: layout.scrollWidth <= layout.clientWidth + 1 }
+    })
+    expect(shape).toEqual({ stacked: true, fits: true })
+    if (SHOTS) await browser.saveScreenshot(`${SHOTS}/mobile-characters.png`)
+  })
+
+  it('fits Project settings on a phone (#48)', async function () {
+    await command('project-settings')
+    await browser.$('.modal-container .modal').waitForExist()
+    const fits = await browser.execute(() => {
+      const modal = document.querySelector<HTMLElement>('.modal-container .modal')!
+      return modal.getBoundingClientRect().right <= window.innerWidth + 1 && modal.scrollWidth <= modal.clientWidth + 1
+    })
+    expect(fits).toBe(true)
+    // Close it the way a phone does: the ✕ in its header (a phone's modal has no corner close button).
+    await browser.execute(() => document.querySelector<HTMLElement>('.modal-container .modal-header-button, .modal-container .modal-close-button')!.click())
+    await browser.$('.modal-container').waitForExist({ reverse: true })
+  })
+
+  it('zooms the family tree with two fingers (#48)', async function () {
+    await command('show-family')
+    await browser.$('.workspace-leaf.mod-active .family-view .viewport .node').waitForExist()
+    const zoom = (): Promise<number> => browser.executeObsidian(({ plugins }) => plugins.zyxPlot.store!.board(null)!.views[0].zoom)
+    const before = await zoom()
+    // Two real fingers, through WebDriver: spread from 80px apart to 160px, twice the zoom.
+    const at = await browser.execute(() => {
+      const r = document.querySelector<HTMLElement>('.workspace-leaf.mod-active .family-view .viewport')!.getBoundingClientRect()
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }
+    })
+    const finger = (from: number, to: number) =>
+      browser
+        .action('pointer', { parameters: { pointerType: 'touch' } })
+        .move({ x: at.x + from, y: at.y })
+        .down()
+        .pause(100)
+        .move({ x: at.x + to, y: at.y, duration: 300 })
+        .up()
+    await browser.actions([finger(-40, -80), finger(40, 80)])
+    await browser.waitUntil(async () => Math.abs((await zoom()) - before * 2) < 0.01 || (await zoom()) === 4, {
+      timeoutMsg: 'the tree did not zoom'
+    })
+    if (SHOTS) await browser.saveScreenshot(`${SHOTS}/mobile-tree.png`)
+  })
+
   it('switches settings saved before 1.7.0 to "In a new tab" once, with a notice', async function () {
     // What the plugin does on load, over settings saved by 1.6.x. (The test
     // harness keeps the plugin's files outside the vault: a restart reinstalls
