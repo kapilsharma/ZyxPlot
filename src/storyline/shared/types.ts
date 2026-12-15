@@ -219,6 +219,14 @@ export interface Note {
    */
   color?: string
   /**
+   * When the card happens (Zyx Plot #59): a Gregorian year as written in the
+   * note, `85000 BC`, `1875`, optionally `~` for approximate. Other calendars are
+   * calculated from it, never stored. `end` makes it a span. Kept as written; a
+   * value that can't be read is kept too, and shown with a warning.
+   */
+  date?: string
+  end?: string
+  /**
    * Frontmatter keys StoryLine doesn't know (Issue #227): `aliases`,
    * `cssclasses`, a property added in Obsidian or another tool. Never shown in
    * the UI; kept as read and written back after the known keys, so saving a

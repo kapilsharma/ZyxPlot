@@ -39,6 +39,12 @@ export type ZyxSettings = AppSettings & {
   noteViewTabDefault?: boolean
   /** A swapped board's chapter-name column width in px (#43), by the same key; absent for the default. */
   swappedHeaderWidths: Record<string, number>
+  /**
+   * The calendars whose dates show under card titles (#59), per board by the
+   * same key: calendar names, `Gregorian` for Gregorian. Absent or empty = no
+   * date line. Kept here, like swap, so the project's files don't change.
+   */
+  cardDateCalendars: Record<string, string[]>
 }
 
 /** The % complete bar's thickness (#26): the default is the old fixed 3 px. */
@@ -83,7 +89,7 @@ export const NOTE_VIEW_DESC =
 
 export function loadSettings(raw: unknown): ZyxSettings {
   const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<ZyxSettings>
-  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], swappedHeaderWidths: {}, ...data }
+  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], swappedHeaderWidths: {}, cardDateCalendars: {}, ...data }
   s.progressBarHeight = clampProgressBarHeight(s.progressBarHeight)
   s.cardImageMaxHeight = clampCardImageHeight(s.cardImageMaxHeight)
   s.cardImageTitle = normalizeCardImageTitle(s.cardImageTitle)
@@ -96,6 +102,12 @@ export function loadSettings(raw: unknown): ZyxSettings {
   s.swappedBoards = Array.isArray(s.swappedBoards) ? s.swappedBoards.filter((k): k is string => typeof k === 'string') : []
   const widths = s.swappedHeaderWidths && typeof s.swappedHeaderWidths === 'object' ? s.swappedHeaderWidths : {}
   s.swappedHeaderWidths = Object.fromEntries(Object.entries(widths).filter(([, w]) => typeof w === 'number' && Number.isFinite(w) && w > 0))
+  const dates = s.cardDateCalendars && typeof s.cardDateCalendars === 'object' ? s.cardDateCalendars : {}
+  s.cardDateCalendars = Object.fromEntries(
+    Object.entries(dates)
+      .map(([k, v]): [string, string[]] => [k, Array.isArray(v) ? v.filter((n): n is string => typeof n === 'string') : []])
+      .filter(([, v]) => v.length > 0)
+  )
   return s
 }
 

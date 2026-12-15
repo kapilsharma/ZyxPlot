@@ -22,6 +22,25 @@
 const PARTIAL_ISO = /^\d{4}(-\d{2}(-\d{2})?)?$/
 
 /**
+ * Zyx Plot #59: a year with its era, for stories set long ago: `85000 BC`,
+ * `1875 AD`, optionally `~` (approximate) in front. Thousands separators are
+ * accepted when typed and dropped when stored. Only Gregorian: other calendars
+ * are converted to a Gregorian year before they are saved.
+ */
+const ERA_YEAR = /^(~?)\s*(\d{1,3}(?:,\d{3})+|\d+)\s*(BC|AD|BCE|CE)$/i
+
+/** `~ 85,000 bc` → `~85000 BC`; null when it isn't a year with an era (or is year 0). */
+function eraYear(text: string): string | null {
+  const m = ERA_YEAR.exec(text.trim())
+  if (!m) return null
+  const year = Number(m[2].replace(/,/g, ''))
+  if (!Number.isInteger(year) || year < 1) return null
+  const unit = m[3].toUpperCase()
+  const era = unit === 'BCE' ? 'BC' : unit === 'CE' ? 'AD' : unit
+  return `${m[1]}${year} ${era}`
+}
+
+/**
  * Coerce a frontmatter value into a partial ISO date string.
  *
  * Accepts what YAML may have already mangled it into — a `Date` (from an
@@ -50,6 +69,9 @@ export function toPartialDate(value: unknown): string | undefined {
     const trimmed = value.trim()
     if (!trimmed) return undefined
     if (PARTIAL_ISO.test(trimmed)) return trimmed
+    // Zyx Plot #59: `85000 BC`, `~1875 AD`.
+    const era = eraYear(trimmed)
+    if (era) return era
     // A full ISO timestamp from a previously-mangled write.
     const match = /^(\d{4}-\d{2}-\d{2})T/.exec(trimmed)
     if (match) return match[1]
@@ -59,9 +81,9 @@ export function toPartialDate(value: unknown): string | undefined {
   return undefined
 }
 
-/** True if `value` is already a well-formed partial ISO date. */
+/** True if `value` is already a well-formed partial ISO date, or (Zyx Plot #59) a year with its era: `85000 BC`. */
 export function isPartialDate(value: string): boolean {
-  return PARTIAL_ISO.test(value.trim())
+  return PARTIAL_ISO.test(value.trim()) || eraYear(value) !== null
 }
 
 /**
@@ -72,7 +94,9 @@ export function isPartialDate(value: string): boolean {
  * characters float freely instead of landing on a wrong year.
  */
 export function birthYear(birthday?: string): number | null {
-  if (!birthday || !isPartialDate(birthday)) return null
+  // Zyx Plot #59: ISO dates only. A BC birthday floats too: at one row per few
+  // years, a tree spanning 85,000 BC to today would be far too tall to draw.
+  if (!birthday || !PARTIAL_ISO.test(birthday.trim())) return null
   const year = Number(birthday.trim().slice(0, 4))
   return Number.isFinite(year) ? year : null
 }
@@ -85,6 +109,9 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 
 export function formatPartialDate(value?: string): string {
   if (!value) return ''
+  // Zyx Plot #59: `85000 BC` → `85,000 BC` (separators on screen only, from 10,000 up).
+  const era = eraYear(value)
+  if (era) return era.replace(/\d{5,}/, (n) => n.replace(/\B(?=(\d{3})+(?!\d))/g, ','))
   const [y, m, d] = value.split('-')
   if (d) return `${Number(d)} ${MONTHS[Number(m) - 1] ?? m} ${y}`
   if (m) return `${MONTHS[Number(m) - 1] ?? m} ${y}`

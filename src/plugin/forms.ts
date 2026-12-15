@@ -1,7 +1,7 @@
 import { App, Modal, Notice, Setting } from 'obsidian'
 import type { Character, ColumnGroup, Gender, TimelineUnit } from '@shared/types'
 import { GENDERS } from '@shared/types'
-import { isPartialDate } from '@shared/dates'
+import { isPartialDate, toPartialDate } from '@shared/dates'
 import { displayName, familiesIn, familyOf } from '@shared/families'
 import { hasFamilyFeatures, levelLabel, timelineLevelLabels } from '@shared/project'
 import { buildGraph } from '@shared/graph'
@@ -11,6 +11,9 @@ import { OUTLINE_INDENT, parseOutline } from '@shared/outline'
 import { pluralize } from '@renderer/lib/text'
 import { api } from '../storyline/preload'
 import type { ProjectStore } from './store'
+import { parseYear, storeGregorian, type Calendar } from '../core/calendars'
+import { readStoredYear, spanLines } from '../core/dates'
+import { characterLifeNotice } from '../core/boardDates'
 
 /**
  * StoryLine's entity forms: CharacterForm, TimelineForm, ColumnGroupForm,
@@ -225,19 +228,26 @@ export function renderCharacterForm(
           for (const g of GENDERS) d.addOption(g, g)
           d.setValue(c.gender ?? '').onChange((v) => (c.gender = (v || undefined) as Gender | undefined))
         })
+        // #59: also a BC year, or a year in one of the project's calendars (saved as Gregorian).
         const dateSetting = (name: string, key: 'birthday' | 'died', placeholder: string): void => {
           const s = new Setting(body).setName(name)
+          const describe = (v: string): void => {
+            const r = lifeDateInput(v, store.calendars)
+            if (!r.ok) s.setDesc(r.error)
+            else s.setDesc(r.value ? lifeDateDesc(r.value, store.calendars) : '')
+          }
           s.addText((t) =>
             t
               .setPlaceholder(placeholder)
               .setValue(c[key] ?? '')
               .onChange((v) => {
                 c[key] = v.trim() || undefined
-                s.setDesc(v.trim() && !isPartialDate(v.trim()) ? 'Use a year, year-month or full date: 1984, 1984-06 or 1984-06-12.' : '')
+                describe(v)
               })
           )
+          describe(c[key] ?? '')
         }
-        dateSetting('Born', 'birthday', '1984, 1984-06 or 1984-06-12')
+        dateSetting('Born', 'birthday', '1984, 1984-06-12 or 85000 BC')
         dateSetting('Died', 'died', 'blank if living')
         new Setting(body).setName('Maiden name').addText((t) => t.setValue(c.maidenName ?? '').onChange((v) => (c.maidenName = v.trim() || undefined)))
         const personPicker = (name: string, key: 'father' | 'mother'): void => {
@@ -326,8 +336,24 @@ export function renderCharacterForm(
             new Notice('A name is needed.')
             return
           }
+          // #59: birth and death as Gregorian, whatever calendar was typed.
+          for (const key of ['birthday', 'died'] as const) {
+            const r = lifeDateInput(c[key] ?? '', store.calendars)
+            if (!r.ok) {
+              new Notice(`${key === 'birthday' ? 'Born' : 'Died'}: ${r.error}`)
+              return
+            }
+            c[key] = r.value
+          }
+          const lifeChanged = !initial || initial.birthday !== c.birthday || initial.died !== c.died
           await store.mutate((root) => api.saveCharacter(root, boardId, toCharacter(c, custom), addToBoard))
-          if (!store.error) hooks.onSaved()
+          if (store.error) return
+          // A notice, never a block (#59): cards outside the new life are the author's call.
+          const data = store.board(boardId)
+          const saved = data?.characters.find((x) => x.name === c.name.trim() || x.id === initial?.id)
+          const notice = lifeChanged && data && saved ? characterLifeNotice(data, saved.id, store.calendars) : null
+          if (notice) new Notice(`${notice}\nSaved anyway.`, 10000)
+          hooks.onSaved()
         },
         hooks,
         store.readOnly
@@ -569,4 +595,28 @@ class AddOutlineModal extends Modal {
   override onClose(): void {
     this.contentEl.empty()
   }
+}
+
+/**
+ * A character's Born / Died as typed (#59): an ISO date (`1984-06-12`), a
+ * Gregorian year with its era (`85000 BC`), or a year in one of the project's
+ * calendars (`8325 VC`), always saved as Gregorian. Empty is fine.
+ */
+function lifeDateInput(text: string, calendars: readonly Calendar[]): { ok: true; value: string | undefined } | { ok: false; error: string } {
+  const v = text.trim()
+  if (!v) return { ok: true, value: undefined }
+  if (isPartialDate(v)) return { ok: true, value: toPartialDate(v) }
+  const r = parseYear(v, calendars)
+  if (r.ok) return { ok: true, value: storeGregorian(r.value.astro, r.value.approx) }
+  return { ok: false, error: 'Use a year or date: 1984, 1984-06, 1984-06-12, 85000 BC' + (calendars.length ? `, or a year in ${calendars.map((x) => x.short).join(', ')}.` : '.') }
+}
+
+/** What a Born / Died value is in every calendar, under the field (#59). */
+function lifeDateDesc(value: string, calendars: readonly Calendar[]): string {
+  const y = readStoredYear(value, calendars)
+  if (y.kind !== 'ok' && y.kind !== 'calendar') return ''
+  const lines = spanLines({ start: y.astro, end: y.astro, approx: y.approx }, calendars)
+  // Nothing to add for a plain date in a project with no calendars.
+  if (lines.length < 2 && /^\d{4}(-\d{2}){0,2}$/.test(value)) return ''
+  return `Saved as ${value}: ${lines.map((l) => l.text).join(' · ')}`
 }

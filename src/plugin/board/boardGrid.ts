@@ -35,6 +35,8 @@ import { CARD_COLOR_NAMES, normalizeCardColor, parseCardColor, textOn } from '..
 import { colorTitle } from '../ui/colorSwatch'
 import type { LinkTarget } from '../deepLink'
 import { addLinkItems, type CopyHow } from '../ui/linkMenu'
+import type { Calendar } from '../../core/calendars'
+import { cardDateLine, cardSpan, spanLines, storedDateProblems } from '../../core/dates'
 
 /**
  * The plot grid: a port of StoryLine's BoardGrid.tsx to plain TypeScript.
@@ -91,6 +93,12 @@ export interface GridHost {
   editHoverText(boardId: string, noteId: string, current: string | undefined): void
   /** Open a character / column / column-group note. */
   openEntityNote(boardId: string, kind: 'character' | 'timeline' | 'colgroup', id: string): void
+  /** The project's own calendars (#58). */
+  calendars(): Calendar[]
+  /** The calendars shown on this board's card date line (#59), by name; empty = no date line. */
+  dateCalendars(boardId: string): string[]
+  /** Open the Date form for a card's note (#59). */
+  editCardDate(boardId: string, noteId: string): void
   /** A swapped board's chapter-column width (#43), saved in Zyx Plot's settings; undefined for the default. */
   swappedHeadWidth(boardId: string): number | undefined
   /** Save it (null: back to the default). */
@@ -994,8 +1002,15 @@ export class BoardGrid {
     const fixed = isManuscriptCard(card)
     const movable = !readOnly && !fixed && !this.host.readOnly
     const isExp = !readOnly && this.cardExpanded(card.id)
-    const hoverText = masked ? undefined : note?.hover
     const progress = masked ? undefined : note?.progress
+    // Dates (#59): a line under the title in the board's chosen calendars, every
+    // calendar in the hover tip, and ⚠ when a date isn't a readable Gregorian year.
+    const calendars = this.host.calendars()
+    const span = masked || !note ? null : cardSpan(note, calendars)
+    const dateLine = span ? cardDateLine(span, calendars, this.host.dateCalendars(this.board.id)) : ''
+    const dateProblems = masked || !note ? [] : storedDateProblems(note, calendars)
+    const dateTip = span ? spanLines(span, calendars).map((l) => `${l.name}: ${l.text}`).join('\n') : ''
+    const hoverText = masked ? undefined : [note?.hover, dateTip].filter(Boolean).join('\n\n') || undefined
     const title = note?.title ?? '(missing note)'
     const hasBody = !!note?.hasBody
     const hasLinks = !!note?.related && note.related.length > 0
@@ -1011,6 +1026,7 @@ export class BoardGrid {
       const parts: (Node | string)[] = []
       if (status?.icon) parts.push(el('span', { cls: 'card-status-icon', text: `${status.icon} `, title: status.label }))
       if (hasBody) parts.push(el('span', { cls: 'card-note-icon', text: '📝 ', title: 'Has note details' }))
+      if (dateProblems.length) parts.push(el('span', { cls: 'card-date-problem', text: '⚠️ ', title: `${dateProblems.map((p) => p.message).join('\n')}\nFix it with Date… in the card menu.` }))
       if (!(pictured && imageTitle === 'none')) parts.push(title)
       if (hasLinks) parts.push(el('span', { cls: 'link-icon', text: ' 🔗' }))
       return parts
@@ -1033,7 +1049,8 @@ export class BoardGrid {
     }
     // Whole title lines that fit the fixed card height (border 2+2, padding 6.4+6.4),
     // so the title ends with an ellipsis instead of a half-cut line.
-    if (!isExp && !pictured) style['--card-lines'] = String(cardTitleLines(titleH, this.cardFont))
+    // The date line (#59) takes one line of the title's room.
+    if (!isExp && !pictured) style['--card-lines'] = String(Math.max(1, cardTitleLines(titleH, this.cardFont) - (dateLine ? 1 : 0)))
     if (lineDepth > 1) {
       style.alignSelf = 'start'
       style.marginTop = `${STACK_GAP + pc.stackIndex * (slotH + STACK_GAP)}px`
@@ -1088,12 +1105,16 @@ export class BoardGrid {
       const body = el('div', { cls: `card-image-body title-${imageTitle}` })
       body.append(el('img', { cls: 'card-image', attr: { src: image, alt: '', loading: 'lazy', draggable: 'false' } }))
       if (imageTitle !== 'none') body.append(el('div', { cls: 'card-title' }, titleContent()))
-      if (imageTitle === 'none' && (!!status?.icon || hasBody || hasLinks)) body.append(el('div', { cls: 'card-image-badges' }, titleContent()))
+      if (imageTitle === 'none' && (!!status?.icon || hasBody || hasLinks || dateProblems.length > 0)) body.append(el('div', { cls: 'card-image-badges' }, titleContent()))
+      if (dateLine && imageTitle !== 'none') body.append(el('div', { cls: 'card-date', text: dateLine }))
       node.append(body)
     } else {
-      node.append(el('div', { cls: 'card-content' }, [el('div', { cls: 'card-title' }, titleContent())]))
+      const content = [el('div', { cls: 'card-title' }, titleContent())]
+      if (dateLine) content.push(el('div', { cls: 'card-date', text: dateLine }))
+      node.append(el('div', { cls: 'card-content' }, content))
     }
-    if (hoverText) node.append(el('span', { cls: 'card-hover-icon', text: 'ℹ️', attr: { 'aria-label': 'Has hover text' } }))
+    // The ℹ️ marks the author's own hover text, not a tip that only holds dates.
+    if (!masked && note?.hover) node.append(el('span', { cls: 'card-hover-icon', text: 'ℹ️', attr: { 'aria-label': 'Has hover text' } }))
     const expandable = (note?.title?.length ?? 0) > 36
     if (expandable && !readOnly && !(pictured && imageTitle === 'none')) {
       node.append(
@@ -1395,6 +1416,13 @@ export class BoardGrid {
             .setTitle('Colour…')
             .setIcon('palette')
             .onClick(() => window.setTimeout(() => this.openColorMenu(note.id, note.color, at), 0))
+        )
+        // When it happens (#59): typed in any calendar, saved as a Gregorian year.
+        menu.addItem((i) =>
+          i
+            .setTitle(note.date ? 'Date…' : 'Set date…')
+            .setIcon('calendar')
+            .onClick(() => this.host.editCardDate(this.board.id, note.id))
         )
         // Choose or change the image, and remove it (StoryLine #235).
         for (const action of cardImageActions(note)) {

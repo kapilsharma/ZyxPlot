@@ -37,6 +37,9 @@ import { join, normalize } from '@main/data/paths'
 import { detachedNotice } from '../views/projectView'
 import { renderProjectNav } from '../views/projectNav'
 import { ImagePicker } from '../notes'
+import { CardDateModal, type DatePatch } from '../views/cardDate'
+import { GREGORIAN } from '../../core/dates'
+import { noteDateNotices } from '../../core/boardDates'
 
 export const BOARD_VIEW = 'zyx-plot-board'
 const MIME_BOARD = 'application/x-znstoryline-board'
@@ -220,6 +223,55 @@ export class BoardView extends ItemView {
     void this.plugin.saveSettings()
   }
 
+  /** The calendars a board's card date line shows (#59); empty = no date line. */
+  private dateCalendars(boardId: string): string[] {
+    return this.root === null ? [] : (this.plugin.prefs.cardDateCalendars[swapKey(this.root, boardId)] ?? [])
+  }
+
+  /** Pick the calendars for the date line under card titles (#59). Saved per board in the plugin's settings. */
+  private openDatesMenu(boardId: string, at: { x: number; y: number }): void {
+    if (this.root === null) return
+    const key = swapKey(this.root, boardId)
+    const shown = this.dateCalendars(boardId)
+    const save = (next: string[]): void => {
+      const all = { ...this.plugin.prefs.cardDateCalendars }
+      if (next.length) all[key] = next
+      else delete all[key]
+      this.plugin.prefs.cardDateCalendars = all
+      // Saving redraws every board tab, this one included.
+      void this.plugin.saveSettings()
+    }
+    const names = [GREGORIAN, ...(this.store?.calendars ?? []).map((c) => c.name)]
+    const m = new Menu()
+    m.addItem((i) => i.setTitle('No dates on cards').setChecked(shown.length === 0).onClick(() => save([])))
+    for (const name of names) {
+      const on = shown.includes(name)
+      // Kept in the order of the calendars, whatever order they were ticked in.
+      m.addItem((i) => i.setTitle(name).setChecked(on).onClick(() => save(names.filter((n) => (n === name ? !on : shown.includes(n))))))
+    }
+    m.showAtPosition(at)
+  }
+
+  /** The Date form for a card's note (#59): saves Gregorian years, then says if the date looks off. */
+  private async editCardDate(boardId: string, noteId: string): Promise<void> {
+    const store = this.store
+    if (!store) return
+    const note = await api.getNote(store.root, boardId, noteId)
+    new CardDateModal(this.app, {
+      title: note.title,
+      stored: { date: note.date, end: note.end },
+      calendars: store.calendars,
+      readOnly: store.readOnly,
+      onSave: async (patch) => {
+        await this.saveNote(boardId, noteId, patch)
+        const data = store.board(boardId)
+        const notices = patch.date && data ? noteDateNotices(data, noteId, store.calendars) : []
+        // A notice, never a block: the author decides (a prophecy, a memory…).
+        if (notices.length) new Notice(`${notices.join('\n')}\nSaved anyway.`, 10000)
+      }
+    }).open()
+  }
+
   private renderTabs(store: ProjectStore): void {
     const snap = store.snapshot!
     const tabs = this.headerEl.createDiv({ cls: 'board-tabs' })
@@ -237,6 +289,9 @@ export class BoardView extends ItemView {
             e.preventDefault()
             const m = new Menu()
             m.addItem((i) => i.setTitle('Edit board…').setIcon('pencil').onClick(() => void this.editBoard(b)))
+            // Which calendars the card date line shows (#59). A second menu, as Obsidian has no public submenu.
+            const at = { x: e.clientX, y: e.clientY }
+            m.addItem((i) => i.setTitle('Dates on cards…').setIcon('calendar').onClick(() => window.setTimeout(() => this.openDatesMenu(b.id, at), 0)))
             // Reorder without dragging (#48), as dragging the tab does.
             const left = movedBoard(ids, b.id, -1)
             const right = movedBoard(ids, b.id, 1)
@@ -434,7 +489,7 @@ export class BoardView extends ItemView {
   }
 
   /** Save a change to a card's note from the card menu (StoryLine #234, #235). */
-  private async saveNote(boardId: string, noteId: string, patch: CardMenuPatch & Pick<Partial<Note>, 'hover'>): Promise<void> {
+  private async saveNote(boardId: string, noteId: string, patch: CardMenuPatch & Pick<Partial<Note>, 'hover'> | DatePatch): Promise<void> {
     // The board's notes have no body, so start from the full note or the save would empty it.
     const store = this.store
     if (!store) return
@@ -475,6 +530,9 @@ export class BoardView extends ItemView {
         })
       },
       openEntityNote: (boardId, kind, id) => this.store && this.plugin.notes.openEntity(this.store, boardId, kind, id),
+      calendars: () => this.store?.calendars ?? [],
+      dateCalendars: (boardId) => this.dateCalendars(boardId),
+      editCardDate: (boardId, noteId) => void this.editCardDate(boardId, noteId),
       swappedHeadWidth: (boardId) => (this.root === null ? undefined : this.plugin.prefs.swappedHeaderWidths[swapKey(this.root, boardId)]),
       saveSwappedHeadWidth: (boardId, width) => {
         if (this.root === null) return

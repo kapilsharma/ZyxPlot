@@ -59,6 +59,9 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
     },
     editHoverText: (boardId, noteId) => opened.push(`hover:${boardId}/${noteId}`),
     openEntityNote: (_b, kind, id) => opened.push(`${kind}:${id}`),
+    calendars: () => store.calendars,
+    dateCalendars: () => [],
+    editCardDate: (boardId, noteId) => opened.push(`date:${boardId}/${noteId}`),
     // Moves to the last row, starting at the last column (#48).
     chooseCardPlace: async (opts) => ({ row: opts.rows[opts.rows.length - 1].id, col: opts.cols[opts.cols.length - 1].id }),
     swappedHeadWidth: () => undefined,
@@ -277,6 +280,7 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
       'Status…',
       'Complete…',
       'Colour…',
+      noteOf().date ? 'Date…' : 'Set date…',
       'Choose image…',
       'Move card…',
       hoverItem,
@@ -402,6 +406,44 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     shown.at(-1)!.entries.find((e) => e.title === 'No colour')!.click()
     await vi.waitFor(() => expect(noteOf().color).toBeUndefined())
     unsub()
+    grid.destroy()
+  })
+
+  it('draws a card’s date in the board’s calendars, flags one it can’t use, and opens the Date form (#59)', () => {
+    const opened: string[] = []
+    const data = store.board(null)!
+    const host = document.createElement('div')
+    const calendars = [{ name: 'Visok', short: 'VC', start: '376640 BC', yearLength: 20 }]
+    const shownCalendars: string[] = []
+    const gh: GridHost = { ...gridHost(store, opened), calendars: () => calendars, dateCalendars: () => shownCalendars }
+    const grid = new BoardGrid(host, gh, new BoardUi())
+    const [first, second] = data.board.cards
+    const titleOf = (uid: string): string => data.notes.find((n) => n.uid === uid)!.title
+    const cardEl = (uid: string): HTMLElement => [...host.querySelectorAll<HTMLElement>('.board-card')].find((c) => c.textContent?.includes(titleOf(uid)))!
+    // One Gregorian date, and one typed straight into Properties in another calendar.
+    const dated = {
+      ...data,
+      notes: data.notes.map((n) => (n.uid === first.noteUid ? { ...n, date: '85000 BC', end: '84750 BC' } : n.uid === second.noteUid ? { ...n, date: '14583 VC' } : n))
+    }
+
+    // No calendars chosen for the board: no date line, but the ⚠ still shows.
+    grid.setData(dated)
+    expect(cardEl(first.noteUid).querySelector('.card-date')).toBeNull()
+    expect(cardEl(first.noteUid).querySelector('.card-date-problem')).toBeNull()
+    expect(cardEl(second.noteUid).querySelector('.card-date-problem')?.getAttribute('title')).toContain("isn't a Gregorian year")
+
+    // Gregorian and Visok chosen: both on the line, in that order.
+    shownCalendars.push('Gregorian', 'Visok')
+    grid.setData(dated)
+    expect(cardEl(first.noteUid).querySelector('.card-date')?.textContent).toBe('85,000 BC – 84,750 BC · 14,583 – 14,595.5 VC')
+
+    // The card menu opens the Date form through the host.
+    type Shown = { entries: { title: string; click: () => void }[] }
+    const shown = (Menu as unknown as { shown: Shown[] }).shown
+    cardEl(first.noteUid).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }))
+    shown.at(-1)!.entries.find((e) => e.title === 'Date…')!.click()
+    const noteId = data.notes.find((n) => n.uid === first.noteUid)!.id
+    expect(opened.at(-1)).toBe(`date:${data.board.id}/${noteId}`)
     grid.destroy()
   })
 

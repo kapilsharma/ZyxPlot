@@ -238,9 +238,13 @@ export default class ZyxPlotPlugin extends Plugin {
     const swaps = movedSwaps(this.prefs.swappedBoards, from, to)
     const widths = movedSwapValues(this.prefs.swappedHeaderWidths, from, to)
     const widthsMoved = Object.keys(widths).some((k) => !(k in this.prefs.swappedHeaderWidths))
-    if (widthsMoved || swaps.some((k, i) => k !== this.prefs.swappedBoards[i])) {
+    // The calendars on card date lines (#59) are kept by the same key.
+    const dates = movedSwapValues(this.prefs.cardDateCalendars, from, to)
+    const datesMoved = Object.keys(dates).some((k) => !(k in this.prefs.cardDateCalendars))
+    if (widthsMoved || datesMoved || swaps.some((k, i) => k !== this.prefs.swappedBoards[i])) {
       this.prefs.swappedBoards = swaps
       this.prefs.swappedHeaderWidths = widths
+      this.prefs.cardDateCalendars = dates
       void this.saveData(this.prefs)
     }
     const moved = (root: string): string | null => {
