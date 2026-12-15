@@ -36,8 +36,10 @@ export function longPressToContextMenu(root: HTMLElement): () => void {
   }
   const down = (e: PointerEvent): void => {
     cancel()
-    if (e.pointerType !== 'touch' || !e.isPrimary || !(e.target instanceof Element)) return
-    start = { x: e.clientX, y: e.clientY, target: e.target }
+    // .instanceOf, not instanceof: a popout window has its own Element (#51).
+    const target = e.target as Node | null
+    if (e.pointerType !== 'touch' || !e.isPrimary || !target?.instanceOf(Element)) return
+    start = { x: e.clientX, y: e.clientY, target }
     timer = window.setTimeout(() => {
       timer = null
       const s = start
@@ -45,7 +47,7 @@ export function longPressToContextMenu(root: HTMLElement): () => void {
       if (!s) return
       // The board may have redrawn under the finger during the hold: the element
       // pressed was replaced, so use what is there now.
-      const target = s.target.isConnected ? s.target : document.elementFromPoint(s.x, s.y)
+      const target = s.target.isConnected ? s.target : root.doc.elementFromPoint(s.x, s.y)
       if (!target || !root.contains(target)) return
       openedAt = Date.now()
       target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: s.x, clientY: s.y }))

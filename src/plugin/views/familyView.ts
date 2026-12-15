@@ -618,12 +618,12 @@ class TreeCanvas {
     const world = vp.createDiv({ cls: 'world' })
     world.style.transform = `translate(${cam.x}px, ${cam.y}px) scale(${cam.k})`
 
-    const svg = document.createElementNS(SVG_NS, 'svg')
+    const svg = activeDocument.createElementNS(SVG_NS, 'svg')
     svg.classList.add('edges')
     svg.setAttribute('width', String(layout.bounds.maxX - layout.bounds.minX + 2))
     svg.setAttribute('height', String(layout.bounds.maxY - layout.bounds.minY + 2))
     const svgEl = (tag: string, attrs: Record<string, string | number>, cls?: string): SVGElement => {
-      const n = document.createElementNS(SVG_NS, tag)
+      const n = activeDocument.createElementNS(SVG_NS, tag)
       for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v))
       if (cls) n.setAttribute('class', cls)
       return n

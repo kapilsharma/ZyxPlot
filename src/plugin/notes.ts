@@ -184,7 +184,8 @@ export class NoteOpener {
  */
 export function wireLinks(el: HTMLElement, follow: (linktext: string, newTab: boolean) => void): void {
   const linkOf = (e: MouseEvent): HTMLAnchorElement | null =>
-    e.target instanceof Element ? e.target.closest<HTMLAnchorElement>('a.internal-link') : null
+    // .instanceOf, not instanceof: a popout window has its own Element (#51).
+    (e.target as Node | null)?.instanceOf(Element) ? (e.target as Element).closest<HTMLAnchorElement>('a.internal-link') : null
   const linktext = (a: HTMLAnchorElement): string => a.getAttribute('data-href') ?? a.getAttribute('href') ?? ''
   el.addEventListener('click', (e) => {
     const a = linkOf(e)

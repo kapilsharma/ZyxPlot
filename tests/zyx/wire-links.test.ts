@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest'
 import { wireLinks } from '../../src/plugin/notes'
+import { installDomHelpers } from './obsidian-stub'
+
+// Obsidian's Node.instanceOf, which wireLinks uses for popout windows (#51).
+installDomHelpers()
 
 /** A rendered note body, as Obsidian's renderer draws internal and external links. */
 function body(): HTMLElement {

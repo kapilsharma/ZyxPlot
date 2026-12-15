@@ -1,10 +1,35 @@
-import tseslint from 'typescript-eslint'
+import { defineConfig, globalIgnores } from 'eslint/config'
+import obsidianmd from 'eslint-plugin-obsidianmd'
 
-export default [
-  { ignores: ['main.js', 'node_modules/**', 'coverage/**', 'tests/**'] },
-  ...tseslint.configs.recommended,
+/**
+ * Obsidian's own review rules (eslint-plugin-obsidianmd, #51), the ones the
+ * community plugin scanner runs on every release, so a warning shows up here
+ * before Obsidian reports it. Like the scanner, only plugin code is linted:
+ * tests, e2e specs and tool configs run in Node, never in Obsidian.
+ */
+export default defineConfig([
+  globalIgnores([
+    'main.js',
+    'node_modules',
+    'coverage',
+    '.obsidian-cache',
+    'tests/**',
+    'esbuild.config.mjs',
+    'vitest.config.ts',
+    'wdio.conf.mts',
+    'wdio.mobile.conf.mts'
+  ]),
+  ...obsidianmd.configs.recommended,
+  {
+    languageOptions: {
+      parserOptions: {
+        projectService: { allowDefaultProject: ['eslint.config.mjs'] }
+      }
+    }
+  },
   {
     // StoryLine's convention: a leading underscore marks a value dropped on purpose.
+    files: ['**/*.ts'],
     rules: {
       '@typescript-eslint/no-unused-vars': [
         'error',
@@ -48,4 +73,4 @@ export default [
       ]
     }
   }
-]
+])

@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { HOLD_MS, SLOP, longPressToContextMenu } from '../../src/plugin/ui/longPress'
+import { installDomHelpers } from './obsidian-stub'
+
+installDomHelpers()
 
 /** A pointer event as a touch screen sends it (jsdom has no PointerEvent). */
 function pointer(type: string, x: number, y: number, pointerType = 'touch'): Event {

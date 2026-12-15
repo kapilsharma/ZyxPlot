@@ -3,7 +3,6 @@
  * userData dir). Holds recent projects and global preferences (Requirements §12).
  */
 
-export type ExternalEditor = 'vscode' | 'obsidian' | 'system'
 export type Theme = 'light' | 'dark'
 /** Which side the rendered preview sits on in the dedicated editor. */
 export type PreviewPosition = 'left' | 'right'
@@ -36,10 +35,9 @@ export interface RecentProject {
 }
 
 export interface AppSettings {
-  /** @deprecated External editing was removed in v0.4.0; kept for config back-compat. */
-  editor: ExternalEditor
-  /** @deprecated External editing was removed in v0.4.0; kept for config back-compat. */
-  obsidianVault: string | null
+  // Zyx Plot #51: StoryLine's `editor` and `obsidianVault` (external editing,
+  // removed in StoryLine v0.4.0) are gone. Nothing read them; a settings file
+  // that still has them loads as before, the keys just carried along.
   theme: Theme
   /** Base font size (px) for board card text at 100% zoom; scales with zoom. */
   cardFontSize: number
@@ -276,8 +274,6 @@ export interface AppConfig {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  editor: 'vscode',
-  obsidianVault: null,
   theme: 'light',
   cardFontSize: 13,
   progressColorStart: '#d93a3a',

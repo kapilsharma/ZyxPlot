@@ -432,7 +432,7 @@ export default class ZyxPlotPlugin extends Plugin {
   /** Why Escape has a job to do in front of the user (leave it alone then), or null. */
   private escapeBelongsElsewhere(side: WorkspaceLeaf, focus: HTMLElement | null, inSide: boolean): string | null {
     const visible = (sel: string): boolean =>
-      [...document.querySelectorAll<HTMLElement>(sel)].some((el) => el.isConnected && el.offsetParent !== null)
+      [...activeDocument.querySelectorAll<HTMLElement>(sel)].some((el) => el.isConnected && el.offsetParent !== null)
     // Popups, menus, the command palette, link and tag suggestions, autocomplete,
     // and the editor's own find/replace bar.
     const popup = ['.modal-container', '.menu', '.prompt', '.suggestion-container', '.cm-tooltip-autocomplete', '.document-search-container', '.cm-panel.cm-search'].find(visible)

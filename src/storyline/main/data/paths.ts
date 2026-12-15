@@ -10,7 +10,10 @@
 export function join(...parts: string[]): string {
   const joined = parts.filter((p) => p !== '').join('/')
   // Keep a leading `//` (UNC) or `/` but collapse every other run of slashes.
-  return joined.replace(/\\/g, '/').replace(/(?<!^)\/{2,}/g, '/')
+  // No regex lookbehind (Zyx Plot #51): iOS before 16.4 can't parse one.
+  const slashed = joined.replace(/\\/g, '/')
+  const lead = /^\/*/.exec(slashed)![0]
+  return (lead.length >= 2 ? '//' : lead) + slashed.slice(lead.length).replace(/\/{2,}/g, '/')
 }
 
 /** The last segment of a path, optionally without `ext`. */
