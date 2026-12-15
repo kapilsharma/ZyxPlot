@@ -18,6 +18,7 @@ import { TimelineView } from '../../src/plugin/views/timelineView'
 import { FamilyView } from '../../src/plugin/views/familyView'
 import { BoardView } from '../../src/plugin/board/boardView'
 import { installDomHelpers } from './obsidian-stub'
+import { loadSettings } from '../../src/plugin/settings'
 import { Menu } from 'obsidian'
 import { EXAMPLES_DIR, hasStoryLine } from './storyline-examples'
 
@@ -66,7 +67,7 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
   }
 }
 
-const pluginStub = { prefs: DEFAULT_SETTINGS, forms: {}, notes: {}, onStoreChange: () => () => {}, ensureStore: async () => null }
+const pluginStub = { prefs: loadSettings(undefined), forms: {}, notes: {}, onStoreChange: () => () => {}, ensureStore: async () => null }
 
 describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke test)', { timeout: 60_000 }, () => {
   let store: ProjectStore
@@ -90,6 +91,43 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     expect(el.querySelectorAll('.row-head').length).toBeGreaterThan(0)
     // Every card on a visible row is drawn (nothing is collapsed in the example).
     expect(el.querySelectorAll('.board-card').length).toBeGreaterThan(0)
+    grid.destroy()
+  })
+
+  it('draws a swapped board as the same grid transposed, and swaps back (#42)', () => {
+    const data = store.board(null)!
+    const host = document.createElement('div')
+    document.body.append(host)
+    const grid = new BoardGrid(host, gridHost(store, []), new BoardUi())
+    grid.setData(data)
+    const place = (sel: string): { row: string; col: string }[] =>
+      [...host.querySelectorAll<HTMLElement>(sel)].map((e) => ({ row: e.style.gridRow, col: e.style.gridColumn }))
+    const before = { cards: place('.board-card'), heads: place('.row-head'), cols: place('.col-head') }
+    const template = (host.querySelector('.board-grid') as HTMLElement).style
+
+    grid.setSwapped(true)
+    const el = host.querySelector<HTMLElement>('.board-grid')!
+    expect(el.classList.contains('swapped')).toBe(true)
+    // Every card, character header and chapter header trades its row and column.
+    const flip = (list: { row: string; col: string }[]) => list.map(({ row, col }) => ({ row: col, col: row }))
+    expect(place('.board-card')).toEqual(flip(before.cards))
+    expect(place('.row-head')).toEqual(flip(before.heads))
+    expect(place('.col-head')).toEqual(flip(before.cols))
+    // Characters keep a card's width and chapters a row's height: the sizes don't transpose.
+    expect(el.style.gridTemplateRows).toMatch(/^56px repeat\(\d+, 66px\)$/)
+    expect(el.style.gridTemplateColumns).toContain('160px')
+    // A card's fixed size runs across its column; the header-size drag and expand buttons are off.
+    const card = host.querySelector<HTMLElement>('.board-card')!
+    expect(card.style.width).toBe('144px')
+    expect(card.style.height).toBe('')
+    expect(host.querySelector('.header-resize')).toBeNull()
+    expect(host.querySelector('.card-expand')).toBeNull()
+
+    grid.setSwapped(false)
+    expect(host.querySelector('.board-grid')!.classList.contains('swapped')).toBe(false)
+    expect(place('.board-card')).toEqual(before.cards)
+    expect((host.querySelector('.board-grid') as HTMLElement).style.gridTemplateColumns).toBe(template.gridTemplateColumns)
+    expect(host.querySelector('.header-resize')).not.toBeNull()
     grid.destroy()
   })
 
@@ -136,6 +174,20 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     cell.click()
     await vi.waitFor(() => expect(store.board(null)!.board.cards.length).toBe(before + 1))
     expect(store.board(null)!.notes.some((n) => n.title === 'A new card')).toBe(true)
+    unsub()
+    grid.destroy()
+  })
+
+  it('creates a card from an empty cell on a swapped board (#42)', async () => {
+    const data = store.board(null)!
+    const before = data.board.cards.length
+    const host = document.createElement('div')
+    const grid = new BoardGrid(host, gridHost(store, []), new BoardUi())
+    const unsub = store.subscribe(() => grid.setData(store.board(null)))
+    grid.setSwapped(true)
+    grid.setData(data)
+    host.querySelector<HTMLElement>('.cell[data-row][data-col]')!.click()
+    await vi.waitFor(() => expect(store.board(null)!.board.cards.length).toBe(before + 1))
     unsub()
     grid.destroy()
   })

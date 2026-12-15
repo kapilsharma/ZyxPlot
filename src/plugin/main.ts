@@ -26,6 +26,7 @@ import { disposeHoverTip } from './ui/hoverTip'
 import { handleEditorFiles } from './attachments'
 import { ProjectLinks } from './projectLinks'
 import { isLinkPath } from './projectLink'
+import { movedSwaps } from './board/swap'
 
 /** A board name as part of a file name: letters, digits, `.`, `-` and `_` only. */
 const safeFileName = (name: string): string => name.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'export'
@@ -214,6 +215,12 @@ export default class ZyxPlotPlugin extends Plugin {
     const from = normalize(oldPath)
     const to = normalize(newPath)
     if (from === '' || from === to) return
+    // Swapped boards (#42) are kept by project folder: follow the move, open or not.
+    const swaps = movedSwaps(this.prefs.swappedBoards, from, to)
+    if (swaps.some((k, i) => k !== this.prefs.swappedBoards[i])) {
+      this.prefs.swappedBoards = swaps
+      void this.saveData(this.prefs)
+    }
     const moved = (root: string): string | null => {
       const r = normalize(root)
       if (r === from) return to
@@ -327,6 +334,8 @@ export default class ZyxPlotPlugin extends Plugin {
       })
     }
     board('new-board', 'New board…', (v) => void v.addBoard())
+    // Chapters as rows, characters as columns (#42). No default hotkey.
+    board('swap-rows-columns', 'Swap rows and columns', (v) => v.toggleSwap())
     board('add-row', 'Add row…', () => {
       const c = this.context()
       if (c) this.forms.character(c.store, c.boardId, null, true)

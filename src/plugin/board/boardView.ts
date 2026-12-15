@@ -26,6 +26,7 @@ import { el } from '../ui/dom'
 import { BoardGrid, type GridHost, type GridTarget } from './boardGrid'
 import type { ResolvedItem } from '../deepLink'
 import { addLinkItems } from '../ui/linkMenu'
+import { isSwapped, withSwapped } from './swap'
 import { BoardUi } from './boardUi'
 import { renderFilterBar } from './filterBar'
 import { boardForExport, buildBoardLayout, toCsv, toHtmlTable, toTsv, type SheetLayout } from './spreadsheet'
@@ -197,7 +198,23 @@ export class BoardView extends ItemView {
     } else {
       this.headerEl.createEl('p', { cls: 'muted placeholder', text: 'No boards. Create one with the + above.' })
     }
+    this.grid?.setSwapped(this.swapped)
     this.grid?.setData(data)
+  }
+
+  /** Whether this board is drawn with chapters as rows (#42). */
+  get swapped(): boolean {
+    return this.root !== null && this.boardId !== null && isSwapped(this.plugin.prefs.swappedBoards, this.root, this.boardId)
+  }
+
+  /** Swap this board's rows and columns, or swap them back (#42). */
+  toggleSwap(): void {
+    if (this.root === null || this.boardId === null) return
+    const on = !this.swapped
+    this.plugin.prefs.swappedBoards = withSwapped(this.plugin.prefs.swappedBoards, this.root, this.boardId, on)
+    // Saving redraws every board tab, so another tab on this board follows.
+    void this.plugin.saveSettings()
+    if (on) new Notice('Chapters are now rows. On a swapped board, image cards show as text cards, and cards and names can’t be expanded yet.', 8000)
   }
 
   private renderTabs(store: ProjectStore): void {
@@ -339,7 +356,17 @@ export class BoardView extends ItemView {
       )
       m.showAtMouseEvent(e)
     }
-    btn(this.ui.allExpanded ? '⤡' : '⤢', this.ui.allExpanded ? 'Collapse all cards' : 'Expand all cards', () => this.ui.setAll(!this.ui.allExpanded), { disabled: empty })
+    const swapped = this.swapped
+    btn(
+      this.ui.allExpanded ? '⤡' : '⤢',
+      swapped ? 'Cards can’t be expanded on a swapped board yet' : this.ui.allExpanded ? 'Collapse all cards' : 'Expand all cards',
+      () => this.ui.setAll(!this.ui.allExpanded),
+      { disabled: empty || swapped }
+    )
+    // Chapters as rows, characters as columns (#42): how this board is drawn, saved per board in Zyx Plot.
+    btn('⇄', swapped ? 'Show characters as rows again' : 'Swap rows and columns: chapters as rows, characters as columns', () => this.toggleSwap(), {
+      active: swapped
+    })
     btn('🔍', this.ui.filtersOpen ? 'Hide filters' : 'Filters', () => {
       this.ui.filtersOpen = !this.ui.filtersOpen
       this.ui.changed()

@@ -26,6 +26,12 @@ export type ZyxSettings = AppSettings & {
   escapeClosesSideNote: boolean
   /** Thickness of the % complete bar along a card's bottom edge, in px (#26). */
   progressBarHeight: number
+  /**
+   * Boards drawn with chapters as rows and characters as columns (#42), as
+   * `<project folder>::<board id>` (see board/swap.ts). Kept here, not in the
+   * project, so StoryLine and the published site never see it.
+   */
+  swappedBoards: string[]
 }
 
 /** The % complete bar's thickness (#26): the default is the old fixed 3 px. */
@@ -54,13 +60,14 @@ export const NOTE_VIEW_DESC =
 
 export function loadSettings(raw: unknown): ZyxSettings {
   const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<ZyxSettings>
-  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, progressBarHeight: PROGRESS_BAR_DEFAULT, ...data }
+  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], ...data }
   s.progressBarHeight = clampProgressBarHeight(s.progressBarHeight)
   s.cardImageMaxHeight = clampCardImageHeight(s.cardImageMaxHeight)
   s.cardImageTitle = normalizeCardImageTitle(s.cardImageTitle)
   s.cardFontSize = Math.min(CARD_FONT_MAX, Math.max(CARD_FONT_MIN, Number(s.cardFontSize) || DEFAULT_SETTINGS.cardFontSize))
   if (s.boardNoteView !== 'panel') s.boardNoteView = 'popup'
   if (typeof s.escapeClosesSideNote !== 'boolean') s.escapeClosesSideNote = true
+  s.swappedBoards = Array.isArray(s.swappedBoards) ? s.swappedBoards.filter((k): k is string => typeof k === 'string') : []
   return s
 }
 
