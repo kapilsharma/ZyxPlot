@@ -1,4 +1,4 @@
-import { Menu } from 'obsidian'
+import { Menu, Notice } from 'obsidian'
 import type { Board, Card, Character } from '@shared/types'
 import { ROW_HEADER_W_DEFAULT, ROW_HEADER_W_MAX_FRACTION, ROW_HEADER_W_MIN } from '@shared/types'
 import type { BoardData, NewCardInput } from '@shared/ipc'
@@ -29,6 +29,8 @@ import { el, rafThrottle } from '../ui/dom'
 import { hideCardHoverTip, showCardHoverTip } from '../ui/hoverTip'
 import type { BoardUi } from './boardUi'
 import { offsets, slotSizes, swapStyle } from './swap'
+import { CARD_COLOR_NAMES, normalizeCardColor, parseCardColor, textOn } from '../cardColor'
+import { colorTitle } from '../ui/colorSwatch'
 import type { LinkTarget } from '../deepLink'
 import { addLinkItems, type CopyHow } from '../ui/linkMenu'
 
@@ -1014,6 +1016,14 @@ export class BoardGrid {
       '--card-border': pc.colour
     }
     if (progress !== undefined) style['--pct'] = `${progress}%`
+    // The card's own background (#38): a named tint (styles.css), or a hex colour
+    // with text that reads on it. The outline stays the character's colour.
+    const color = parseCardColor(note?.color)
+    if (color?.kind === 'hex') {
+      style['--card-bg'] = color.hex
+      style['--card-bg-expanded'] = color.hex
+      style.color = textOn(color.hex)
+    }
     // Whole title lines that fit the fixed card height (border 2+2, padding 6.4+6.4),
     // so the title ends with an ellipsis instead of a half-cut line.
     if (!isExp && !pictured) style['--card-lines'] = String(cardTitleLines(titleH, this.cardFont))
@@ -1031,6 +1041,8 @@ export class BoardGrid {
         masked && 'masked',
         readOnly && 'read-only',
         fixed && 'manuscript-card',
+        color && 'has-color',
+        color?.kind === 'named' && `zyx-tint zyx-color-${color.name}`,
         this.isTarget('card', card.id) && 'zyx-link-target'
       ],
       attr: { draggable: movable ? 'true' : undefined },
@@ -1315,6 +1327,38 @@ export class BoardGrid {
     menu.showAtPosition(at)
   }
 
+  /**
+   * A card's colour (#38): none, a named colour, or any colour typed in. One
+   * pick, ticked where the note is now, saved at once.
+   */
+  private openColorMenu(noteId: string, current: string | undefined, at: { x: number; y: number }): void {
+    const save = (color: string | undefined): void => void this.host.saveNote(this.board.id, noteId, { color })
+    const now = parseCardColor(current)
+    const key = now ? (now.kind === 'named' ? now.name : now.hex) : null
+    const menu = new Menu()
+    menu.addItem((i) => i.setTitle('No colour').setChecked(!current?.trim()).onClick(() => save(undefined)))
+    for (const name of CARD_COLOR_NAMES) menu.addItem((i) => i.setTitle(colorTitle(name)).setChecked(key === name).onClick(() => save(name)))
+    if (now?.kind === 'hex') menu.addItem((i) => i.setTitle(colorTitle(now.hex)).setChecked(true).onClick(() => save(now.hex)))
+    // A value that isn't a colour is kept in the note; say so rather than hide it.
+    if (current?.trim() && !now) menu.addItem((i) => i.setTitle(`${current.trim()} (not a colour)`).setChecked(true).setDisabled(true))
+    menu.addSeparator()
+    menu.addItem((i) =>
+      i.setTitle('Custom colour…').onClick(async () => {
+        const typed = await this.host.askText({
+          title: 'Card colour',
+          placeholder: '#ff8800, or a colour name',
+          value: now?.kind === 'hex' ? now.hex : '',
+          cta: 'Set colour'
+        })
+        if (typed === null || !typed.trim()) return
+        const color = normalizeCardColor(typed)
+        if (color) save(color)
+        else new Notice(`"${typed.trim()}" isn't a colour. Use a hex colour such as #ff8800, or one of: ${CARD_COLOR_NAMES.join(', ')}.`, 8000)
+      })
+    )
+    menu.showAtPosition(at)
+  }
+
   private openCardMenu(e: MouseEvent, card: Card): void {
     hideCardHoverTip()
     const note = noteForCard(this.data!.notes, card.noteUid)
@@ -1343,6 +1387,13 @@ export class BoardGrid {
               .onClick(() => window.setTimeout(() => this.openChoiceMenu(group, note.id, at), 0))
           )
         }
+        // The card's background colour (#38).
+        menu.addItem((i) =>
+          i
+            .setTitle('Colour…')
+            .setIcon('palette')
+            .onClick(() => window.setTimeout(() => this.openColorMenu(note.id, note.color, at), 0))
+        )
         // Choose or change the image, and remove it (StoryLine #235).
         for (const action of cardImageActions(note)) {
           menu.addItem((i) =>

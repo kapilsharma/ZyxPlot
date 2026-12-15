@@ -196,6 +196,27 @@ describe('writers', () => {
 const layoutOf = (d: BoardData, filters: BoardFilters | null = noFilters()) => buildBoardLayout(d, boardForExport(d, filters), project)
 
 describe('buildBoardLayout (#19)', () => {
+  it('fills a card’s cell with its colour, when every card in the cell has the same one (#38)', () => {
+    const d = data(
+      board({
+        cards: [
+          card('a', 's1', 's1', 'Red', { color: 'red' }),
+          card('a', 's2', 's2', 'Hex', { color: '#1A237E' }),
+          card('b', 's1', 's1', 'Mixed one', { color: 'red' }),
+          card('b', 's1', 's1', 'Mixed two', { color: 'blue' }),
+          card('b', 's2', 's2', 'Plain'),
+          card('b', 's3', 's3', 'Not a colour', { color: 'teal' })
+        ]
+      })
+    )
+    const fills = layoutOf(d).fills
+    expect(fills.map(({ row, col, text }) => ({ row, col, text }))).toEqual([
+      { row: 2, col: 1, text: null },
+      { row: 2, col: 2, text: '#f5f5f5' }
+    ])
+    expect(fills[1].background).toBe('#1a237e')
+  })
+
   it('gives the same cells as the CSV sheet, with the header rows and row-name columns counted', () => {
     const d = data(board({ cards: [card('a', 's1', 's1', 'Arrival')] }))
     const layout = layoutOf(d)

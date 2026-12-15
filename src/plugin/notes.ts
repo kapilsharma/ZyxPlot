@@ -11,6 +11,7 @@ import { askHoverText, askText } from './ui/prompt'
 import { classifyLink } from './linkTarget'
 import { isLinkPath } from './projectLink'
 import { findHeading } from './deepLink'
+import { CARD_COLOR_NAMES, cardColorLabel, normalizeCardColor, parseCardColor } from './cardColor'
 
 /** Vault path of a note or entity file inside a project. */
 export function entityPath(root: string, boardId: string, kind: 'note' | EntityBodyKind, id: string): string {
@@ -272,6 +273,27 @@ class NotePopup extends Modal {
       d.setValue(note.progress === undefined ? '' : String(note.progress))
         .setDisabled(ro)
         .onChange((v) => void save({ progress: v === '' ? undefined : Number(v) }))
+    })
+    // The card's background colour (#38).
+    meta.addDropdown((d) => {
+      const CUSTOM = '\u0000custom'
+      const now = parseCardColor(note.color)
+      d.addOption('', '— No colour —')
+      for (const name of CARD_COLOR_NAMES) d.addOption(name, cardColorLabel(name))
+      if (now?.kind === 'hex') d.addOption(now.hex, now.hex)
+      if (note.color && !now) d.addOption(note.color, `${note.color} (not a colour)`)
+      d.addOption(CUSTOM, 'Custom colour…')
+      const current = now ? (now.kind === 'named' ? now.name : now.hex) : (note.color ?? '')
+      d.setValue(current)
+        .setDisabled(ro)
+        .onChange(async (v) => {
+          if (v !== CUSTOM) return void save({ color: v || undefined })
+          const typed = await askText(this.app, { title: 'Card colour', placeholder: '#ff8800, or a colour name', value: now?.kind === 'hex' ? now.hex : '', cta: 'Set colour' })
+          const color = typed?.trim() ? normalizeCardColor(typed) : null
+          if (color) return void save({ color })
+          if (typed?.trim()) new Notice(`"${typed.trim()}" isn't a colour. Use a hex colour such as #ff8800, or one of: ${CARD_COLOR_NAMES.join(', ')}.`, 8000)
+          d.setValue(current)
+        })
     })
     meta.addButton((b) =>
       b

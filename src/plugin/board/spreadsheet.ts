@@ -19,6 +19,7 @@
 import type { Board, Project } from '@shared/types'
 import type { BoardData } from '@shared/ipc'
 import { isManuscriptCard } from '@shared/manuscript'
+import { cardColors, parseCardColor } from '../cardColor'
 import { levelLabel, rowLabel } from '@shared/project'
 import {
   buildColumnLayout,
@@ -50,6 +51,19 @@ export interface SheetLayout {
   headerRows: number
   /** Columns left of the board columns: Group (when rows are grouped) and the row names. */
   leadCols: number
+  /**
+   * Card cells to fill with their cards' colour (#38): `#rrggbb`, light theme,
+   * with the text colour a hex colour needs (null: normal text). A cell is
+   * filled when every card in it has the same colour. CSV has no fills.
+   */
+  fills: CellFill[]
+}
+
+export interface CellFill {
+  row: number
+  col: number
+  background: string
+  text: string | null
 }
 
 /** What the board view is filtering right now (the filter bar, see BoardUi). */
@@ -106,6 +120,7 @@ export function buildBoardLayout(data: BoardData, board: Board, project: Labels)
 
   const sheet: Sheet = []
   const merges: Merge[] = []
+  const fills: CellFill[] = []
   // Column levels: one row per depth, its level name just left of the columns.
   cols.headersByDepth.forEach((headers, depth) => {
     const line = blank()
@@ -131,6 +146,8 @@ export function buildBoardLayout(data: BoardData, board: Board, project: Labels)
     if (withGroup) line[0] = row.group ?? ''
     line[lead - 1] = row.char.name
     const cells = new Map<number, string[]>()
+    /** Each cell's card colours, normalized ('' for none), to fill it when they agree (#38). */
+    const colors = new Map<number, string[]>()
     const spans: { first: number; last: number }[] = []
     const cards = board.cards
       .filter((c) => c.rowId === row.char.id && !isManuscriptCard(c))
@@ -146,6 +163,13 @@ export function buildBoardLayout(data: BoardData, board: Board, project: Labels)
       const list = cells.get(slot)
       if (list) list.push(title)
       else cells.set(slot, [title])
+      const c = parseCardColor(note?.color)
+      const key = c ? (c.kind === 'named' ? c.name : c.hex) : ''
+      colors.set(slot, [...(colors.get(slot) ?? []), key])
+    }
+    for (const [slot, keys] of colors) {
+      const look = keys.every((k) => k === keys[0]) ? cardColors(keys[0], 'light') : null
+      if (look) fills.push({ row: sheet.length, col: lead + slot, ...look })
     }
     for (const [slot, titles] of cells) line[lead + slot] = titles.join('\n')
     spans.forEach((span, i) => {
@@ -155,7 +179,7 @@ export function buildBoardLayout(data: BoardData, board: Board, project: Labels)
     })
     sheet.push(line)
   }
-  return { cells: sheet, merges, headerRows: cols.headersByDepth.length + 1, leadCols: lead }
+  return { cells: sheet, merges, headerRows: cols.headersByDepth.length + 1, leadCols: lead, fills }
 }
 
 const pos = (positions: Map<string, number>, id: string): number => positions.get(id) ?? Number.POSITIVE_INFINITY

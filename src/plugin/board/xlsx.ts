@@ -27,7 +27,7 @@ const LINE_PT = 15
 const LEAD_WIDTH = { min: 8, max: 40 }
 const COL_WIDTH = { min: 12, max: 30 }
 
-/** Style ids, matching `cellXfs` in styles.xml. */
+/** Style ids, matching `cellXfs` in styles.xml (filled card cells come after these, #38). */
 const STYLE = { body: 1, bold: 2, group: 3 }
 
 /** 0 → A, 25 → Z, 26 → AA … */
@@ -122,7 +122,7 @@ function rowHeights(layout: SheetLayout, widths: number[]): (number | null)[] {
   })
 }
 
-function sheetXml(layout: SheetLayout): string {
+function sheetXml(layout: SheetLayout, fillStyles: Map<string, number>): string {
   const { cells, merges, headerRows, leadCols } = layout
   const widths = columnWidths(layout)
   const heights = rowHeights(layout, widths)
@@ -141,7 +141,8 @@ function sheetXml(layout: SheetLayout): string {
       const cellsXml = row
         .map((text, c) => {
           if (!text) return ''
-          const style = r < headerRows ? (groupStarts.has(`${r}:${c}`) ? STYLE.group : STYLE.bold) : c < leadCols ? STYLE.bold : STYLE.body
+          const style =
+            r < headerRows ? (groupStarts.has(`${r}:${c}`) ? STYLE.group : STYLE.bold) : c < leadCols ? STYLE.bold : (fillStyles.get(`${r}:${c}`) ?? STYLE.body)
           const value = xmlText(text.length > CELL_MAX ? text.slice(0, CELL_MAX) : text)
           return `<c r="${cellRef(r, c)}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${value}</t></is></c>`
         })
@@ -167,21 +168,69 @@ function sheetXml(layout: SheetLayout): string {
   )
 }
 
-const STYLES_XML =
-  XML_HEAD +
-  `<styleSheet xmlns="${MAIN_NS}">` +
-  `<fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts>` +
-  `<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>` +
-  `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>` +
-  `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-  `<cellXfs count="4">` +
-  `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
-  `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>` +
-  `<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>` +
-  `<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="top" wrapText="1"/></xf>` +
-  `</cellXfs>` +
-  `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>` +
-  `</styleSheet>`
+/** `#rrggbb` as Excel's ARGB. */
+const argb = (hex: string): string => `FF${hex.slice(1).toUpperCase()}`
+
+/**
+ * styles.xml, plus the style id of each filled card cell (#38). Each distinct
+ * colour gets a solid fill and a wrapping, top-aligned style like the plain
+ * card cells; a colour that needs light text gets it.
+ */
+function stylesXml(layout: SheetLayout): { xml: string; fillStyles: Map<string, number> } {
+  const fills: string[] = []
+  /** One entry per distinct look (colour and text), and its cell style. */
+  const looks: string[] = []
+  const xfs: string[] = []
+  const fillStyles = new Map<string, number>()
+  const lightFonts = new Map<string, number>()
+  const fonts = [
+    `<font><sz val="11"/><name val="Calibri"/><family val="2"/></font>`,
+    `<font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font>`
+  ]
+  const BASE_FILLS = 2
+  const BASE_XFS = 4
+  for (const f of layout.fills ?? []) {
+    const look = `${f.background}|${f.text ?? ''}`
+    let index = looks.indexOf(look)
+    if (index < 0) {
+      looks.push(look)
+      index = looks.length - 1
+      let fill = fills.indexOf(f.background)
+      if (fill < 0) {
+        fills.push(f.background)
+        fill = fills.length - 1
+      }
+      let font = 0
+      if (f.text) {
+        if (!lightFonts.has(f.text)) {
+          fonts.push(`<font><color rgb="${argb(f.text)}"/><sz val="11"/><name val="Calibri"/><family val="2"/></font>`)
+          lightFonts.set(f.text, fonts.length - 1)
+        }
+        font = lightFonts.get(f.text)!
+      }
+      xfs.push(`<xf numFmtId="0" fontId="${font}" fillId="${BASE_FILLS + fill}" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>`)
+    }
+    fillStyles.set(`${f.row}:${f.col}`, BASE_XFS + index)
+  }
+  const fillXml = fills.map((hex) => `<fill><patternFill patternType="solid"><fgColor rgb="${argb(hex)}"/><bgColor indexed="64"/></patternFill></fill>`).join('')
+  const xml =
+    XML_HEAD +
+    `<styleSheet xmlns="${MAIN_NS}">` +
+    `<fonts count="${fonts.length}">${fonts.join('')}</fonts>` +
+    `<fills count="${BASE_FILLS + fills.length}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fillXml}</fills>` +
+    `<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>` +
+    `<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
+    `<cellXfs count="${BASE_XFS + xfs.length}">` +
+    `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>` +
+    `<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>` +
+    `<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>` +
+    `<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="center" vertical="top" wrapText="1"/></xf>` +
+    xfs.join('') +
+    `</cellXfs>` +
+    `<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>` +
+    `</styleSheet>`
+  return { xml, fillStyles }
+}
 
 const CONTENT_TYPES_XML =
   XML_HEAD +
@@ -216,12 +265,13 @@ const workbookXml = (name: string): string =>
 export function toXlsx(layout: SheetLayout, boardName: string): Uint8Array {
   const utf8 = new TextEncoder()
   const part = (name: string, xml: string): { name: string; data: Uint8Array } => ({ name, data: utf8.encode(xml) })
+  const styles = stylesXml(layout)
   return storedZip([
     part('[Content_Types].xml', CONTENT_TYPES_XML),
     part('_rels/.rels', ROOT_RELS_XML),
     part('xl/workbook.xml', workbookXml(boardName)),
     part('xl/_rels/workbook.xml.rels', WORKBOOK_RELS_XML),
-    part('xl/styles.xml', STYLES_XML),
-    part('xl/worksheets/sheet1.xml', sheetXml(layout))
+    part('xl/styles.xml', styles.xml),
+    part('xl/worksheets/sheet1.xml', sheetXml(layout, styles.fillStyles))
   ])
 }

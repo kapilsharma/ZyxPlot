@@ -126,9 +126,11 @@ export function obsidianModule(): Record<string, unknown> {
     addItem(fn: (i: unknown) => void): this {
       const entry: StubMenuEntry = { title: '', checked: null, disabled: false, click: () => {} }
       const setters: Record<string, (v: never) => unknown> = {
-        setTitle: (s: string) => {
-          entry.title = s
-          this.items.push(s)
+        // A title can be a fragment (a colour swatch and its name, #38): keep its text.
+        setTitle: (s: string | DocumentFragment) => {
+          const text = typeof s === 'string' ? s : (s.textContent ?? '')
+          entry.title = text
+          this.items.push(text)
         },
         setChecked: (c: boolean | null) => (entry.checked = c),
         setDisabled: (d: boolean) => (entry.disabled = d),

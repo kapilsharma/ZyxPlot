@@ -274,6 +274,7 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
       'Copy web link',
       'Status…',
       'Complete…',
+      'Colour…',
       'Choose image…',
       hoverItem,
       'Delete card'
@@ -319,6 +320,56 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     await vi.waitFor(() => expect(noteOf().hover).toBeUndefined())
     expect(icon()).toBeNull()
     expect((await api.getNote(store.root, data.board.id, noteId)).body).toBe(body)
+    unsub()
+    grid.destroy()
+  })
+
+  it('draws a card’s colour and sets it from its right-click menu (#38)', async () => {
+    const data = store.board(null)!
+    const host = document.createElement('div')
+    const grid = new BoardGrid(host, gridHost(store, []), new BoardUi())
+    const unsub = store.subscribe(() => grid.setData(store.board(null)))
+    const first = data.board.cards[0]
+    const noteOf = () => store.board(null)!.notes.find((n) => n.uid === first.noteUid)!
+    const cardEl = (): HTMLElement => {
+      const title = noteOf().title
+      return [...host.querySelectorAll<HTMLElement>('.board-card')].find((c) => c.textContent?.includes(title))!
+    }
+    // Two notes, one named colour and one hex, set in the data as a note property would be.
+    const second = data.board.cards[1]
+    const coloured = {
+      ...data,
+      notes: data.notes.map((n) => (n.uid === first.noteUid ? { ...n, color: 'green' } : n.uid === second.noteUid ? { ...n, color: '#1a237e' } : n))
+    }
+    grid.setData(coloured)
+    expect(cardEl().classList.contains('zyx-color-green')).toBe(true)
+    const hexCard = host.querySelector<HTMLElement>('.board-card.has-color:not(.zyx-tint)')!
+    expect(hexCard.style.getPropertyValue('--card-bg')).toBe('#1a237e')
+    expect(hexCard.style.color).toBe('rgb(245, 245, 245)')
+    grid.setData(data)
+    expect(host.querySelectorAll('.board-card.has-color').length).toBe(0)
+
+    // Colour… opens a second menu; picking Blue saves it on the note.
+    type Shown = { entries: { title: string; checked: boolean | null; click: () => void }[] }
+    const shown = (Menu as unknown as { shown: Shown[] }).shown
+    cardEl().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }))
+    const menu = shown.at(-1)!
+    menu.entries.find((e) => e.title === 'Colour…')!.click()
+    await vi.waitFor(() => expect(shown.at(-1)).not.toBe(menu))
+    const colours = shown.at(-1)!
+    expect(colours.entries.map((e) => e.title)).toEqual(['No colour', 'Red', 'Orange', 'Yellow', 'Green', 'Cyan', 'Blue', 'Purple', 'Pink', 'Grey', 'Custom colour…'])
+    colours.entries.find((e) => e.title === 'Blue')!.click()
+    await vi.waitFor(() => expect(noteOf().color).toBe('blue'))
+    expect(cardEl().classList.contains('zyx-color-blue')).toBe(true)
+
+    // Ticked where it is now; No colour clears it.
+    cardEl().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 5, clientY: 5 }))
+    const again = shown.at(-1)!
+    again.entries.find((e) => e.title === 'Colour…')!.click()
+    await vi.waitFor(() => expect(shown.at(-1)).not.toBe(again))
+    expect(shown.at(-1)!.entries.filter((e) => e.checked).map((e) => e.title)).toEqual(['Blue'])
+    shown.at(-1)!.entries.find((e) => e.title === 'No colour')!.click()
+    await vi.waitFor(() => expect(noteOf().color).toBeUndefined())
     unsub()
     grid.destroy()
   })
