@@ -25,6 +25,7 @@ import type { ProjectStore } from '../store'
 import { askText, confirmAction } from '../ui/prompt'
 import { el } from '../ui/dom'
 import { ProjectView } from './projectView'
+import { distance, midpoint, pinchCamera, type PinchStart } from './pinch'
 import { addLinkItems } from '../ui/linkMenu'
 
 export const FAMILY_VIEW = 'zyx-plot-family'
@@ -429,6 +430,11 @@ class TreeCanvas {
   private props!: CanvasProps
   private viewport: HTMLElement | null = null
   private camera = { x: 0, y: 0, k: 1 }
+  /** Fingers on the canvas, for pinch to zoom (#48). */
+  private touches = new Map<number, Point>()
+  private pinch: PinchStart | null = null
+  /** After a pinch, the finger still down does nothing until it lifts. */
+  private pinchDone = false
   private cameraViewId: string | null = null
   private selected: string | null = null
   private selectedEdge: string | null = null
@@ -733,7 +739,35 @@ class TreeCanvas {
 
   // ── Pointer handling (pan, node drag, edge bends) ──
 
+  /** A finger's position in the viewport. */
+  private touchPoint(e: PointerEvent): Point {
+    const rect = this.viewport!.getBoundingClientRect()
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top }
+  }
+
   private onPointerDown(e: PointerEvent): void {
+    if (e.pointerType === 'touch' && this.viewport) {
+      this.touches.set(e.pointerId, this.touchPoint(e))
+      // A second finger: pinch to zoom (#48). Whatever the first one started stops.
+      if (this.touches.size === 2) {
+        const [a, b] = [...this.touches.values()]
+        this.pan = null
+        this.drag = null
+        this.preview = null
+        this.edgeDrag = null
+        this.edgePreview = null
+        this.viewport.removeClass('panning')
+        this.pinch = { camera: { ...this.camera }, mid: midpoint(a, b), dist: distance(a, b) }
+        // Keep getting this finger's moves if it leaves the canvas; not needed for the pinch itself.
+        try {
+          this.viewport.setPointerCapture(e.pointerId)
+        } catch {
+          // A pointer the browser no longer tracks.
+        }
+        return
+      }
+      if (this.touches.size > 2 || this.pinchDone) return
+    }
     if (e.button !== 0 || !this.layout || !this.viewport) return
     const target = e.target as Element
     if (target.closest?.('.selection-bars')) return
@@ -793,6 +827,13 @@ class TreeCanvas {
   }
 
   private onPointerMove(e: PointerEvent): void {
+    if (this.pinch && this.touches.has(e.pointerId)) {
+      this.touches.set(e.pointerId, this.touchPoint(e))
+      const [a, b] = [...this.touches.values()]
+      this.camera = pinchCamera(this.pinch, midpoint(a, b), distance(a, b), MIN_ZOOM, MAX_ZOOM)
+      this.schedule()
+      return
+    }
     const k = this.camera.k
     if (this.edgeDrag) {
       const d = this.edgeDrag
@@ -825,6 +866,21 @@ class TreeCanvas {
   private endPointer(e: PointerEvent): void {
     const vp = this.viewport
     if (vp?.hasPointerCapture(e.pointerId)) vp.releasePointerCapture(e.pointerId)
+    if (e.pointerType === 'touch') {
+      this.touches.delete(e.pointerId)
+      if (this.pinch) {
+        if (this.touches.size < 2) {
+          this.pinch = null
+          this.pinchDone = this.touches.size > 0
+          this.persistCamera()
+        }
+        return
+      }
+      if (this.pinchDone) {
+        this.pinchDone = this.touches.size > 0
+        return
+      }
+    }
     const { view, saveView, graph } = this.props
     if (this.edgeDrag) {
       const d = this.edgeDrag

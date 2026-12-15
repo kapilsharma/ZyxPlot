@@ -5,7 +5,7 @@ import type { NewCardInput } from '@shared/ipc'
 import { cardStatuses } from '@shared/cardStatus'
 import type { CardMenuPatch } from '@shared/cardMenu'
 import { manuscriptLevel } from '@shared/manuscript'
-import { rowLabel } from '@shared/project'
+import { rowLabel, timelineLevelLabels } from '@shared/project'
 import { stepZoom } from '@shared/menu'
 import { moveAfter, moveBefore } from '@renderer/lib/reorder'
 import { boardTabTitle } from './boardTab'
@@ -21,7 +21,8 @@ import {
 import { api } from '../../storyline/preload'
 import type ZyxPlotPlugin from '../main'
 import type { ProjectStore } from '../store'
-import { askBoard, askHoverText, askText, confirmAction } from '../ui/prompt'
+import { askBoard, askCardPlace, askHoverText, askText, confirmAction } from '../ui/prompt'
+import { movedBoard } from './moves'
 import { el } from '../ui/dom'
 import { BoardGrid, type GridHost, type GridTarget } from './boardGrid'
 import type { ResolvedItem } from '../deepLink'
@@ -236,6 +237,11 @@ export class BoardView extends ItemView {
             e.preventDefault()
             const m = new Menu()
             m.addItem((i) => i.setTitle('Edit board…').setIcon('pencil').onClick(() => void this.editBoard(b)))
+            // Reorder without dragging (#48), as dragging the tab does.
+            const left = movedBoard(ids, b.id, -1)
+            const right = movedBoard(ids, b.id, 1)
+            m.addItem((i) => i.setTitle('Move left').setIcon('arrow-left').setDisabled(!left || store.readOnly).onClick(() => left && void store.mutate((root) => api.reorderBoards(root, left))))
+            m.addItem((i) => i.setTitle('Move right').setIcon('arrow-right').setDisabled(!right || store.readOnly).onClick(() => right && void store.mutate((root) => api.reorderBoards(root, right))))
             m.addItem((i) => i.setTitle('Delete').setIcon('trash').setWarning(true).onClick(() => void this.deleteBoard(b)))
             m.addSeparator()
             addLinkItems(m, (how) => void this.plugin.links.copyLink(store.root, b.id, { kind: 'board' }, how), { heading: false })
@@ -479,6 +485,16 @@ export class BoardView extends ItemView {
         this.plugin.prefs.swappedHeaderWidths = widths
         // Saving redraws every board tab, this one included.
         void this.plugin.saveSettings()
+      },
+      chooseCardPlace: (opts) => {
+        const project = this.store?.snapshot?.project
+        const levels = project ? timelineLevelLabels(project) : ['Column']
+        return askCardPlace(this.app, {
+          ...opts,
+          title: 'Move card',
+          rowWord: project ? rowLabel(project) : 'Row',
+          colWord: levels[levels.length - 1] ?? 'Column'
+        })
       },
       copyLink: (boardId, target, how) => this.store && void this.plugin.links.copyLink(this.store.root, boardId, target, how),
       resolveAsset: (boardId, src) => this.app.vault.adapter.getResourcePath(join(this.root ?? '', 'boards', boardId, src)),

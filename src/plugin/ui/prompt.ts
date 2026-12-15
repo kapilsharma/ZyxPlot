@@ -216,3 +216,63 @@ export function confirmAction(
     modal.open()
   })
 }
+
+/**
+ * Where to move a card (#48): a row and the column it starts at, picked from
+ * lists, for screens where it can't be dragged. Resolves null on Cancel.
+ */
+export function askCardPlace(
+  app: App,
+  opts: {
+    title: string
+    rowWord: string
+    colWord: string
+    rows: { id: string; label: string }[]
+    cols: { id: string; label: string }[]
+    row: string
+    col: string
+  }
+): Promise<{ row: string; col: string } | null> {
+  return new Promise((resolve) => {
+    let done = false
+    const finish = (v: { row: string; col: string } | null): void => {
+      if (done) return
+      done = true
+      resolve(v)
+    }
+    const modal = new (class extends Modal {
+      override onOpen(): void {
+        this.setTitle(opts.title)
+        this.modalEl.addClass('zyx-plot', 'zyx-form')
+        let row = opts.row
+        let col = opts.col
+        new Setting(this.contentEl).setName(opts.rowWord).addDropdown((d) => {
+          for (const r of opts.rows) d.addOption(r.id, r.label)
+          d.selectEl.addClass('zyx-move-row')
+          d.setValue(row).onChange((v) => (row = v))
+        })
+        new Setting(this.contentEl).setName(`Starts at ${opts.colWord.toLowerCase()}`).addDropdown((d) => {
+          for (const c of opts.cols) d.addOption(c.id, c.label)
+          d.selectEl.addClass('zyx-move-col')
+          d.setValue(col).onChange((v) => (col = v))
+        })
+        new Setting(this.contentEl)
+          .addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
+          .addButton((b) =>
+            b
+              .setButtonText('Move')
+              .setCta()
+              .onClick(() => {
+                finish({ row, col })
+                this.close()
+              })
+          )
+      }
+      override onClose(): void {
+        finish(null)
+        this.contentEl.empty()
+      }
+    })(app)
+    modal.open()
+  })
+}

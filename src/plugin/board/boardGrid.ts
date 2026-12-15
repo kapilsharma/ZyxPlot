@@ -8,6 +8,7 @@ import { findCardStatus } from '@shared/cardStatus'
 import { cardImageActions, cardMenuGroups, type CardMenuGroup, type CardMenuPatch } from '@shared/cardMenu'
 import { MANUSCRIPT_ROW_ID, cellKey, isManuscriptCard } from '@shared/manuscript'
 import {
+  boardMembers,
   buildBoardLayout,
   columnWindow,
   imageCardHeight,
@@ -29,6 +30,7 @@ import { el, rafThrottle } from '../ui/dom'
 import { hideCardHoverTip, showCardHoverTip } from '../ui/hoverTip'
 import type { BoardUi } from './boardUi'
 import { offsets, slotSizes, swapStyle } from './swap'
+import { movedCard, movedRow } from './moves'
 import { CARD_COLOR_NAMES, normalizeCardColor, parseCardColor, textOn } from '../cardColor'
 import { colorTitle } from '../ui/colorSwatch'
 import type { LinkTarget } from '../deepLink'
@@ -93,6 +95,11 @@ export interface GridHost {
   swappedHeadWidth(boardId: string): number | undefined
   /** Save it (null: back to the default). */
   saveSwappedHeadWidth(boardId: string, width: number | null): void
+  /**
+   * Ask where to move a card (#48): one of `rows`, starting at one of `cols`.
+   * Null when cancelled.
+   */
+  chooseCardPlace(opts: { rows: { id: string; label: string }[]; cols: { id: string; label: string }[]; row: string; col: string }): Promise<{ row: string; col: string } | null>
   /** Copy a link to a card, column, column group or character (#37). */
   copyLink(boardId: string, target: LinkTarget, how: CopyHow): void
   /** A URL for a board asset (`assets/<file>`). */
@@ -1224,12 +1231,7 @@ export class BoardGrid {
     const card = this.board.cards.find((c) => c.id === cardId)
     if (!card) return
     const fullOrder = orderedColumnIds(this.data!.timeline, this.data!.colGroups)
-    const a = fullOrder.indexOf(card.colStart)
-    const b = fullOrder.indexOf(card.colEnd)
-    const width = Math.abs(b - a)
-    const startPos = fullOrder.indexOf(hit.col)
-    const endPos = Math.min(fullOrder.length - 1, startPos + width)
-    this.host.updateCard(this.board.id, { ...card, rowId: hit.row, colStart: hit.col, colEnd: fullOrder[endPos] })
+    this.host.updateCard(this.board.id, movedCard(card, hit.row, hit.col, fullOrder))
   }
 
   private beginResize(e: PointerEvent, card: Card, edge: 'start' | 'end'): void {
@@ -1407,6 +1409,10 @@ export class BoardGrid {
               )
           )
         }
+        // Move it without dragging (#48): drag doesn't work with touch on mobile.
+        if (!isManuscriptCard(card)) {
+          menu.addItem((i) => i.setTitle('Move card…').setIcon('move').onClick(() => void this.moveCardByMenu(card)))
+        }
         // Hover text (#13): Zyx Plot has no note form, so set it from here.
         menu.addItem((i) =>
           i
@@ -1441,6 +1447,25 @@ export class BoardGrid {
     addLinkItems(menu, (how) => this.host.copyLink(this.board.id, target, how))
   }
 
+  /** Move a card to a row and column picked from lists (#48). */
+  private async moveCardByMenu(card: Card): Promise<void> {
+    const data = this.data!
+    const order = orderedColumnIds(data.timeline, data.colGroups)
+    const unitOf = new Map(data.timeline.map((u) => [u.id, u]))
+    const groupOf = new Map(data.colGroups.map((g) => [g.id, g]))
+    // A column's label with its groups before it: "Part One › 3 — The Castle Closes".
+    const path = (id: string): string => {
+      const unit = unitOf.get(id)!
+      const labels = [unit.label]
+      for (let g = unit.parent ? groupOf.get(unit.parent) : undefined; g; g = g.parent ? groupOf.get(g.parent) : undefined) labels.unshift(g.label)
+      return labels.join(' › ')
+    }
+    const rows = boardMembers(data.board, data.characters).map((c) => ({ id: c.id, label: c.name }))
+    const place = await this.host.chooseCardPlace({ rows, cols: order.map((id) => ({ id, label: path(id) })), row: card.rowId, col: card.colStart })
+    if (!place || (place.row === card.rowId && place.col === card.colStart)) return
+    this.host.updateCard(this.board.id, movedCard(card, place.row, place.col, order))
+  }
+
   private openColGroupMenu(e: MouseEvent, groupId: string): void {
     const menu = new Menu()
     menu.addItem((i) => i.setTitle('Open note').setIcon('file-text').onClick(() => this.host.openEntityNote(this.board.id, 'colgroup', groupId)))
@@ -1456,6 +1481,12 @@ export class BoardGrid {
       menu.showAtMouseEvent(e)
       return
     }
+    menu.addSeparator()
+    // Reorder without dragging (#48), as dragging the header does.
+    const up = movedRow(this.board, this.data!.characters, char.id, -1)
+    const down = movedRow(this.board, this.data!.characters, char.id, 1)
+    menu.addItem((i) => i.setTitle('Move up').setIcon('arrow-up').setDisabled(!up).onClick(() => up && this.save(up)))
+    menu.addItem((i) => i.setTitle('Move down').setIcon('arrow-down').setDisabled(!down).onClick(() => down && this.save(down)))
     menu.addSeparator()
     menu.addItem((i) => i.setTitle('Hide row').setIcon('eye-off').onClick(() => this.save({ ...this.board, hiddenRows: [...this.board.hiddenRows, char.id] })))
     menu.addItem((i) =>

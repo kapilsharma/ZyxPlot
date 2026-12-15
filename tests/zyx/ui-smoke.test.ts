@@ -59,6 +59,8 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
     },
     editHoverText: (boardId, noteId) => opened.push(`hover:${boardId}/${noteId}`),
     openEntityNote: (_b, kind, id) => opened.push(`${kind}:${id}`),
+    // Moves to the last row, starting at the last column (#48).
+    chooseCardPlace: async (opts) => ({ row: opts.rows[opts.rows.length - 1].id, col: opts.cols[opts.cols.length - 1].id }),
     swappedHeadWidth: () => undefined,
     saveSwappedHeadWidth: (_b, w) => opened.push(`head-width:${w}`),
     copyLink: (_b, target, how) => opened.push(`copy:${how}:${JSON.stringify(target)}`),
@@ -276,6 +278,7 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
       'Complete…',
       'Colour…',
       'Choose image…',
+      'Move card…',
       hoverItem,
       'Delete card'
     ])
@@ -320,6 +323,34 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     await vi.waitFor(() => expect(noteOf().hover).toBeUndefined())
     expect(icon()).toBeNull()
     expect((await api.getNote(store.root, data.board.id, noteId)).body).toBe(body)
+    unsub()
+    grid.destroy()
+  })
+
+  it('moves a card with Move card…, without dragging (#48)', async () => {
+    const data = store.board(null)!
+    const host = document.createElement('div')
+    let chosen: { row: string; col: string } | null = null
+    const gh: GridHost = {
+      ...gridHost(store, []),
+      chooseCardPlace: async (opts) => (chosen = { row: opts.rows[opts.rows.length - 1].id, col: opts.cols[opts.cols.length - 1].id })
+    }
+    const grid = new BoardGrid(host, gh, new BoardUi())
+    const unsub = store.subscribe(() => grid.setData(store.board(null)))
+    grid.setData(data)
+    const card = data.board.cards.find((c) => !c.cell)!
+    const title = data.notes.find((n) => n.uid === card.noteUid)!.title
+    const cardEl = [...host.querySelectorAll<HTMLElement>('.board-card')].find((c) => c.textContent?.includes(title))!
+    type Shown = { entries: { title: string; click: () => void }[] }
+    const shown = (Menu as unknown as { shown: Shown[] }).shown
+    cardEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    shown.at(-1)!.entries.find((e) => e.title === 'Move card…')!.click()
+    // Picked: the last row and the last column, where the span is cut short to one column.
+    await vi.waitFor(() => expect(chosen).not.toBeNull())
+    await vi.waitFor(() => {
+      const moved = store.board(null)!.board.cards.find((c) => c.id === card.id)!
+      expect(moved).toMatchObject({ rowId: chosen!.row, colStart: chosen!.col, colEnd: chosen!.col })
+    })
     unsub()
     grid.destroy()
   })

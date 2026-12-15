@@ -914,6 +914,9 @@
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  /* The tree pans and pinch-zooms itself (#48): the browser mustn't take the
+     touch for a page scroll or zoom, or the pointer events stop. */
+  touch-action: none;
   cursor: grab;
   background: var(--bg);
 }
@@ -1959,4 +1962,68 @@
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+}
+
+/* ── Touch screens (#48) ──
+   Fingers are wider than a mouse pointer: the edges you drag get a wider grip
+   on a coarse pointer, and nothing changes on desktop. */
+@media (pointer: coarse) {
+  .zyx-plot .resize-handle {
+    width: 18px;
+  }
+  .zyx-plot .resize-handle.left {
+    left: -6px;
+  }
+  .zyx-plot .resize-handle.right {
+    right: -6px;
+  }
+  .zyx-plot .board-grid.swapped .resize-handle {
+    width: auto;
+    height: 18px;
+  }
+  .zyx-plot .board-grid.swapped .resize-handle.left {
+    left: 0;
+    top: -6px;
+  }
+  .zyx-plot .board-grid.swapped .resize-handle.right {
+    right: 0;
+    bottom: -6px;
+  }
+  .zyx-plot .header-resize {
+    right: -11px;
+    width: 22px;
+  }
+  .zyx-plot .header-resize::after {
+    left: 10px;
+  }
+}
+
+/* ── Narrow panes and phones (#48) ──
+   The Characters and Chapters tabs put a list, a form and (for characters) the
+   note side by side. In a narrow pane they stack, the list kept short so the
+   form is close by. A container query, so a narrow pane on desktop gets it too. */
+.zyx-plot.zyx-project-view {
+  container-type: inline-size;
+}
+@container (max-width: 640px) {
+  .zyx-plot .editor-layout,
+  .zyx-plot .editor-layout.character-layout {
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+  }
+  .zyx-plot .editor-layout > * {
+    flex: none;
+    overflow: visible;
+  }
+  .zyx-plot .entity-list {
+    max-height: 40vh;
+    overflow: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .zyx-plot .character-notes {
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
 }
