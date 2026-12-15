@@ -12,6 +12,7 @@ import { api } from '../../src/storyline/preload'
 import { ProjectStore } from '../../src/plugin/store'
 import { BoardGrid, type GridHost } from '../../src/plugin/board/boardGrid'
 import { BoardUi } from '../../src/plugin/board/boardUi'
+import { CalendarBoard } from '../../src/plugin/board/calendarBoard'
 import { renderFilterBar } from '../../src/plugin/board/filterBar'
 import { CharactersView } from '../../src/plugin/views/charactersView'
 import { TimelineView } from '../../src/plugin/views/timelineView'
@@ -62,6 +63,7 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
     calendars: () => store.calendars,
     dateCalendars: () => [],
     editCardDate: (boardId, noteId) => opened.push(`date:${boardId}/${noteId}`),
+    hideCalendarRows: () => false,
     // Moves to the last row, starting at the last column (#48).
     chooseCardPlace: async (opts) => ({ row: opts.rows[opts.rows.length - 1].id, col: opts.cols[opts.cols.length - 1].id }),
     swappedHeadWidth: () => undefined,
@@ -445,6 +447,47 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     const noteId = data.notes.find((n) => n.uid === first.noteUid)!.id
     expect(opened.at(-1)).toBe(`date:${data.board.id}/${noteId}`)
     grid.destroy()
+  })
+
+  it('draws the calendar view: rulers, bars, points and the Not dated tray, either way round (#60)', () => {
+    const opened: string[] = []
+    const data = store.board(null)!
+    const [first, second] = data.board.cards
+    const dated = {
+      ...data,
+      notes: data.notes.map((n) => (n.uid === first.noteUid ? { ...n, date: '85000 BC', end: '84750 BC' } : n.uid === second.noteUid ? { ...n, date: '72157 BC' } : n))
+    }
+    const host = document.createElement('div')
+    const calendars = [{ name: 'Visok', short: 'VC', start: '376640 BC', yearLength: 20 }]
+    const cal = new CalendarBoard(host, {
+      readOnly: false,
+      calendars: () => calendars,
+      statuses: () => cardStatuses(store.snapshot!.project),
+      prefs: () => ({ on: true }),
+      savePrefs: () => {},
+      saveBoard: () => {},
+      openNote: (_b, id) => opened.push(id),
+      editCardDate: (_b, id) => opened.push(`date:${id}`)
+    }, new BoardUi())
+    for (const swapped of [false, true]) {
+      cal.setData(dated, swapped)
+      expect(host.querySelector('.zyx-cal')!.classList.contains('swapped')).toBe(swapped)
+      // Two rulers, Gregorian and Visok, each with ticks.
+      expect([...host.querySelectorAll('.zyx-cal-ruler-name')].map((e) => e.textContent)).toEqual(['Gregorian', 'VC'])
+      expect(host.querySelectorAll('.zyx-cal-tick').length).toBeGreaterThan(2)
+      // The span is a bar, the single year a point; every other card waits in the tray.
+      expect(host.querySelectorAll('.zyx-cal-item.is-bar')).toHaveLength(1)
+      expect(host.querySelectorAll('.zyx-cal-item.is-point')).toHaveLength(1)
+      const undated = data.board.cards.filter((c) => c.rowId !== '@manuscript').length - 2
+      expect(host.querySelector('.zyx-cal-tray-label')!.textContent).toBe(`Not dated (${undated})`)
+    }
+    // A click opens the card's note.
+    host.querySelector<HTMLElement>('.zyx-cal-item.is-bar')!.click()
+    expect(opened.at(-1)).toBe(data.notes.find((n) => n.uid === first.noteUid)!.id)
+    // No dates at all (no cards, no births or deaths): a hint instead of an empty axis.
+    cal.setData({ ...data, characters: data.characters.map((c) => ({ ...c, birthday: undefined, died: undefined })) }, false)
+    expect(host.querySelector('.zyx-cal-empty')).not.toBeNull()
+    cal.destroy()
   })
 
   it('chooses, changes and removes a card’s image from its right-click menu (StoryLine #235)', async () => {

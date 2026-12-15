@@ -34,6 +34,8 @@ const CHARACTER_KNOWN_KEYS = [
   'tags',
   'group',
   'rowKind',
+  // Zyx Plot #60
+  'calendarRow',
   // family
   'family',
   'gender',
@@ -150,6 +152,8 @@ export function frontmatterToCharacter(data: Record<string, unknown>, id: string
   // Only `plot` is meaningful; anything else (including the default `character`)
   // is left absent so a people file round-trips byte-identical.
   if (data.rowKind === 'plot') char.rowKind = 'plot'
+  // Zyx Plot #60: only a plot row can be a calendar row.
+  if (char.rowKind === 'plot' && data.calendarRow === true) char.calendarRow = true
   const tags = asStringArray(data.tags)
   if (tags) char.tags = tags
 
@@ -196,6 +200,7 @@ export function characterToFrontmatter(c: Character): Record<string, unknown> {
     ...(c.species !== undefined ? { species: c.species } : {}),
     ...(c.group !== undefined ? { group: c.group } : {}),
     ...(c.rowKind === 'plot' ? { rowKind: 'plot' } : {}),
+    ...(c.rowKind === 'plot' && c.calendarRow ? { calendarRow: true } : {}),
     ...(c.tags?.length ? { tags: c.tags } : {}),
     ...(c.family ? { family: c.family } : {}),
     ...(c.gender ? { gender: c.gender } : {}),

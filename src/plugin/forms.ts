@@ -176,17 +176,28 @@ export function renderCharacterForm(
           )
       }
       new Setting(body).setName('Colour').addColorPicker((p) => p.setValue(c.colour).onChange((v) => (c.colour = v)))
+      // #60: Calendar is a plot row with `calendarRow: true`, so StoryLine still sees a plot row.
+      const kind = c.rowKind === 'plot' ? (c.calendarRow ? 'calendar' : 'plot') : 'character'
       new Setting(body)
         .setName('Row type')
-        .setDesc(isPlot ? 'A plot row is a planning thread (an arc, the stakes, the mystery), not a person. It sits above the character rows and stays off the family tree.' : '')
+        .setDesc(
+          kind === 'calendar'
+            ? 'A calendar row holds periods (eras, books, wars) dated with Date…. It sits at the top of the board, above the plot rows, and stays off the family tree.'
+            : isPlot
+              ? 'A plot row is a planning thread (an arc, the stakes, the mystery), not a person. It sits above the character rows and stays off the family tree.'
+              : ''
+        )
         .addDropdown((d) =>
           d
             .addOption('character', 'Character')
             .addOption('plot', 'Plot (planning thread)')
-            .setValue(c.rowKind ?? 'character')
+            .addOption('calendar', 'Calendar (periods)')
+            .setValue(kind)
             .onChange((v) => {
-              if (v === 'plot') c.rowKind = 'plot'
-              else delete c.rowKind
+              if (v === 'character') delete c.rowKind
+              else c.rowKind = 'plot'
+              if (v === 'calendar') c.calendarRow = true
+              else delete c.calendarRow
               draw()
             })
         )
@@ -373,6 +384,7 @@ function toCharacter(c: Character, customRows: Array<{ key: string; value: strin
   if (Object.keys(custom).length) out.custom = custom
   if (c.rowKind === 'plot') {
     out.rowKind = 'plot'
+    if (c.calendarRow) out.calendarRow = true
     return out
   }
   if (c.role) out.role = c.role

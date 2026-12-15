@@ -37,6 +37,7 @@ import type { LinkTarget } from '../deepLink'
 import { addLinkItems, type CopyHow } from '../ui/linkMenu'
 import type { Calendar } from '../../core/calendars'
 import { cardDateLine, cardSpan, spanLines, storedDateProblems } from '../../core/dates'
+import { withCalendarRowsHidden } from '../../core/calendarLayout'
 
 /**
  * The plot grid: a port of StoryLine's BoardGrid.tsx to plain TypeScript.
@@ -99,6 +100,8 @@ export interface GridHost {
   dateCalendars(boardId: string): string[]
   /** Open the Date form for a card's note (#59). */
   editCardDate(boardId: string, noteId: string): void
+  /** Whether this board hides its calendar rows (#60), on the grid as on the calendar view. */
+  hideCalendarRows(boardId: string): boolean
   /** A swapped board's chapter-column width (#43), saved in Zyx Plot's settings; undefined for the default. */
   swappedHeadWidth(boardId: string): number | undefined
   /** Save it (null: back to the default). */
@@ -374,10 +377,12 @@ export class BoardGrid {
       this.ui.progressFilter
     )
     const p = this.preview
-    if (!p) return filtered
+    // #60: calendar rows hidden on this board (a Zyx Plot setting, not in board.json).
+    const shown = this.host.hideCalendarRows(board.id) ? withCalendarRowsHidden(filtered, this.data!.characters) : filtered
+    if (!p) return shown
     return {
-      ...filtered,
-      cards: filtered.cards.map((c) => (c.id === p.cardId ? { ...c, colStart: p.colStart, colEnd: p.colEnd } : c))
+      ...shown,
+      cards: shown.cards.map((c) => (c.id === p.cardId ? { ...c, colStart: p.colStart, colEnd: p.colEnd } : c))
     }
   }
 
@@ -395,7 +400,8 @@ export class BoardGrid {
       this.ui.colFilter,
       this.ui.statusFilter,
       this.ui.progressFilter,
-      this.host.statuses().map((s) => s.id).join('\n')
+      this.host.statuses().map((s) => s.id).join('\n'),
+      this.host.hideCalendarRows(d.board.id)
     ]
     if (this.layout && key.every((k, i) => k === this.layoutKey[i])) return this.layout
     this.layoutKey = key

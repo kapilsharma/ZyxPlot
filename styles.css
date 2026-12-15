@@ -1927,16 +1927,16 @@
    readable. A hex colour is set inline, with its text colour. The border stays
    the character's colour. (The same tint, with fixed colours, is in
    src/plugin/cardColor.ts for the published site and Excel.) */
-.zyx-plot .board-card.zyx-color-red { --zyx-tint: var(--color-red, #e93147); }
-.zyx-plot .board-card.zyx-color-orange { --zyx-tint: var(--color-orange, #ec7500); }
-.zyx-plot .board-card.zyx-color-yellow { --zyx-tint: var(--color-yellow, #e0ac00); }
-.zyx-plot .board-card.zyx-color-green { --zyx-tint: var(--color-green, #08b94e); }
-.zyx-plot .board-card.zyx-color-cyan { --zyx-tint: var(--color-cyan, #00bfbc); }
-.zyx-plot .board-card.zyx-color-blue { --zyx-tint: var(--color-blue, #086ddd); }
-.zyx-plot .board-card.zyx-color-purple { --zyx-tint: var(--color-purple, #7852ee); }
-.zyx-plot .board-card.zyx-color-pink { --zyx-tint: var(--color-pink, #d53984); }
-.zyx-plot .board-card.zyx-color-grey { --zyx-tint: var(--color-base-50, #8a8a8a); }
-.zyx-plot .board-card.zyx-tint {
+.zyx-plot :is(.board-card, .zyx-cal-item).zyx-color-red { --zyx-tint: var(--color-red, #e93147); }
+.zyx-plot :is(.board-card, .zyx-cal-item).zyx-color-orange { --zyx-tint: var(--color-orange, #ec7500); }
+.zyx-plot :is(.board-card, .zyx-cal-item).zyx-color-yellow { --zyx-tint: var(--color-yellow, #e0ac00); }
+.zyx-plot :is(.board-card, .zyx-cal-item).zyx-color-green { --zyx-tint: var(--color-green, #08b94e); }
+.zyx-plot :is(.board-card, .zyx-cal-item).zyx-color-cyan { --zyx-tint: var(--color-cyan, #00bfbc); }
+.zyx-plot :is(.board-card, .zyx-cal-item).zyx-color-blue { --zyx-tint: var(--color-blue, #086ddd); }
+.zyx-plot :is(.board-card, .zyx-cal-item).zyx-color-purple { --zyx-tint: var(--color-purple, #7852ee); }
+.zyx-plot :is(.board-card, .zyx-cal-item).zyx-color-pink { --zyx-tint: var(--color-pink, #d53984); }
+.zyx-plot :is(.board-card, .zyx-cal-item).zyx-color-grey { --zyx-tint: var(--color-base-50, #8a8a8a); }
+.zyx-plot :is(.board-card, .zyx-cal-item).zyx-tint {
   --card-bg: color-mix(in srgb, var(--zyx-tint) 22%, var(--background-primary));
   --card-bg-expanded: color-mix(in srgb, var(--zyx-tint) 22%, var(--background-secondary-alt));
 }
@@ -2094,4 +2094,300 @@
 }
 .zyx-plot .zyx-date-problem .setting-item-description {
   color: var(--text-error);
+}
+
+/* ── Calendar view (#60): the board drawn to scale in time ─────────────── */
+.zyx-plot .board-main.zyx-cal-on > .board-scroll {
+  display: none;
+}
+.zyx-plot .board-main:not(.zyx-cal-on) > .zyx-cal {
+  display: none;
+}
+.zyx-plot .zyx-cal {
+  /* A flex item of .board-main, as the grid's .board-scroll is: fill it, never push it wider. */
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.zyx-plot .zyx-cal-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+}
+.zyx-plot .zyx-cal-empty {
+  padding: var(--size-4-4);
+}
+.zyx-plot .zyx-cal-canvas {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+}
+.zyx-plot .zyx-cal.swapped .zyx-cal-canvas {
+  flex-direction: row;
+  height: max-content;
+}
+/* Rulers and calendar rows stay in view while the board scrolls. */
+.zyx-plot .zyx-cal-rulers {
+  display: flex;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--background-primary);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.zyx-plot .zyx-cal.swapped .zyx-cal-rulers {
+  flex-direction: column;
+  top: auto;
+  left: 0;
+  border-bottom: none;
+  border-right: 1px solid var(--background-modifier-border);
+}
+.zyx-plot .zyx-cal-pinned {
+  position: sticky;
+  top: var(--zyx-cal-pin-offset, 0);
+  z-index: 3;
+  background: var(--background-primary);
+  border-bottom: 2px solid var(--background-modifier-border);
+}
+.zyx-plot .zyx-cal.swapped .zyx-cal-pinned {
+  display: flex;
+  top: auto;
+  left: var(--zyx-cal-pin-offset, 0);
+  border-bottom: none;
+  border-right: 2px solid var(--background-modifier-border);
+}
+.zyx-plot .zyx-cal-line {
+  display: flex;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.zyx-plot .zyx-cal.swapped .zyx-cal-line {
+  flex-direction: column;
+  border-bottom: none;
+  border-right: 1px solid var(--background-modifier-border);
+}
+.zyx-plot .zyx-cal-head {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  padding: 0 var(--size-4-2);
+  overflow: hidden;
+  background: var(--background-secondary);
+  border-right: 1px solid var(--background-modifier-border);
+}
+.zyx-plot .zyx-cal.swapped .zyx-cal-head {
+  left: auto;
+  top: 0;
+  border-right: none;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.zyx-plot .zyx-cal-corner {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  padding: 0;
+  z-index: 5;
+}
+.zyx-plot .zyx-cal.swapped .zyx-cal-corner {
+  flex-direction: row;
+}
+.zyx-plot .zyx-cal-ruler-name {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 var(--size-4-2);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  color: var(--text-muted);
+}
+.zyx-plot .zyx-cal-line.is-group .zyx-cal-head,
+.zyx-plot .zyx-cal-line.is-group .zyx-cal-track {
+  background: var(--background-secondary-alt);
+}
+.zyx-plot .zyx-cal-group {
+  font-weight: var(--font-semibold);
+  white-space: nowrap;
+}
+.zyx-plot .zyx-cal-swatch {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--swatch);
+}
+.zyx-plot .zyx-cal-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-ui-small);
+}
+.zyx-plot .zyx-cal-line.is-calendar-row .zyx-cal-name {
+  font-weight: var(--font-semibold);
+}
+.zyx-plot .zyx-cal-track {
+  position: relative;
+  flex: none;
+}
+.zyx-plot .zyx-cal-tick {
+  position: absolute;
+  box-sizing: border-box;
+  padding-left: 3px;
+  border-left: 1px solid var(--background-modifier-border-hover);
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: visible;
+}
+.zyx-plot .zyx-cal.swapped .zyx-cal-tick {
+  padding: 1px 0 0 4px;
+  border-left: none;
+  border-top: 1px solid var(--background-modifier-border-hover);
+}
+/* A folded empty stretch: a hatched strip across every row. */
+.zyx-plot .zyx-cal-fold {
+  position: absolute;
+  background: repeating-linear-gradient(135deg, var(--background-modifier-border) 0 2px, transparent 2px 7px);
+  opacity: 0.6;
+}
+.zyx-plot .zyx-cal-fold-label {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  writing-mode: vertical-rl;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  background: var(--background-secondary);
+  cursor: help;
+}
+.zyx-plot .zyx-cal.swapped .zyx-cal-fold-label {
+  writing-mode: horizontal-tb;
+}
+/* A person's life, behind their cards. */
+.zyx-plot .zyx-cal-life {
+  position: absolute;
+  border-radius: 4px;
+  background: var(--background-modifier-hover);
+}
+.zyx-plot .zyx-cal-item {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  font-size: var(--font-ui-small);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.zyx-plot .zyx-cal-item.is-bar {
+  padding: 0 4px;
+  border: 1px solid var(--cal-colour);
+  border-left-width: 4px;
+  border-radius: 4px;
+  background: var(--card-bg, var(--background-primary));
+}
+.zyx-plot .zyx-cal.swapped .zyx-cal-item.is-bar {
+  align-items: flex-start;
+  padding: 2px 4px;
+  border-left-width: 1px;
+  border-top-width: 4px;
+}
+.zyx-plot .zyx-cal-item.is-point::before {
+  content: '';
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-left: 2px;
+  transform: rotate(45deg);
+  background: var(--cal-colour);
+  border: 1px solid var(--background-primary);
+}
+.zyx-plot .zyx-cal-item.is-point .zyx-cal-title {
+  margin-left: 6px;
+}
+.zyx-plot .zyx-cal-item.is-approx {
+  border-style: dashed;
+}
+.zyx-plot .zyx-cal-item.is-approx.is-point::before {
+  opacity: 0.6;
+}
+.zyx-plot .zyx-cal-item:hover {
+  z-index: 2;
+  filter: brightness(0.95);
+}
+.zyx-plot .zyx-cal-title {
+  overflow: visible;
+}
+/* Cards with no date: nothing goes missing. */
+.zyx-plot .zyx-cal-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-1);
+  padding: var(--size-4-2);
+  max-height: 25%;
+  overflow: auto;
+  flex: none;
+  border-top: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+}
+.zyx-plot .zyx-cal-tray-label {
+  flex: none;
+  white-space: nowrap;
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  color: var(--text-muted);
+}
+.zyx-plot .zyx-cal-chip {
+  font-size: var(--font-ui-smaller);
+}
+.zyx-plot .zyx-folds-input {
+  width: 100%;
+  font-family: var(--font-monospace);
+}
+.zyx-plot .zyx-cal-tray.zyx-hidden {
+  display: none;
+}
+.zyx-plot .zyx-cal-tray:not(.is-open) {
+  /* Folded to one line until opened: a board can have many cards without dates. */
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.zyx-plot .zyx-cal-tray-toggle {
+  flex: none;
+}
+/* A row group's name down its thin header column on a swapped board (#60). */
+.zyx-plot .zyx-cal-group-label {
+  position: sticky;
+  top: var(--size-4-2);
+  padding: var(--size-4-2) 0;
+  writing-mode: vertical-rl;
+  font-weight: var(--font-semibold);
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.zyx-plot .zyx-cal.swapped .zyx-cal-line.is-group .zyx-cal-head {
+  justify-content: center;
+  padding: 0;
+}
+/* On a swapped board a lane is a column: titles end with … inside it. */
+.zyx-plot .zyx-cal.swapped .zyx-cal-item {
+  overflow: hidden;
+}
+.zyx-plot .zyx-cal.swapped .zyx-cal-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
