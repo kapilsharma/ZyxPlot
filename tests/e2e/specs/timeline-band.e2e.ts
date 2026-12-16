@@ -84,6 +84,37 @@ describe('Timeline band', function () {
     await browser.waitUntil(async () => !(await browser.$('.workspace-leaf.mod-active .board-grid.swapped').isExisting()), { timeoutMsg: 'not swapped back' })
   })
 
+  it('hides and shows the band from the show/hide menu (#72)', async function () {
+    await toolbar('Show or hide rows')
+    const items = (): Promise<{ title: string; checked: boolean; label: boolean }[]> =>
+      browser.execute(() =>
+        [...document.querySelectorAll<HTMLElement>('.menu .menu-item')].map((e) => ({
+          title: e.querySelector('.menu-item-title')?.textContent?.trim() ?? '',
+          checked: !!e.querySelector('.menu-item-icon svg'),
+          label: e.classList.contains('is-label')
+        }))
+      )
+    await browser.waitUntil(async () => (await items()).length > 0, { timeoutMsg: 'no show/hide menu' })
+    const menu = await items()
+    if (SHOTS) await browser.saveScreenshot(`${SHOTS}/show-menu.png`)
+    expect(menu.find((i) => i.title === 'Timeline band')?.label).toBe(true)
+    expect(menu.find((i) => i.title === 'Calendar rows')?.checked).toBe(true)
+    await browser.execute(() => [...document.querySelectorAll<HTMLElement>('.menu .menu-item')].find((e) => e.textContent?.trim() === 'Calendar rows')!.click())
+    await browser.waitUntil(async () => (await bandState()).bandRows.length === 0, { timeoutMsg: 'the band stayed' })
+    const marked = await browser.execute(() => document.querySelector('.workspace-leaf.mod-active .zyx-show-menu')?.classList.contains('is-active'))
+    expect(marked).toBe(true)
+    await toolbar('Show or hide rows (some are hidden)')
+    await browser.waitUntil(
+      () => browser.execute(() => {
+        const e = [...document.querySelectorAll<HTMLElement>('.menu .menu-item')].find((x) => x.textContent?.trim() === 'Calendar rows')
+        e?.click()
+        return !!e
+      }),
+      { timeoutMsg: 'no Calendar rows item' }
+    )
+    await browser.waitUntil(async () => (await bandState()).bandRows.length === 1, { timeoutMsg: 'the band did not come back' })
+  })
+
   it('logs no errors', async function () {
     expect(await zyxErrors()).toEqual([])
   })

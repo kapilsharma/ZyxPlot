@@ -660,6 +660,34 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     expect(tabs.at(-1)).toBe('Settings')
     expect(c.querySelector('.project-head .tab.active')?.textContent).toBe('Boards')
     expect(c.querySelectorAll('.board-card').length).toBeGreaterThan(0)
+
+    // One show/hide menu (#72) instead of a button per kind of row. The example
+    // has no Manuscript, plot or calendar rows: nothing to switch, so no button.
+    for (const gone of ['📖', '📋', '👥', '⏳']) expect([...c.querySelectorAll('.board-toolbar button')].some((b) => b.textContent === gone)).toBe(false)
+    expect(c.querySelector('.board-toolbar .zyx-show-menu')).toBeNull()
+    // With a plot row there is something to switch.
+    const boardId = store.board(null)!.board.id
+    const first = store.board(null)!.characters[0]
+    await store.mutate((r) => api.saveCharacter(r, boardId, { ...first, rowKind: 'plot' }, false))
+    const button = (): HTMLButtonElement | null => c.querySelector<HTMLButtonElement>('.board-toolbar .zyx-show-menu')
+    await vi.waitFor(() => expect(button()).not.toBeNull())
+    type Shown = { entries: { title: string; checked: boolean | null; click: () => void }[] }
+    const shown = (Menu as unknown as { shown: Shown[] }).shown
+    button()!.click()
+    const entries = shown.at(-1)!.entries
+    expect(entries.map((e) => e.title)).toEqual(['Rows', 'Plot rows', 'Character rows'])
+    const plot = entries.find((e) => e.title === 'Plot rows')!
+    expect(plot.checked).toBe(true)
+    plot.click()
+    await vi.waitFor(() => expect(store.board(null)!.board.hidePlotRows).toBe(true))
+    // Hiding something marks the button, and the menu ticks it off.
+    await vi.waitFor(() => expect(button()?.classList.contains('is-active')).toBe(true))
+    button()!.click()
+    const again = shown.at(-1)!.entries.find((e) => e.title === 'Plot rows')!
+    expect(again.checked).toBe(false)
+    again.click()
+    await vi.waitFor(() => expect(store.board(null)!.board.hidePlotRows).toBeUndefined())
+    await store.mutate((r) => api.saveCharacter(r, boardId, first, false))
   })
 
   it('shows the selected character inline: properties and notes, no popup', () => {

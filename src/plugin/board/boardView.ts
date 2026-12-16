@@ -43,6 +43,7 @@ import { GREGORIAN, spanLines, spanPatch } from '../../core/dates'
 import { orderedLeaves } from '@shared/columns'
 import { DEFAULT_BREAKS } from '../../core/timeScale'
 import { CalendarBoard, type CalendarHost } from './calendarBoard'
+import { anyHidden, boardFlag, showSections, type ShowItem, type ShowSection } from './showMenu'
 import { FoldsModal } from '../views/calendarFolds'
 import { normalizeCalendarView, type CalendarViewPrefs } from '../settings'
 import { noteDateNotices, suggestColumn } from '../../core/boardDates'
@@ -263,6 +264,41 @@ export class BoardView extends ItemView {
   }
 
   /** The calendar view's own menu (#60): rulers, folding of empty stretches. */
+  /** The show/hide menu (#72): a checkbox per kind of row, under its section's heading. */
+  private openShowMenu(button: HTMLElement, board: Board, sections: ShowSection[]): void {
+    const m = new Menu()
+    sections.forEach((section, i) => {
+      if (i > 0) m.addSeparator()
+      m.addItem((it) => it.setTitle(section.label).setIsLabel(true))
+      for (const item of section.items)
+        m.addItem((it) =>
+          it
+            .setTitle(item.label)
+            .setChecked(item.shown)
+            .setDisabled(item.disabled)
+            .onClick(() => this.toggleShown(board, item))
+        )
+    })
+    // Under the button, so it opens in the same place from a click or the keyboard.
+    const r = button.getBoundingClientRect()
+    m.showAtPosition({ x: r.left, y: r.bottom })
+  }
+
+  /** Flip one switch of the show/hide menu, where that switch is kept. */
+  private toggleShown(board: Board, item: ShowItem): void {
+    const flag = boardFlag(item.key)
+    if (flag) {
+      if (item.disabled) return
+      const next = { ...board }
+      if (item.shown) next[flag] = true
+      else delete next[flag]
+      this.saveBoard(next)
+      return
+    }
+    // Calendar rows (#60): a Zyx Plot setting per board, not in board.json.
+    this.saveCalPrefs(board.id, { ...this.calPrefs(board.id), hideCalendarRows: item.shown })
+  }
+
   private openCalendarMenu(e: MouseEvent, boardId: string): void {
     const prefs = this.calPrefs(boardId)
     const names = [GREGORIAN, ...(this.store?.calendars ?? []).map((c) => c.name)]
@@ -544,28 +580,21 @@ export class BoardView extends ItemView {
 
     bar.createDiv({ cls: 'zyx-spacer' })
 
-    // BoardToolbar: row-kind toggles, revision mode, groups, expand, filters, export, zoom.
-    const setFlag = (key: 'hidePlotRows' | 'hideCharacterRows' | 'hideManuscriptRow', on: boolean): void => {
-      const next = { ...board }
-      if (on) next[key] = true
-      else delete next[key]
-      this.saveBoard(next)
-    }
-    if (manuscriptLevel(snap.project) !== null) {
-      const hide = board.hideManuscriptRow ?? false
-      btn('📖', hide ? 'Show the Manuscript row' : 'Hide the Manuscript row', () => setFlag('hideManuscriptRow', !hide), { active: hide, disabled: ro })
-    }
-    if (data.characters.some(isPlotRow)) {
-      const hidePlot = board.hidePlotRows ?? false
-      const hideChars = board.hideCharacterRows ?? false
-      btn('📋', hidePlot ? 'Show plot rows' : 'Hide plot rows', () => setFlag('hidePlotRows', !hidePlot), { active: hidePlot, disabled: ro })
-      btn('👥', hideChars ? 'Show character rows' : 'Hide character rows', () => setFlag('hideCharacterRows', !hideChars), { active: hideChars, disabled: ro })
-    }
-    // Calendar rows (#60): hidden per board in Zyx Plot's settings, on the grid and the calendar alike.
+    // BoardToolbar: show/hide, revision mode, groups, expand, filters, export, zoom.
+    // One show/hide menu (#72) for every kind of row, on the grid and the calendar alike.
     const cal = this.calPrefs(board.id)
-    if (data.characters.some(isCalendarRow)) {
-      const hideCal = cal.hideCalendarRows === true
-      btn('⏳', hideCal ? 'Show calendar rows' : 'Hide calendar rows', () => this.saveCalPrefs(board.id, { ...cal, hideCalendarRows: !hideCal }), { active: hideCal })
+    const sections = showSections({
+      board,
+      hasCalendarRows: data.characters.some(isCalendarRow),
+      hideCalendarRows: cal.hideCalendarRows === true,
+      hasManuscript: manuscriptLevel(snap.project) !== null,
+      hasPlotRows: data.characters.some((c) => isPlotRow(c) && !isCalendarRow(c)),
+      readOnly: ro
+    })
+    if (sections.length > 0) {
+      const hidden = anyHidden(sections)
+      const show = btn('👀', hidden ? 'Show or hide rows (some are hidden)' : 'Show or hide rows', () => {}, { active: hidden, cls: 'zyx-show-menu' })
+      show.onclick = () => this.openShowMenu(show, board, sections)
     }
     const empty = board.cards.length === 0
     const calendarOn = cal.on === true

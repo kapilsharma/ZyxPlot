@@ -101,6 +101,11 @@ describe('the timeline band on the board (#71)', () => {
     expect(earth.kind === 'row' && earth.group).toBeNull()
   })
 
+  it('keeps the band when plot rows are hidden: it has its own switch (#72)', () => {
+    const l = layout(board({ hidePlotRows: true }))
+    expect(order(l)).toEqual(['earth', 'era', 'manuscript', 'aeri'])
+  })
+
   it('marks only calendar rows as thin', () => {
     const l = layout(board())
     expect(l.rows.lines.map(isBandLine)).toEqual([true, true, false, false, false])

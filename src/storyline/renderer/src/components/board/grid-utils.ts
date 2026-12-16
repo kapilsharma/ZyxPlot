@@ -141,7 +141,9 @@ export function nonMembers(board: Board, characters: Character[]): Character[] {
 export function visibleRows(board: Board, characters: Character[]): Character[] {
   return boardMembers(board, characters).filter((c) => {
     if (board.hiddenRows.includes(c.id)) return false
-    if (board.hidePlotRows && isPlotRow(c)) return false
+    // Zyx Plot #72: calendar rows have their own switch (the timeline band), so
+    // hiding plot rows leaves them be.
+    if (board.hidePlotRows && isPlotRow(c) && !isCalendarRow(c)) return false
     if (board.hideCharacterRows && !isPlotRow(c)) return false
     return true
   })
