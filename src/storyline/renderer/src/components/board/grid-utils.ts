@@ -488,6 +488,8 @@ export type RowLine =
    * after the calendar rows (Zyx Plot #71, the timeline band).
    */
   | { kind: 'manuscript'; index: number }
+  /** Zyx Plot #73: the Dates row, each column's dates; line 0, atop the timeline band. */
+  | { kind: 'dates'; index: number }
   | { kind: 'groupHeader'; index: number; group: string }
   | { kind: 'groupRow'; index: number; group: string; members: Character[] }
 
@@ -508,6 +510,7 @@ export interface RowLayout {
  * row group of calendar rows.
  */
 export function isBandLine(line: RowLine): boolean {
+  if (line.kind === 'dates') return true
   if (line.kind === 'row') return isCalendarRow(line.char)
   if (line.kind === 'groupRow') return isCalendarRow(line.members[0])
   return false
@@ -734,6 +737,13 @@ function withManuscriptLine(rows: RowLayout): RowLayout {
   return { lines, lineOfChar, hasGroups: rows.hasGroups, bandLines: rows.bandLines }
 }
 
+/** Zyx Plot #73: put the Dates row on line 0, atop the timeline band, shifting every line down one. */
+function withDatesLine(rows: RowLayout): RowLayout {
+  const lines: RowLine[] = [{ kind: 'dates', index: 0 }, ...rows.lines.map((line) => ({ ...line, index: line.index + 1 }))]
+  const lineOfChar = new Map([...rows.lineOfChar].map(([id, i]) => [id, i + 1]))
+  return { lines, lineOfChar, hasGroups: rows.hasGroups, bandLines: rows.bandLines + 1 }
+}
+
 export const markerKey = (lineIndex: number, slotIndex: number): string => `${lineIndex}:${slotIndex}`
 
 /**
@@ -774,12 +784,15 @@ export function buildBoardLayout(
   timeline: TimelineUnit[],
   notes: Note[],
   colGroups: ColumnGroup[] = [],
-  manuscriptLevel: number | null = null
+  manuscriptLevel: number | null = null,
+  /** Zyx Plot #73: draw the Dates row. */
+  datesRow = false
 ): BoardLayout {
   const cols = buildColumnLayout(board, timeline, colGroups)
   const showManuscript = manuscriptLevel !== null && !board.hideManuscriptRow
   const baseRows = buildRowLayout(board, characters)
-  const rows = showManuscript ? withManuscriptLine(baseRows) : baseRows
+  const withMs = showManuscript ? withManuscriptLine(baseRows) : baseRows
+  const rows = datesRow ? withDatesLine(withMs) : withMs
   const cells = showManuscript ? manuscriptCells(colGroups, timeline, manuscriptLevel) : []
   const cellByKey = new Map(cells.map((c) => [cellKey(c.ref), c]))
   const positions = timelinePositions(timeline, colGroups)

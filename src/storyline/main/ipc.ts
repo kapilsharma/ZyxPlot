@@ -63,6 +63,7 @@ import {
   writeBoard,
   writeCharacter,
   writeColumnGroup,
+  writeColumnGroupDates,
   writeEntityBody,
   writeNote,
   writeProject,
@@ -525,6 +526,12 @@ export function registerIpc(_window?: unknown): void {
       }
     }
     await writeColumnGroup(root, boardId, toSave)
+    return snap(root)
+  })
+
+  // Zyx Plot #73: a group's dates, without touching anything else in its file.
+  ipcMain.handle('colgroup:dates', async (_e, root: string, boardId: string, id: string, dates: { date?: string; end?: string }) => {
+    await writeColumnGroupDates(root, boardId, id, dates)
     return snap(root)
   })
 

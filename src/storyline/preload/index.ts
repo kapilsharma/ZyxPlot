@@ -62,6 +62,7 @@ export const api: AppApi = {
   deleteTimelineUnit: (root, boardId, id) => ipcRenderer.invoke('timeline:delete', root, boardId, id),
 
   saveColumnGroup: (root, boardId, group) => ipcRenderer.invoke('colgroup:save', root, boardId, group),
+  saveColumnGroupDates: (root, boardId, id, dates) => ipcRenderer.invoke('colgroup:dates', root, boardId, id, dates),
   deleteColumnGroup: (root, boardId, id) => ipcRenderer.invoke('colgroup:delete', root, boardId, id),
   reorderColumns: (root, boardId, parentId, order) =>
     ipcRenderer.invoke('columns:reorder', root, boardId, parentId, order),

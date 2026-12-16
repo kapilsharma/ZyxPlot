@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -20,6 +20,7 @@ import { FamilyView } from '../../src/plugin/views/familyView'
 import { BoardView } from '../../src/plugin/board/boardView'
 import { installDomHelpers } from './obsidian-stub'
 import { loadSettings } from '../../src/plugin/settings'
+import { groupDates } from '../../src/core/columnDates'
 import { Menu } from 'obsidian'
 import { EXAMPLES_DIR, hasStoryLine } from './storyline-examples'
 
@@ -64,6 +65,8 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
     dateCalendars: () => [],
     editCardDate: (boardId, noteId) => opened.push(`date:${boardId}/${noteId}`),
     hideCalendarRows: () => false,
+    datesRow: () => true,
+    editColumnDate: (boardId, kind, id) => opened.push(`column-date:${boardId}/${kind}/${id}`),
     // Moves to the last row, starting at the last column (#48).
     chooseCardPlace: async (opts) => ({ row: opts.rows[opts.rows.length - 1].id, col: opts.cols[opts.cols.length - 1].id }),
     swappedHeadWidth: () => undefined,
@@ -387,6 +390,57 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     expect(bar.classList.contains('has-progress')).toBe(false)
     expect([...host.querySelectorAll<HTMLElement>('.thread')].some((t) => rowOf(t) === rowOf(head))).toBe(false)
     grid.destroy()
+  })
+
+  it('draws a Dates row when a column is dated, and sets dates from it (#73)', () => {
+    const data = store.board(null)!
+    const opened: string[] = []
+    const host = document.createElement('div')
+    const grid = new BoardGrid(host, gridHost(store, opened), new BoardUi())
+    // Not dated: no Dates row.
+    grid.setData(data)
+    expect(host.querySelector('.dates-head')).toBeNull()
+    // Date the first column, in memory only.
+    const first = data.timeline[0]
+    const timeline = data.timeline.map((u) => (u.id === first.id ? { ...u, custom: { ...(u.custom ?? {}), date: '1890', end: '1893' } } : u))
+    grid.setData({ ...data, timeline })
+    const head = host.querySelector<HTMLElement>('.row-head.dates-head')!
+    expect(head).not.toBeNull()
+    // Line 0: above every other row.
+    for (const other of host.querySelectorAll<HTMLElement>('.row-head:not(.dates-head)')) expect(Number(head.style.gridRow)).toBeLessThanOrEqual(Number(other.style.gridRow))
+    const cells = [...host.querySelectorAll<HTMLElement>('.dates-cell')]
+    const dated = cells.find((c) => c.textContent === '1890 – 1893')!
+    expect(dated).toBeDefined()
+    expect(dated.title).toContain('Gregorian: 1890 – 1893')
+    dated.click()
+    expect(opened).toEqual([`column-date:${data.board.id}/timeline/${first.id}`])
+    // The column's header menu offers Date… too.
+    type Shown = { entries: { title: string; click: () => void }[] }
+    const shown = (Menu as unknown as { shown: Shown[] }).shown
+    host.querySelector<HTMLElement>(`.col-head[data-slot="${dated.dataset.slot}"]`)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    shown.at(-1)!.entries.find((e) => e.title === 'Date…')!.click()
+    expect(opened.at(-1)).toBe(`column-date:${data.board.id}/timeline/${first.id}`)
+    grid.destroy()
+  })
+
+  it('saves a column group’s dates in its file, and the group form keeps them (#73)', async () => {
+    const data = store.board(null)!
+    const group = data.colGroups[0]
+    const file = join(root, 'boards', data.board.id, 'colgroups', `${group.id}.md`)
+    const text = (): string => readFileSync(file, 'utf8')
+    const before = text()
+    await store.mutate((r) => api.saveColumnGroupDates(r, data.board.id, group.id, { date: '85000 BC', end: '84750 BC' }))
+    expect(text()).toMatch(/^date: 85000 BC$/m)
+    expect(text()).toMatch(/^end: 84750 BC$/m)
+    expect(groupDates(store.board(null)!.colGroups.find((g) => g.id === group.id)!)).toEqual({ date: '85000 BC', end: '84750 BC' })
+    // The group form saves a fresh group: its dates stay.
+    await store.mutate((r) => api.saveColumnGroup(r, data.board.id, { id: group.id, type: 'colgroup', label: group.label, order: group.order, ...(group.parent ? { parent: group.parent } : {}) }))
+    expect(groupDates(store.board(null)!.colGroups.find((g) => g.id === group.id)!)).toEqual({ date: '85000 BC', end: '84750 BC' })
+    // Cleared: no dates left, every other key as it was.
+    await store.mutate((r) => api.saveColumnGroupDates(r, data.board.id, group.id, {}))
+    expect(text()).not.toMatch(/^(date|end):/m)
+    const keys = (t: string): string[] => t.split(/\r?\n---/)[0].split(/\r?\n/).filter((l) => l.trim() && l !== '---')
+    expect(keys(text())).toEqual(keys(before))
   })
 
   it('draws a card’s colour and sets it from its right-click menu (#38)', async () => {

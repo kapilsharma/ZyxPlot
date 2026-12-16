@@ -1,5 +1,5 @@
 import { browser, expect } from '@wdio/globals'
-import { PROJECT, freshStart, openBoard, zyxErrors } from '../helpers'
+import { PROJECT, freshStart, openBoard, readVaultFile, zyxErrors } from '../helpers'
 
 const BOARD = `${PROJECT}/boards/dracula`
 const SHOTS = process.env.E2E_SHOTS
@@ -28,6 +28,33 @@ async function toolbar(title: string): Promise<void> {
     { timeoutMsg: `no toolbar button "${title}"` }
   )
 }
+
+/** Click a menu item by its title, once the menu is open. */
+async function menuItem(title: string): Promise<void> {
+  await browser.waitUntil(
+    () =>
+      browser.execute((t) => {
+        const e = [...document.querySelectorAll<HTMLElement>('.menu .menu-item')].find((x) => x.querySelector('.menu-item-title')?.textContent?.trim() === t)
+        e?.click()
+        return !!e
+      }, title),
+    { timeoutMsg: `no menu item "${title}"` }
+  )
+}
+
+/** Type a date into the open Date form and save it. */
+async function saveDate(date: string): Promise<void> {
+  await browser.waitUntil(() => browser.execute(() => !!document.querySelector('.modal.zyx-date-form input[type="text"]')), { timeoutMsg: 'no Date form' })
+  await browser.execute((d) => {
+    const input = document.querySelector<HTMLInputElement>('.modal.zyx-date-form input[type="text"]')!
+    input.value = d
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    ;[...document.querySelectorAll<HTMLButtonElement>('.modal.zyx-date-form button')].find((b) => b.textContent === 'Save date')!.click()
+  }, date)
+}
+
+const datesCells = (): Promise<{ text: string; derived: boolean }[]> =>
+  browser.execute(() => [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .dates-cell')].map((c) => ({ text: c.innerText.trim(), derived: c.classList.contains('derived') })))
 
 /** What the grid shows for the band: where its rows sit, and how its bars look. */
 const bandState = (): Promise<{ bandRows: number[]; otherRows: number[]; msRow: number | null; bars: { h: number; w: number; bg: string; border: string; lines: number }[] }> =>
@@ -113,6 +140,82 @@ describe('Timeline band', function () {
       { timeoutMsg: 'no Calendar rows item' }
     )
     await browser.waitUntil(async () => (await bandState()).bandRows.length === 1, { timeoutMsg: 'the band did not come back' })
+  })
+
+  // #73: dates on columns, and the Dates row.
+  const CH1 = `${BOARD}/timeline/ch01-the-borgo-pass.md`
+  const CH2 = `${BOARD}/timeline/ch02-enter-freely.md`
+
+  it('sets a column’s dates from its header menu, saved Gregorian in its file (#73)', async function () {
+    expect(await browser.$('.workspace-leaf.mod-active .dates-head').isExisting()).toBe(false)
+    await browser.execute(() => {
+      const head = [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .col-head')].find((h) => h.innerText.includes('The Borgo Pass'))!
+      const r = head.getBoundingClientRect()
+      head.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 }))
+    })
+    await menuItem('Set date…')
+    await saveDate('1893')
+    await browser.waitUntil(async () => /^date: ["']?1893["']?$/m.test((await readVaultFile(CH1)) ?? ''), { timeoutMsg: 'the date was not saved in the column file' })
+    // The note body stays.
+    expect(await readVaultFile(CH1)).toContain('Harker travels')
+    await browser.waitUntil(async () => (await datesCells()).some((c) => c.text === '1893'), { timeoutMsg: 'no Dates row' })
+  })
+
+  it('sets the next column’s dates from its Dates cell, and spans the group (#73)', async function () {
+    await browser.execute(() => {
+      const cells = [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .dates-cell')]
+      cells[1].click()
+    })
+    await saveDate('1893')
+    await browser.waitUntil(async () => /^date: ["']?1893["']?$/m.test((await readVaultFile(CH2)) ?? ''), { timeoutMsg: 'the second date was not saved' })
+    await browser.waitUntil(async () => (await datesCells()).filter((c) => c.text === '1893').length === 2, { timeoutMsg: 'the second date is not shown' })
+    // The part above them spans them, as its hover tip says.
+    const tip = await browser.execute(() => [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .col-group-head')].find((h) => h.innerText.includes('Part One'))?.title ?? '')
+    expect(tip).toContain("From its columns' dates")
+    expect(tip).toContain('Gregorian: 1893')
+    if (SHOTS) await browser.saveScreenshot(`${SHOTS}/dates-row.png`)
+  })
+
+  it('hides the Dates row from the show/hide menu, and shows it again (#73)', async function () {
+    await toolbar('Show or hide rows')
+    await menuItem('Dates row')
+    await browser.waitUntil(async () => !(await browser.$('.workspace-leaf.mod-active .dates-head').isExisting()), { timeoutMsg: 'the Dates row stayed' })
+    await toolbar('Show or hide rows')
+    await menuItem('Dates row')
+    await browser.waitUntil(async () => await browser.$('.workspace-leaf.mod-active .dates-head').isExisting(), { timeoutMsg: 'the Dates row did not come back' })
+  })
+
+  it('dates a column group from its header, and shows the saved dates next time (#73)', async function () {
+    const PART = `${BOARD}/colgroups/part-one-castle-dracula.md`
+    const openGroupMenu = (): Promise<void> =>
+      browser.execute(() => {
+        const head = [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .col-group-head')].find((h) => h.innerText.includes('Part One'))!
+        const r = head.getBoundingClientRect()
+        head.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 40, clientY: r.top + 5 }))
+      })
+    await openGroupMenu()
+    await menuItem('Set date…')
+    await saveDate('1890')
+    await browser.waitUntil(async () => /^date: ["']?1890["']?$/m.test((await readVaultFile(PART)) ?? ''), { timeoutMsg: 'the group date was not saved' })
+    // Its own date now, not one worked out from its columns.
+    await browser.waitUntil(
+      async () => !(await browser.execute(() => [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .col-group-head')].find((h) => h.innerText.includes('Part One'))?.title ?? '')).includes("From its columns'"),
+      { timeoutMsg: 'the group still shows its columns’ span' }
+    )
+    // Opened again, the form shows what was saved.
+    await openGroupMenu()
+    await menuItem('Date…')
+    await browser.waitUntil(() => browser.execute(() => document.querySelector<HTMLInputElement>('.modal.zyx-date-form input[type="text"]')?.value === '1890'), { timeoutMsg: 'the form did not show the saved date' })
+    await browser.execute(() => [...document.querySelectorAll<HTMLButtonElement>('.modal.zyx-date-form button')].find((b) => b.textContent === 'Cancel')!.click())
+  })
+
+  it('draws the Dates row as a thin column on a swapped board (#73)', async function () {
+    await toolbar('Swap rows and columns')
+    await browser.waitUntil(async () => (await datesCells()).length > 0 && (await browser.$('.workspace-leaf.mod-active .board-grid.swapped').isExisting()), { timeoutMsg: 'not swapped' })
+    const w = await browser.execute(() => document.querySelector<HTMLElement>('.workspace-leaf.mod-active .dates-cell')!.getBoundingClientRect().width)
+    expect(w).toBeLessThan(40)
+    if (SHOTS) await browser.saveScreenshot(`${SHOTS}/dates-row-swapped.png`)
+    await toolbar('Show characters as rows again')
   })
 
   it('logs no errors', async function () {

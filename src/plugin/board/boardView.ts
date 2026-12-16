@@ -46,7 +46,8 @@ import { CalendarBoard, type CalendarHost } from './calendarBoard'
 import { anyHidden, boardFlag, showSections, type ShowItem, type ShowSection } from './showMenu'
 import { FoldsModal } from '../views/calendarFolds'
 import { normalizeCalendarView, type CalendarViewPrefs } from '../settings'
-import { noteDateNotices, suggestColumn } from '../../core/boardDates'
+import { columnDateNotice, noteDateNotices, suggestColumn } from '../../core/boardDates'
+import { anyColumnDated, groupDates, unitDates, withColumnDates } from '../../core/columnDates'
 
 export const BOARD_VIEW = 'zyx-plot-board'
 const MIME_BOARD = 'application/x-znstoryline-board'
@@ -295,8 +296,9 @@ export class BoardView extends ItemView {
       this.saveBoard(next)
       return
     }
-    // Calendar rows (#60): a Zyx Plot setting per board, not in board.json.
-    this.saveCalPrefs(board.id, { ...this.calPrefs(board.id), hideCalendarRows: item.shown })
+    // The Dates row (#73) and calendar rows (#60): Zyx Plot settings per board, not in board.json.
+    const prefs = this.calPrefs(board.id)
+    this.saveCalPrefs(board.id, item.key === 'datesRow' ? { ...prefs, hideDatesRow: item.shown } : { ...prefs, hideCalendarRows: item.shown })
   }
 
   private openCalendarMenu(e: MouseEvent, boardId: string): void {
@@ -413,6 +415,39 @@ export class BoardView extends ItemView {
       calendars: store.calendars,
       readOnly: store.readOnly,
       onSave: (patch) => this.saveDates(boardId, noteId, patch)
+    }).open()
+  }
+
+  /**
+   * The Date form for a column or column group (#73): its dates go in the
+   * file's frontmatter, Gregorian like a card's, then a notice if cards in it
+   * are now dated outside them. Never a block.
+   */
+  private editColumnDate(boardId: string, kind: 'timeline' | 'colgroup', id: string): void {
+    const store = this.store
+    const data = store?.board(boardId)
+    if (!store || !data) return
+    const unit = kind === 'timeline' ? data.timeline.find((u) => u.id === id) : undefined
+    const group = kind === 'colgroup' ? data.colGroups.find((g) => g.id === id) : undefined
+    if (!unit && !group) return
+    new CardDateModal(this.app, {
+      title: unit?.label ?? group!.label,
+      stored: unit ? unitDates(unit) : groupDates(group!),
+      calendars: store.calendars,
+      readOnly: store.readOnly,
+      onSave: async (patch) => {
+        if (unit) {
+          const { custom: _old, ...rest } = unit
+          const custom = withColumnDates(unit.custom, patch)
+          await store.mutate((root) => api.saveTimelineUnit(root, boardId, custom ? { ...rest, custom } : rest))
+        } else {
+          // A group's unknown keys are taken from its file on save, so its dates have their own call.
+          await store.mutate((root) => api.saveColumnGroupDates(root, boardId, id, { date: patch.date, end: patch.end }))
+        }
+        const after = store.board(boardId)
+        const notice = patch.date && after ? columnDateNotice(after, kind, id, store.calendars) : null
+        if (notice) new Notice(`${notice}\nSaved anyway.`, 10000)
+      }
     }).open()
   }
 
@@ -585,6 +620,8 @@ export class BoardView extends ItemView {
     const cal = this.calPrefs(board.id)
     const sections = showSections({
       board,
+      hasColumnDates: anyColumnDated(data.timeline, data.colGroups),
+      hideDatesRow: cal.hideDatesRow === true,
       hasCalendarRows: data.characters.some(isCalendarRow),
       hideCalendarRows: cal.hideCalendarRows === true,
       hasManuscript: manuscriptLevel(snap.project) !== null,
@@ -751,6 +788,8 @@ export class BoardView extends ItemView {
       dateCalendars: (boardId) => this.dateCalendars(boardId),
       editCardDate: (boardId, noteId) => void this.editCardDate(boardId, noteId),
       hideCalendarRows: (boardId) => this.calPrefs(boardId).hideCalendarRows === true,
+      datesRow: (boardId) => this.calPrefs(boardId).hideDatesRow !== true,
+      editColumnDate: (boardId, kind, id) => this.editColumnDate(boardId, kind, id),
       swappedHeadWidth: (boardId) => (this.root === null ? undefined : this.plugin.prefs.swappedHeaderWidths[swapKey(this.root, boardId)]),
       saveSwappedHeadWidth: (boardId, width) => {
         if (this.root === null) return

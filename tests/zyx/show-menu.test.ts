@@ -5,6 +5,8 @@ import { anyHidden, boardFlag, showSections, type ShowContext } from '../../src/
 
 const ctx = (over: Partial<ShowContext> = {}): ShowContext => ({
   board: {},
+  hasColumnDates: false,
+  hideDatesRow: false,
   hasCalendarRows: true,
   hideCalendarRows: false,
   hasManuscript: true,
@@ -38,6 +40,13 @@ describe('the show/hide menu (#72)', () => {
     const shown = Object.fromEntries(s.flatMap((x) => x.items).map((i) => [i.key, i.shown]))
     expect(shown).toEqual({ calendarRows: false, manuscriptRow: true, plotRows: false, characterRows: true })
     expect(anyHidden(s)).toBe(true)
+  })
+
+  it('adds the Dates row to the band once a column is dated (#73)', () => {
+    expect(labels(ctx({ hasColumnDates: true }))[0]).toEqual(['Timeline band', ['Dates row', 'Calendar rows']])
+    const item = showSections(ctx({ hasColumnDates: true, hideDatesRow: true, readOnly: true }))[0].items[0]
+    expect(item).toMatchObject({ key: 'datesRow', shown: false, disabled: false })
+    expect(boardFlag('datesRow')).toBeNull()
   })
 
   it('on a read-only project only the Zyx Plot setting can change', () => {

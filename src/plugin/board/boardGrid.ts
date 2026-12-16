@@ -37,8 +37,9 @@ import { colorTitle } from '../ui/colorSwatch'
 import type { LinkTarget } from '../deepLink'
 import { addLinkItems, type CopyHow } from '../ui/linkMenu'
 import type { Calendar } from '../../core/calendars'
-import { cardDateLine, cardSpan, spanLines, storedDateProblems } from '../../core/dates'
+import { GREGORIAN, cardDateLine, cardSpan, spanLines, storedDateProblems } from '../../core/dates'
 import { withCalendarRowsHidden } from '../../core/calendarLayout'
+import { anyColumnDated, columnSpans, groupDates, unitDates, type ColumnSpan } from '../../core/columnDates'
 
 /**
  * The plot grid: a port of StoryLine's BoardGrid.tsx to plain TypeScript.
@@ -110,6 +111,10 @@ export interface GridHost {
   dateCalendars(boardId: string): string[]
   /** Open the Date form for a card's note (#59). */
   editCardDate(boardId: string, noteId: string): void
+  /** Whether this board shows the Dates row (#73) when a column is dated; false when hidden from the show/hide menu. */
+  datesRow(boardId: string): boolean
+  /** Open the Date form for a column or column group (#73). */
+  editColumnDate(boardId: string, kind: 'timeline' | 'colgroup', id: string): void
   /** Whether this board hides its calendar rows (#60), on the grid as on the calendar view. */
   hideCalendarRows(boardId: string): boolean
   /** A swapped board's chapter-column width (#43), saved in Zyx Plot's settings; undefined for the default. */
@@ -427,7 +432,8 @@ export class BoardGrid {
       this.ui.statusFilter,
       this.ui.progressFilter,
       this.host.statuses().map((s) => s.id).join('\n'),
-      this.host.hideCalendarRows(d.board.id)
+      this.host.hideCalendarRows(d.board.id),
+      this.showDates()
     ]
     if (this.layout && key.every((k, i) => k === this.layoutKey[i])) return this.layout
     this.layoutKey = key
@@ -437,9 +443,30 @@ export class BoardGrid {
       d.timeline,
       d.notes,
       d.colGroups ?? [],
-      this.host.manuscriptLevel()
+      this.host.manuscriptLevel(),
+      this.showDates()
     )
     return this.layout
+  }
+
+  /** The Dates row (#73): shown when a column or group has dates, unless hidden on this board. */
+  private showDates(): boolean {
+    const d = this.data!
+    return this.host.datesRow(d.board.id) && anyColumnDated(d.timeline, d.colGroups ?? [])
+  }
+
+  /** Each dated column's and group's span (#73), and the calendars to show them in (Gregorian when the board picks none). */
+  private columnDating(): { spans: Map<string, ColumnSpan>; shown: string[] } {
+    const d = this.data!
+    const picked = this.host.dateCalendars(d.board.id)
+    return { spans: columnSpans(d.timeline, d.colGroups ?? [], this.host.calendars()), shown: picked.length ? picked : [GREGORIAN] }
+  }
+
+  /** A column's or group's dates, every calendar on a line, for a hover tip; '' when it has none. */
+  private spanTip(cs: ColumnSpan | undefined): string {
+    if (!cs) return ''
+    const lines = spanLines(cs.span, this.host.calendars()).map((l) => `${l.name}: ${l.text}`)
+    return [cs.derived ? "From its columns' dates:" : '', ...lines].filter(Boolean).join('\n')
   }
 
   /** Lines that grow: an expanded card, or an expanded name. */
@@ -532,6 +559,7 @@ export class BoardGrid {
     const visibleSlots = colWin ? cols.slots.slice(colWin.first, colWin.last + 1) : cols.slots
     const visibleLines = this.rowWin ? rows.lines.slice(this.rowWin.first, this.rowWin.last + 1) : rows.lines
 
+    const dating = this.columnDating()
     const zoom = this.zoom
     const headerRows = cols.depth + 1
     const colHeadRow = headerRows
@@ -618,6 +646,8 @@ export class BoardGrid {
             gridRow: String(depth + 1),
             top: `${depth * this.groupBand}px`
           },
+          // #73: a group's dates, its own or its columns', in the hover tip.
+          title: this.spanTip(dating.spans.get(h.node.id)) || undefined,
           on: {
             contextmenu: (e) => {
               e.preventDefault()
@@ -766,6 +796,11 @@ export class BoardGrid {
         )
         for (const slot of visibleSlots) grid.append(collapsedCell(line.index, slot.index, gridRow, () => this.toggleRowGroup(line.group)))
         grid.append(...lineLoneCards(line.index, gridRow))
+        continue
+      }
+
+      if (line.kind === 'dates') {
+        grid.append(...this.renderDatesLine(gridRow, visibleSlots, dating))
         continue
       }
 
@@ -958,6 +993,46 @@ export class BoardGrid {
       }
     }
     if (changed) window.requestAnimationFrame(() => this.render())
+  }
+
+  /** The Dates row (#73): a cell per column on screen with its dates; click one to set them. */
+  private renderDatesLine(gridRow: number, slots: BoardLayout['cols']['slots'], dating: { spans: Map<string, ColumnSpan>; shown: string[] }): HTMLElement[] {
+    const calendars = this.host.calendars()
+    const writable = !this.host.readOnly
+    const out: HTMLElement[] = [
+      el(
+        'div',
+        {
+          cls: 'row-head band-head dates-head',
+          style: { gridColumn: '1', gridRow: String(gridRow) },
+          title: "When each column happens. Click a cell to set a column's dates, or right-click a column header → Date…"
+        },
+        [el('span', { cls: 'dates-icon', text: '📅', attr: { 'aria-hidden': 'true' } }), el('span', { cls: 'row-name' }, [el('span', { cls: 'row-name-text', text: 'Dates' })])]
+      )
+    ]
+    for (const slot of slots) {
+      const kind = slot.kind === 'col' ? 'timeline' : 'colgroup'
+      const id = slot.kind === 'col' ? slot.unit.id : slot.node.id
+      const label = slot.kind === 'col' ? slot.unit.label : slot.node.label
+      const cs = dating.spans.get(id)
+      const text = cs ? cardDateLine(cs.span, calendars, dating.shown) : ''
+      const tip = this.spanTip(cs)
+      out.push(
+        el('div', {
+          cls: ['cell dates-cell', cs?.derived && 'derived', !writable && 'read-only'],
+          attr: { 'data-slot': String(slot.index) },
+          style: { gridColumn: String(slot.index + 2), gridRow: String(gridRow) },
+          title: [label, tip, writable ? 'Click to set its dates' : ''].filter(Boolean).join('\n'),
+          on: {
+            click: (e) => {
+              e.stopPropagation()
+              if (writable) this.host.editColumnDate(this.board.id, kind, id)
+            }
+          }
+        }, [el('span', { cls: 'dates-text', text })])
+      )
+    }
+    return out
   }
 
   private renderRowHead(char: Character, line: Extract<RowLine, { kind: 'row' }>, gridRow: number): HTMLElement {
@@ -1546,6 +1621,7 @@ export class BoardGrid {
   private openColGroupMenu(e: MouseEvent, groupId: string): void {
     const menu = new Menu()
     menu.addItem((i) => i.setTitle('Open note').setIcon('file-text').onClick(() => this.host.openEntityNote(this.board.id, 'colgroup', groupId)))
+    this.addDateItem(menu, 'colgroup', groupId)
     this.addLinkItems(menu, { kind: 'colgroup', id: groupId })
     menu.showAtMouseEvent(e)
   }
@@ -1598,8 +1674,19 @@ export class BoardGrid {
       )
     }
     menu.addItem((i) => i.setTitle('Open note').setIcon('file-text').onClick(() => this.host.openEntityNote(this.board.id, 'timeline', unitId)))
+    this.addDateItem(menu, 'timeline', unitId)
     this.addLinkItems(menu, { kind: 'column', id: unitId })
     menu.showAtMouseEvent(e)
+  }
+
+  /** Set date… / Date… for a column or group (#73), as a card has. */
+  private addDateItem(menu: Menu, kind: 'timeline' | 'colgroup', id: string): void {
+    if (this.host.readOnly) return
+    const d = this.data!
+    const unit = kind === 'timeline' ? d.timeline.find((u) => u.id === id) : undefined
+    const group = kind === 'colgroup' ? d.colGroups.find((g) => g.id === id) : undefined
+    const dated = !!(unit ? unitDates(unit) : group ? groupDates(group) : {}).date
+    menu.addItem((i) => i.setTitle(dated ? 'Date…' : 'Set date…').setIcon('calendar').onClick(() => this.host.editColumnDate(this.board.id, kind, id)))
   }
 }
 

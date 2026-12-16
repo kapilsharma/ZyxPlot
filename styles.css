@@ -2524,3 +2524,40 @@
 .zyx-plot .board-grid.swapped .row-head.band-head .row-name {
   display: none;
 }
+
+/* ── The Dates row (#73): each column's dates, atop the timeline band ── */
+.zyx-plot .board-grid .dates-cell {
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--font-ui-smaller);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.zyx-plot .board-grid .dates-cell.read-only {
+  cursor: default;
+}
+.zyx-plot .board-grid .dates-cell:not(.read-only):hover {
+  background: var(--background-modifier-hover);
+}
+.zyx-plot .board-grid .dates-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A group's span worked out from its columns, not set: shown, but quieter. */
+.zyx-plot .board-grid .dates-cell.derived .dates-text {
+  font-style: italic;
+  opacity: 0.75;
+}
+.zyx-plot .board-grid.swapped .dates-cell {
+  justify-content: center;
+  padding: 6px 0;
+}
+.zyx-plot .board-grid.swapped .dates-cell .dates-text {
+  writing-mode: vertical-rl;
+  max-height: 100%;
+}

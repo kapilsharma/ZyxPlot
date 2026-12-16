@@ -179,6 +179,8 @@ export interface AppApi {
    * group can change freely because its id — and so its note — never does.
    */
   saveColumnGroup(root: string, boardId: string, group: ColumnGroup): Promise<SnapshotReply>
+  /** Zyx Plot #73: set or clear a group's `date` / `end` (Gregorian), leaving the rest of its file as it is. */
+  saveColumnGroupDates(root: string, boardId: string, id: string, dates: { date?: string; end?: string }): Promise<SnapshotReply>
   /**
    * Delete a group **and everything under it** — child groups, their columns and
    * those columns' cards. The renderer asks first (listing what will go); this

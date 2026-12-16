@@ -11,7 +11,7 @@
 import type { Board } from '@shared/types'
 
 /** What a switch turns on or off, and where it is kept. */
-export type ShowKey = 'calendarRows' | 'manuscriptRow' | 'plotRows' | 'characterRows'
+export type ShowKey = 'datesRow' | 'calendarRows' | 'manuscriptRow' | 'plotRows' | 'characterRows'
 
 export interface ShowItem {
   key: ShowKey
@@ -30,6 +30,10 @@ export interface ShowSection {
 
 export interface ShowContext {
   board: Pick<Board, 'hideManuscriptRow' | 'hidePlotRows' | 'hideCharacterRows'>
+  /** Some column or column group has dates (#73): there is a Dates row. */
+  hasColumnDates: boolean
+  /** This board hides the Dates row (a Zyx Plot setting). */
+  hideDatesRow: boolean
   /** The project has calendar rows (#60). */
   hasCalendarRows: boolean
   /** This board hides them (a Zyx Plot setting). */
@@ -51,6 +55,7 @@ export interface ShowContext {
 export function showSections(ctx: ShowContext): ShowSection[] {
   const { board, readOnly } = ctx
   const band: ShowItem[] = []
+  if (ctx.hasColumnDates) band.push({ key: 'datesRow', label: 'Dates row', shown: !ctx.hideDatesRow, disabled: false })
   if (ctx.hasCalendarRows) band.push({ key: 'calendarRows', label: 'Calendar rows', shown: !ctx.hideCalendarRows, disabled: false })
   const rows: ShowItem[] = []
   if (ctx.hasManuscript) rows.push({ key: 'manuscriptRow', label: 'Manuscript row', shown: !board.hideManuscriptRow, disabled: readOnly })
