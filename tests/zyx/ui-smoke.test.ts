@@ -66,6 +66,7 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
     editCardDate: (boardId, noteId) => opened.push(`date:${boardId}/${noteId}`),
     hideCalendarRows: () => false,
     datesRow: () => true,
+    askPosition: async () => ({ startAt: 60, endAt: 30 }),
     editColumnDate: (boardId, kind, id) => opened.push(`column-date:${boardId}/${kind}/${id}`),
     // Moves to the last row, starting at the last column (#48).
     chooseCardPlace: async (opts) => ({ row: opts.rows[opts.rows.length - 1].id, col: opts.cols[opts.cols.length - 1].id }),
@@ -389,6 +390,31 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     expect(bar.querySelector('.card-date, .card-expand, .card-hover-icon')).toBeNull()
     expect(bar.classList.contains('has-progress')).toBe(false)
     expect([...host.querySelectorAll<HTMLElement>('.thread')].some((t) => rowOf(t) === rowOf(head))).toBe(false)
+    grid.destroy()
+  })
+
+  it('insets a calendar-row bar inside its columns, and sets it with Position… (#74)', async () => {
+    const data = store.board(null)!
+    const card = data.board.cards.find((c) => !c.cell)!
+    const title = data.notes.find((n) => n.uid === card.noteUid)!.title
+    const characters = data.characters.map((c) => (c.id === card.rowId ? { ...c, rowKind: 'plot' as const, calendarRow: true } : c))
+    const host = document.createElement('div')
+    const grid = new BoardGrid(host, gridHost(store, []), new BoardUi())
+    const bar = (): HTMLElement => [...host.querySelectorAll<HTMLElement>('.board-card.band-card')].find((c) => c.textContent === title)!
+    grid.setData({ ...data, characters, board: { ...data.board, cards: data.board.cards.map((c) => (c.id === card.id ? { ...c, startAt: 60 } : c)) } })
+    // 60% of a 160px column.
+    expect(bar().style.marginLeft).toBe('96px')
+    expect(bar().style.marginRight).toBe('')
+    // Position… asks (the stub answers 60% / 30%) and saves the card.
+    type Shown = { entries: { title: string; click: () => void }[] }
+    const shown = (Menu as unknown as { shown: Shown[] }).shown
+    bar().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    shown.at(-1)!.entries.find((e) => e.title === 'Position…')!.click()
+    await vi.waitFor(() => expect(store.board(null)!.board.cards.find((c) => c.id === card.id)).toMatchObject({ startAt: 60 }))
+    const saved = store.board(null)!.board.cards.find((c) => c.id === card.id)!
+    // One column: the end moves a step after the start. Several: kept as typed.
+    expect(saved.endAt).toBe(card.colStart === card.colEnd ? 70 : 30)
+    await store.mutate((r) => api.updateCard(r, data.board.id, card))
     grid.destroy()
   })
 

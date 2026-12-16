@@ -291,6 +291,13 @@ export interface Card {
    * another chapter can't leave the cell misaligned.
    */
   cell?: ManuscriptCellRef
+  /**
+   * Zyx Plot #74, calendar rows only: how far into its first column the bar
+   * starts, 0–100 (% of the column). Absent = at the column's start.
+   */
+  startAt?: number
+  /** Zyx Plot #74: how far into its last column the bar ends, 0–100. Absent = at the column's end. */
+  endAt?: number
 }
 
 /** A saved show/hide configuration for a board. */

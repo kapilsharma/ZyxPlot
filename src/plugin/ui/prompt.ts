@@ -276,3 +276,66 @@ export function askCardPlace(
     modal.open()
   })
 }
+
+/**
+ * Where a calendar-row bar starts and ends inside its columns (#74): how far
+ * into its first column it starts, and into its last it ends, in tenths.
+ * Null when cancelled.
+ */
+export function askPosition(
+  app: App,
+  opts: { title: string; startAt: number; endAt: number; oneColumn: boolean }
+): Promise<{ startAt: number; endAt: number } | null> {
+  return new Promise((resolve) => {
+    let done = false
+    const finish = (v: { startAt: number; endAt: number } | null): void => {
+      if (done) return
+      done = true
+      resolve(v)
+    }
+    const steps = (from: number, to: number): number[] => Array.from({ length: (to - from) / 10 + 1 }, (_, i) => from + i * 10)
+    const near = (v: number): string => String(Math.round(v / 10) * 10)
+    const modal = new (class extends Modal {
+      override onOpen(): void {
+        this.setTitle(`Position: ${opts.title}`)
+        this.modalEl.addClass('zyx-plot', 'zyx-form', 'zyx-position-form')
+        let startAt = Number(near(opts.startAt))
+        let endAt = Number(near(opts.endAt))
+        const where = opts.oneColumn ? 'its column' : 'its first column'
+        new Setting(this.contentEl)
+          .setName('Starts at')
+          .setDesc(`How far into ${where} the bar starts.`)
+          .addDropdown((d) => {
+            for (const p of steps(0, 90)) d.addOption(String(p), `${p}%`)
+            d.selectEl.addClass('zyx-position-start')
+            d.setValue(String(startAt)).onChange((v) => (startAt = Number(v)))
+          })
+        new Setting(this.contentEl)
+          .setName('Ends at')
+          .setDesc(`How far into ${opts.oneColumn ? 'its column' : 'its last column'} the bar ends.`)
+          .addDropdown((d) => {
+            for (const p of steps(10, 100)) d.addOption(String(p), `${p}%`)
+            d.selectEl.addClass('zyx-position-end')
+            d.setValue(String(endAt)).onChange((v) => (endAt = Number(v)))
+          })
+        if (opts.oneColumn) this.contentEl.createDiv({ cls: 'setting-item-description', text: 'In one column the end comes after the start; if not, it is moved one step after it.' })
+        new Setting(this.contentEl)
+          .addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
+          .addButton((b) =>
+            b
+              .setButtonText('Save')
+              .setCta()
+              .onClick(() => {
+                finish({ startAt, endAt })
+                this.close()
+              })
+          )
+      }
+      override onClose(): void {
+        finish(null)
+        this.contentEl.empty()
+      }
+    })(app)
+    modal.open()
+  })
+}

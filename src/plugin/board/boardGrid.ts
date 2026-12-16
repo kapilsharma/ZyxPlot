@@ -1,6 +1,6 @@
 import { Menu, Notice } from 'obsidian'
 import type { Board, Card, Character } from '@shared/types'
-import { ROW_HEADER_W_DEFAULT, ROW_HEADER_W_MAX_FRACTION, ROW_HEADER_W_MIN } from '@shared/types'
+import { ROW_HEADER_W_DEFAULT, ROW_HEADER_W_MAX_FRACTION, ROW_HEADER_W_MIN, isCalendarRow } from '@shared/types'
 import type { BoardData, NewCardInput } from '@shared/ipc'
 import type { AppSettings } from '@shared/config'
 import type { CardStatus } from '@shared/types'
@@ -12,6 +12,7 @@ import {
   buildBoardLayout,
   columnWindow,
   imageCardHeight,
+  cardInsets,
   isBandLine,
   markerKey,
   noteForCard,
@@ -39,6 +40,7 @@ import { addLinkItems, type CopyHow } from '../ui/linkMenu'
 import type { Calendar } from '../../core/calendars'
 import { GREGORIAN, cardDateLine, cardSpan, spanLines, storedDateProblems } from '../../core/dates'
 import { withCalendarRowsHidden } from '../../core/calendarLayout'
+import { positionedBar, resizedBar, snapPercent } from '../../core/barInsets'
 import { anyColumnDated, columnSpans, groupDates, unitDates, type ColumnSpan } from '../../core/columnDates'
 
 /**
@@ -113,6 +115,8 @@ export interface GridHost {
   editCardDate(boardId: string, noteId: string): void
   /** Whether this board shows the Dates row (#73) when a column is dated; false when hidden from the show/hide menu. */
   datesRow(boardId: string): boolean
+  /** Ask where a calendar-row bar starts and ends inside its columns (#74), as whole percentages; null when cancelled. */
+  askPosition(opts: { title: string; startAt: number; endAt: number; oneColumn: boolean }): Promise<{ startAt: number; endAt: number } | null>
   /** Open the Date form for a column or column group (#73). */
   editColumnDate(boardId: string, kind: 'timeline' | 'colgroup', id: string): void
   /** Whether this board hides its calendar rows (#60), on the grid as on the calendar view. */
@@ -143,7 +147,7 @@ export type GridTarget = { kind: 'card'; id: string } | { kind: 'column'; id: st
 const SWAP_HEAD_H = 56
 const SWAP_GROUP_W = 28
 /** The inline style properties {@link swapStyle} trades. */
-const AXIS_PROPS = ['gridRow', 'gridColumn', 'top', 'left', 'height', 'width', 'marginTop', 'marginLeft', 'alignSelf', 'justifySelf'] as const
+const AXIS_PROPS = ['gridRow', 'gridColumn', 'top', 'left', 'height', 'width', 'marginTop', 'marginLeft', 'marginBottom', 'marginRight', 'alignSelf', 'justifySelf'] as const
 
 /** How long a card or column a link went to stays outlined. */
 const TARGET_MS = 3000
@@ -152,6 +156,9 @@ interface Preview {
   cardId: string
   colStart: string
   colEnd: string
+  /** #74: a calendar-row bar's insets while one of its ends is dragged. */
+  startAt?: number
+  endAt?: number
 }
 
 const lineRowId = (line: RowLine): string | null =>
@@ -413,7 +420,11 @@ export class BoardGrid {
     if (!p) return shown
     return {
       ...shown,
-      cards: shown.cards.map((c) => (c.id === p.cardId ? { ...c, colStart: p.colStart, colEnd: p.colEnd } : c))
+      cards: shown.cards.map((c) => {
+        if (c.id !== p.cardId) return c
+        const { startAt: _s, endAt: _e, ...rest } = c
+        return { ...rest, colStart: p.colStart, colEnd: p.colEnd, ...(p.startAt !== undefined ? { startAt: p.startAt } : {}), ...(p.endAt !== undefined ? { endAt: p.endAt } : {}) }
+      })
     }
   }
 
@@ -1173,6 +1184,12 @@ export class BoardGrid {
     // so the title ends with an ellipsis instead of a half-cut line.
     // The date line (#59) takes one line of the title's room.
     if (!isExp && !pictured) style['--card-lines'] = String(Math.max(1, cardTitleLines(titleH, this.cardFont) - (dateLine ? 1 : 0)))
+    // #74: a bar starting or ending inside a column is inset by that share of the column.
+    if (band && (pc.startFrac > 0 || pc.endFrac < 1)) {
+      const size = (slot: number): number => this.slotTops[slot + 1] - this.slotTops[slot]
+      if (pc.startFrac > 0) style.marginLeft = `${pc.startFrac * size(pc.startSlot)}px`
+      if (pc.endFrac < 1) style.marginRight = `${(1 - pc.endFrac) * size(pc.endSlot)}px`
+    }
     if (lineDepth > 1) {
       style.alignSelf = 'start'
       const gap = this.gapOf(pc.lineIndex)
@@ -1260,6 +1277,20 @@ export class BoardGrid {
   }
 
   // ── Actions ──────────────────────────────────────────────────────────────
+
+  /** Position… (#74): a calendar-row bar's start and end inside its columns, typed as percentages. */
+  private async editPosition(card: Card, title: string): Promise<void> {
+    const insets = cardInsets(card)
+    const got = await this.host.askPosition({
+      title,
+      startAt: Math.round(insets.start * 100),
+      endAt: Math.round(insets.end * 100),
+      oneColumn: card.colStart === card.colEnd
+    })
+    if (!got) return
+    const next = positionedBar(card, got.startAt, got.endAt)
+    if (JSON.stringify(next) !== JSON.stringify(card)) this.host.updateCard(this.board.id, next)
+  }
 
   private save(next: Board): void {
     if (this.host.readOnly) return
@@ -1393,13 +1424,28 @@ export class BoardGrid {
       const x = ev.clientX - rect.left + grid.scrollLeft - this.lineHeadSize
       return Math.min(layout.cols.slots.length - 1, Math.max(0, Math.floor(x / this.slotLen)))
     }
+    // #74: a calendar-row bar's end snaps to tenths of a column, not whole columns.
+    const period = this.data!.characters.find((c) => c.id === card.rowId)
+    const inside = !!period && isCalendarRow(period)
+    const posAt = (ev: PointerEvent): number => {
+      const rect = grid.getBoundingClientRect()
+      return this.swapped ? ev.clientY - rect.top + grid.scrollTop : ev.clientX - rect.left + grid.scrollLeft
+    }
     const move = rafThrottle((ev: PointerEvent) => {
-      const unitId = unitIdBySlot[slotAt(ev)]
+      const slot = slotAt(ev)
+      const unitId = unitIdBySlot[slot]
       if (!unitId) return
-      this.preview =
-        edge === 'end'
-          ? { cardId: card.id, colStart: card.colStart, colEnd: unitId }
-          : { cardId: card.id, colStart: unitId, colEnd: card.colEnd }
+      if (inside) {
+        const size = this.slotTops[slot + 1] - this.slotTops[slot]
+        const pct = snapPercent((posAt(ev) - this.slotTops[slot]) / (size || 1))
+        const next = resizedBar(card, edge, unitId, pct, fullOrder)
+        this.preview = { cardId: card.id, colStart: next.colStart, colEnd: next.colEnd, startAt: next.startAt, endAt: next.endAt }
+      } else {
+        this.preview =
+          edge === 'end'
+            ? { cardId: card.id, colStart: card.colStart, colEnd: unitId }
+            : { cardId: card.id, colStart: unitId, colEnd: card.colEnd }
+      }
       this.render()
     })
     const onUp = (): void => {
@@ -1408,7 +1454,12 @@ export class BoardGrid {
       window.removeEventListener('pointerup', onUp)
       const p = this.preview
       this.preview = null
-      if (p && p.cardId === card.id) {
+      if (p && p.cardId === card.id && inside) {
+        const { startAt: _s, endAt: _e, ...rest } = card
+        const next = { ...rest, colStart: p.colStart, colEnd: p.colEnd, ...(p.startAt !== undefined ? { startAt: p.startAt } : {}), ...(p.endAt !== undefined ? { endAt: p.endAt } : {}) }
+        if (JSON.stringify(next) !== JSON.stringify(card)) this.host.updateCard(this.board.id, next)
+        else this.render()
+      } else if (p && p.cardId === card.id) {
         const a = fullOrder.indexOf(p.colStart)
         const b = fullOrder.indexOf(p.colEnd)
         this.host.updateCard(this.board.id, { ...card, colStart: fullOrder[Math.min(a, b)], colEnd: fullOrder[Math.max(a, b)] })
@@ -1548,6 +1599,9 @@ export class BoardGrid {
             .setIcon('calendar')
             .onClick(() => this.host.editCardDate(this.board.id, note.id))
         )
+        // #74: where a calendar-row bar starts and ends inside its columns.
+        const period = this.data!.characters.find((c) => c.id === card.rowId)
+        if (period && isCalendarRow(period)) menu.addItem((i) => i.setTitle('Position…').setIcon('move-horizontal').onClick(() => void this.editPosition(card, note.title)))
         // Choose or change the image, and remove it (StoryLine #235).
         for (const action of cardImageActions(note)) {
           menu.addItem((i) =>

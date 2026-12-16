@@ -100,6 +100,8 @@ const PAIRS: [string, string][] = [
   ['top', 'left'],
   ['height', 'width'],
   ['marginTop', 'marginLeft'],
+  // #74: a calendar-row bar's inset at its end.
+  ['marginBottom', 'marginRight'],
   ['alignSelf', 'justifySelf']
 ]
 

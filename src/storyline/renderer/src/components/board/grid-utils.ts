@@ -2,6 +2,7 @@ import type { Board, Card, Character, ColumnGroup, Note, Project, TimelineUnit }
 import { timelineLevelLabels } from '@shared/project'
 import { isCalendarRow, isPlotRow } from '@shared/types'
 import { buildColumnTree, orderedLeaves } from '@shared/columns'
+import { normalizeProgress } from '@shared/cardProgress'
 import {
   MANUSCRIPT_ROW_ID,
   cellKey,
@@ -654,6 +655,13 @@ export interface PlacedCard {
   endSlot: number
   colour: string
   /**
+   * Zyx Plot #74: where the bar starts inside its first slot and ends inside its
+   * last, as fractions of those slots (0 and 1 = whole slots, as for every card
+   * not on a calendar row).
+   */
+  startFrac: number
+  endFrac: number
+  /**
    * Which level within the row this card sits on (Issue #66).
    *
    * 0 for a card that shares its span with nothing. Cards on the same row whose
@@ -744,6 +752,19 @@ function withDatesLine(rows: RowLayout): RowLayout {
   return { lines, lineOfChar, hasGroups: rows.hasGroups, bandLines: rows.bandLines + 1 }
 }
 
+/**
+ * Zyx Plot #74: where a card starts in its first column and ends in its last,
+ * as fractions 0–1, read leniently from `startAt` / `endAt` (`"60%"` is 60;
+ * anything else is the whole column). A card in one column whose end isn't
+ * after its start is drawn whole.
+ */
+export function cardInsets(card: Card): { start: number; end: number } {
+  const start = (normalizeProgress(card.startAt) ?? 0) / 100
+  const end = (normalizeProgress(card.endAt) ?? 100) / 100
+  if (card.colStart === card.colEnd && end <= start) return { start: 0, end: 1 }
+  return { start, end }
+}
+
 export const markerKey = (lineIndex: number, slotIndex: number): string => `${lineIndex}:${slotIndex}`
 
 /**
@@ -758,14 +779,18 @@ export const markerKey = (lineIndex: number, slotIndex: number): string => `${li
  * Mutates `stackIndex` in place and returns the depth needed.
  */
 function assignStackLevels(cards: PlacedCard[]): number {
-  const ordered = [...cards].sort((a, b) => a.startSlot - b.startSlot || a.endSlot - b.endSlot)
-  /** Last occupied slot on each level. */
+  // Zyx Plot #74: by where the bars really start and end, so two bars sharing a
+  // column without overlapping (0–40% and 60–100%) sit on one level.
+  const from = (pc: PlacedCard): number => pc.startSlot + pc.startFrac
+  const to = (pc: PlacedCard): number => pc.endSlot + pc.endFrac
+  const ordered = [...cards].sort((a, b) => from(a) - from(b) || to(a) - to(b))
+  /** Where each level's last bar ends. */
   const levelEnds: number[] = []
 
   for (const pc of ordered) {
-    let level = levelEnds.findIndex((end) => end < pc.startSlot)
+    let level = levelEnds.findIndex((end) => end <= from(pc))
     if (level === -1) level = levelEnds.length
-    levelEnds[level] = pc.endSlot
+    levelEnds[level] = to(pc)
     pc.stackIndex = level
   }
   return Math.max(1, levelEnds.length)
@@ -855,12 +880,20 @@ export function buildBoardLayout(
       slots.forEach((i) => addMarker(lineIndex, i))
       collapsedHits.push({ card, lineIndex, slots })
     } else {
+      // Zyx Plot #74: a calendar row's bar may start and end inside a column,
+      // when that column is the one it really starts (ends) in, not a hidden one's neighbour.
+      const period = charById.get(card.rowId)
+      const insets = period && isCalendarRow(period) ? cardInsets(card) : { start: 0, end: 1 }
+      const first = cols.slots[startSlot]
+      const last = cols.slots[endSlot]
       fullCards.push({
         card,
         note: noteByUid.get(card.noteUid),
         lineIndex,
         startSlot,
         endSlot,
+        startFrac: first.kind === 'col' && first.unit.id === card.colStart ? insets.start : 0,
+        endFrac: last.kind === 'col' && last.unit.id === card.colEnd ? insets.end : 1,
         colour: colourOf(card.rowId),
         stackIndex: 0
       })
@@ -895,6 +928,8 @@ export function buildBoardLayout(
         lineIndex: hit.lineIndex,
         startSlot: runStart,
         endSlot: prev,
+        startFrac: 0,
+        endFrac: 1,
         colour: colourOf(hit.card.rowId),
         stackIndex: 0
       })

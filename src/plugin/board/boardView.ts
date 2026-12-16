@@ -22,7 +22,7 @@ import {
 import { api } from '../../storyline/preload'
 import type ZyxPlotPlugin from '../main'
 import type { ProjectStore } from '../store'
-import { askBoard, askCardPlace, askHoverText, askText, confirmAction } from '../ui/prompt'
+import { askBoard, askCardPlace, askHoverText, askPosition, askText, confirmAction } from '../ui/prompt'
 import { movedBoard } from './moves'
 import { el } from '../ui/dom'
 import { BoardGrid, type GridHost, type GridTarget } from './boardGrid'
@@ -790,6 +790,7 @@ export class BoardView extends ItemView {
       hideCalendarRows: (boardId) => this.calPrefs(boardId).hideCalendarRows === true,
       datesRow: (boardId) => this.calPrefs(boardId).hideDatesRow !== true,
       editColumnDate: (boardId, kind, id) => this.editColumnDate(boardId, kind, id),
+      askPosition: (opts) => askPosition(this.app, opts),
       swappedHeadWidth: (boardId) => (this.root === null ? undefined : this.plugin.prefs.swappedHeaderWidths[swapKey(this.root, boardId)]),
       saveSwappedHeadWidth: (boardId, width) => {
         if (this.root === null) return

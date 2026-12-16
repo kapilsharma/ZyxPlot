@@ -218,6 +218,57 @@ describe('Timeline band', function () {
     await toolbar('Show characters as rows again')
   })
 
+  // #74: bars that start and end inside a column.
+  const BOARD_FILE = `${BOARD}/board.json`
+  const womenCard = async (): Promise<Record<string, unknown> | undefined> => {
+    const board = JSON.parse((await readVaultFile(BOARD_FILE)) ?? '{}') as { cards: Record<string, unknown>[] }
+    return board.cards.find((c) => c.rowId === 'the-three-women')
+  }
+
+  it('drags a bar’s start part-way into its column, snapping to tenths (#74)', async function () {
+    // A change within 2.5 s of Zyx Plot's own save is taken as that save coming back.
+    await browser.pause(3000)
+    await browser.execute(() => {
+      const bar = document.querySelector<HTMLElement>('.workspace-leaf.mod-active .board-card.band-card')!
+      const handle = bar.querySelector<HTMLElement>('.resize-handle.left')!
+      const head = [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .col-head')].find((h) => h.innerText.includes('The Castle Closes'))!
+      const col = head.getBoundingClientRect()
+      const y = bar.getBoundingClientRect().top + 5
+      const at = (x: number): PointerEventInit => ({ bubbles: true, clientX: x, clientY: y, pointerId: 1 })
+      handle.dispatchEvent(new PointerEvent('pointerdown', at(col.left + 2)))
+      window.dispatchEvent(new PointerEvent('pointermove', at(col.left + col.width * 0.42)))
+      window.dispatchEvent(new PointerEvent('pointerup', at(col.left + col.width * 0.42)))
+    })
+    await browser.waitUntil(async () => (await womenCard())?.startAt === 40, { timeoutMsg: 'startAt was not saved as 40' })
+    const inset = await browser.execute(() => {
+      const bar = document.querySelector<HTMLElement>('.workspace-leaf.mod-active .board-card.band-card')!
+      const head = [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .col-head')].find((h) => h.innerText.includes('The Castle Closes'))!
+      return { bar: bar.getBoundingClientRect().left, col: head.getBoundingClientRect().left, width: head.getBoundingClientRect().width }
+    })
+    expect(Math.abs(inset.bar - inset.col - inset.width * 0.4)).toBeLessThan(3)
+  })
+
+  it('sets where a bar ends with Position… (#74)', async function () {
+    await browser.execute(() => {
+      const bar = document.querySelector<HTMLElement>('.workspace-leaf.mod-active .board-card.band-card')!
+      const r = bar.getBoundingClientRect()
+      bar.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 }))
+    })
+    await menuItem('Position…')
+    await browser.waitUntil(() => browser.execute(() => !!document.querySelector('.modal.zyx-position-form select.zyx-position-end')), { timeoutMsg: 'no Position form' })
+    const shownStart = await browser.execute(() => document.querySelector<HTMLSelectElement>('.modal.zyx-position-form select.zyx-position-start')!.value)
+    expect(shownStart).toBe('40')
+    await browser.execute(() => {
+      const end = document.querySelector<HTMLSelectElement>('.modal.zyx-position-form select.zyx-position-end')!
+      end.value = '80'
+      end.dispatchEvent(new Event('change', { bubbles: true }))
+      ;[...document.querySelectorAll<HTMLButtonElement>('.modal.zyx-position-form button')].find((b) => b.textContent === 'Save')!.click()
+    })
+    await browser.waitUntil(async () => (await womenCard())?.endAt === 80, { timeoutMsg: 'endAt was not saved as 80' })
+    expect((await womenCard())?.startAt).toBe(40)
+    if (SHOTS) await browser.saveScreenshot(`${SHOTS}/bar-insets.png`)
+  })
+
   it('logs no errors', async function () {
     expect(await zyxErrors()).toEqual([])
   })
