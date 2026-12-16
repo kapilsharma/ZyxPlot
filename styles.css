@@ -2391,3 +2391,59 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Editing on the calendar view (#61). */
+.zyx-plot .zyx-cal-track.is-editable {
+  cursor: crosshair;
+}
+.zyx-plot .zyx-cal-track.is-editable .zyx-cal-item {
+  cursor: grab;
+}
+.zyx-plot .zyx-cal-item.is-dragging {
+  z-index: 5;
+  cursor: grabbing;
+  opacity: 0.85;
+  box-shadow: var(--shadow-s);
+}
+/* A bar's two ends: drag to change its date or its end. */
+.zyx-plot .zyx-cal-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+.zyx-plot .zyx-cal-handle.start {
+  left: -3px;
+}
+.zyx-plot .zyx-cal-handle.end {
+  right: -3px;
+}
+.zyx-plot .zyx-cal.swapped .zyx-cal-handle {
+  top: auto;
+  bottom: auto;
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 6px;
+  cursor: ns-resize;
+}
+.zyx-plot .zyx-cal.swapped .zyx-cal-handle.start {
+  top: 0;
+}
+.zyx-plot .zyx-cal.swapped .zyx-cal-handle.end {
+  bottom: 0;
+}
+/* The new date while dragging. */
+.zyx-plot .zyx-cal-drag-label {
+  position: absolute;
+  z-index: 6;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--background-modifier-message, var(--background-secondary-alt));
+  color: var(--text-normal);
+  font-size: var(--font-ui-smaller);
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--shadow-s);
+}

@@ -186,3 +186,20 @@ export function lifeChangeWarning(name: string, life: { born: number | null; die
   if (after) parts.push(`${after} ${after === 1 ? 'card is' : 'cards are'} dated after ${name} died`)
   return parts.length ? `In ${name}'s row, ${parts.join(', and ')}.` : null
 }
+
+// ── Dragging on the calendar view (#61) ─────────────────────────────────────
+
+/** What is being dragged: the whole card, or one end of a span. */
+export type DragMode = 'move' | 'start' | 'end'
+
+/** The span after a drag puts the dragged edge (or, moving, the start) at `year`. Never inside out. */
+export function draggedSpan(span: Span, mode: DragMode, year: number): Span {
+  if (mode === 'move') return { start: year, end: year + (span.end - span.start), approx: span.approx }
+  if (mode === 'start') return { start: Math.min(year, span.end), end: span.end, approx: span.approx }
+  return { start: span.start, end: Math.max(year, span.start), approx: span.approx }
+}
+
+/** The note's new `date` / `end` for a span: Gregorian, `~` kept, no `end` for a single year. */
+export function spanPatch(span: Span): { date: string; end: string | undefined } {
+  return { date: storeGregorian(span.start, span.approx), end: span.end === span.start ? undefined : storeGregorian(span.end) }
+}

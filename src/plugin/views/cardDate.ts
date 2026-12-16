@@ -137,3 +137,60 @@ export class CardDateModal extends Modal {
     this.contentEl.empty()
   }
 }
+
+/**
+ * A new card made by clicking an empty spot on the calendar view (#61): its
+ * title and the column it goes in (every card sits in a column on the grid),
+ * dated where it was clicked.
+ */
+export class NewDatedCardModal extends Modal {
+  private title = ''
+  private column: string
+
+  constructor(
+    app: App,
+    private readonly opts: {
+      row: string
+      dateText: string
+      dateLines: string
+      columns: { id: string; label: string }[]
+      suggested: string
+      onCreate: (title: string, columnId: string) => Promise<void>
+    }
+  ) {
+    super(app)
+    this.column = opts.suggested
+  }
+
+  override onOpen(): void {
+    this.modalEl.addClass('zyx-plot', 'zyx-form', 'zyx-date-form')
+    this.setTitle('New card')
+    const { contentEl, opts } = this
+    new Setting(contentEl).setDesc(`${opts.row}, ${opts.dateLines}`)
+    new Setting(contentEl).setName('Title').addText((t) => {
+      t.setPlaceholder('Card title').onChange((v) => (this.title = v))
+      t.inputEl.addEventListener('keydown', (e) => e.key === 'Enter' && void this.create())
+      window.setTimeout(() => t.inputEl.focus(), 0)
+    })
+    new Setting(contentEl)
+      .setName('Column')
+      .setDesc('Where it sits on the grid. Suggested: the column of the card nearest in time.')
+      .addDropdown((d) => {
+        for (const c of opts.columns) d.addOption(c.id, c.label)
+        d.setValue(this.column).onChange((v) => (this.column = v))
+      })
+    const foot = new Setting(contentEl).setDesc(`Saved with date: ${opts.dateText}`)
+    foot.addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
+    foot.addButton((b) => b.setButtonText('Create').setCta().onClick(() => void this.create()))
+  }
+
+  private async create(): Promise<void> {
+    if (!this.title.trim()) return
+    await this.opts.onCreate(this.title.trim(), this.column)
+    this.close()
+  }
+
+  override onClose(): void {
+    this.contentEl.empty()
+  }
+}

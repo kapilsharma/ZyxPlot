@@ -37,13 +37,14 @@ import { join, normalize } from '@main/data/paths'
 import { detachedNotice } from '../views/projectView'
 import { renderProjectNav } from '../views/projectNav'
 import { ImagePicker } from '../notes'
-import { CardDateModal, type DatePatch } from '../views/cardDate'
-import { GREGORIAN } from '../../core/dates'
+import { CardDateModal, NewDatedCardModal, type DatePatch } from '../views/cardDate'
+import { GREGORIAN, spanLines, spanPatch } from '../../core/dates'
+import { orderedLeaves } from '@shared/columns'
 import { DEFAULT_BREAKS } from '../../core/timeScale'
 import { CalendarBoard, type CalendarHost } from './calendarBoard'
 import { FoldsModal } from '../views/calendarFolds'
 import { normalizeCalendarView, type CalendarViewPrefs } from '../settings'
-import { noteDateNotices } from '../../core/boardDates'
+import { noteDateNotices, suggestColumn } from '../../core/boardDates'
 
 export const BOARD_VIEW = 'zyx-plot-board'
 const MIME_BOARD = 'application/x-znstoryline-board'
@@ -254,7 +255,9 @@ export class BoardView extends ItemView {
       savePrefs: (boardId, prefs) => this.saveCalPrefs(boardId, prefs),
       saveBoard: (b) => this.saveBoard(b),
       openNote: (boardId, noteId) => this.store && this.plugin.notes.openNote(this.store, boardId, noteId),
-      editCardDate: (boardId, noteId) => void this.editCardDate(boardId, noteId)
+      editCardDate: (boardId, noteId) => void this.editCardDate(boardId, noteId),
+      saveDates: (boardId, noteId, patch) => this.saveDates(boardId, noteId, patch),
+      createDatedCard: (boardId, rowId, year) => this.createDatedCard(boardId, rowId, year)
     }
   }
 
@@ -356,12 +359,53 @@ export class BoardView extends ItemView {
       stored: { date: note.date, end: note.end },
       calendars: store.calendars,
       readOnly: store.readOnly,
-      onSave: async (patch) => {
-        await this.saveNote(boardId, noteId, patch)
-        const data = store.board(boardId)
-        const notices = patch.date && data ? noteDateNotices(data, noteId, store.calendars) : []
-        // A notice, never a block: the author decides (a prophecy, a memory…).
-        if (notices.length) new Notice(`${notices.join('\n')}\nSaved anyway.`, 10000)
+      onSave: (patch) => this.saveDates(boardId, noteId, patch)
+    }).open()
+  }
+
+  /** Save a card's dates (#59, #61), then say if they look off. A notice, never a block: the author decides (a prophecy, a memory…). */
+  private async saveDates(boardId: string, noteId: string, patch: DatePatch): Promise<void> {
+    const store = this.store
+    if (!store) return
+    await this.saveNote(boardId, noteId, patch)
+    const data = store.board(boardId)
+    const notices = patch.date && data ? noteDateNotices(data, noteId, store.calendars) : []
+    if (notices.length) new Notice(`${notices.join('\n')}\nSaved anyway.`, 10000)
+  }
+
+  /**
+   * A card made on the calendar view (#61), dated where it was clicked. Every
+   * card sits in a column on the grid, so the author picks one; the column of
+   * the card nearest in time is suggested.
+   */
+  private createDatedCard(boardId: string, rowId: string, year: number): void {
+    const store = this.store
+    const data = store?.board(boardId)
+    if (!store || !data || store.readOnly) return
+    const leaves = orderedLeaves(data.colGroups, data.timeline)
+    if (leaves.length === 0) {
+      new Notice('This board has no columns yet. Add one with + Column first.')
+      return
+    }
+    const groupPath = (parent: string | undefined): string[] => {
+      const g = parent ? data.colGroups.find((x) => x.id === parent) : undefined
+      return g ? [...groupPath(g.parent), g.label] : []
+    }
+    const span = { start: year, end: year, approx: false }
+    const date = spanPatch(span).date
+    new NewDatedCardModal(this.app, {
+      row: data.characters.find((c) => c.id === rowId)?.name ?? rowId,
+      dateText: date,
+      dateLines: spanLines(span, store.calendars).map((l) => l.text).join(' · '),
+      columns: leaves.map((u) => ({ id: u.id, label: [...groupPath(u.parent), u.label].join(' › ') })),
+      suggested: suggestColumn(data, year, store.calendars) ?? leaves[0].id,
+      onCreate: async (title, columnId) => {
+        const before = new Set(data.board.cards.map((c) => c.id))
+        await store.mutate((root) => api.createCard(root, { boardId, title, rowId, colStart: columnId, colEnd: columnId }))
+        const after = store.board(boardId)
+        const card = after?.board.cards.find((c) => !before.has(c.id))
+        const note = card && after ? after.notes.find((n) => n.uid === card.noteUid) : undefined
+        if (note) await this.saveDates(boardId, note.id, { date, end: undefined })
       }
     }).open()
   }

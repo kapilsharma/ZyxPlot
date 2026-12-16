@@ -5,6 +5,7 @@
  */
 import type { BoardData } from '@shared/ipc'
 import { orderedLeaves } from '@shared/columns'
+import { isCalendarRow } from '@shared/types'
 import { isManuscriptCard } from '@shared/manuscript'
 import type { Calendar } from './calendars'
 import { cardSpan, dateWarnings, lifeChangeWarning, lifeOf, type DatedCard, type Span } from './dates'
@@ -35,9 +36,12 @@ function personOf(data: BoardData, rowId: string, calendars: readonly Calendar[]
 /** Notices for the cards of the note whose date was just saved. Never blocking. */
 export function noteDateNotices(data: BoardData, noteId: string, calendars: readonly Calendar[]): string[] {
   const dated = datedCards(data, calendars)
+  // #61: a calendar row's cards are periods (eras, books) that span many columns,
+  // so column order means nothing for them: they are left out of that check.
+  const periodRows = new Set(data.characters.filter(isCalendarRow).map((c) => c.id))
   const notices: string[] = []
   for (const card of dated.filter((d) => d.noteId === noteId)) {
-    const others = dated.filter((d) => d.noteId !== noteId)
+    const others = periodRows.has(card.rowId) ? [] : dated.filter((d) => d.noteId !== noteId && !periodRows.has(d.rowId))
     for (const n of dateWarnings(card, personOf(data, card.rowId, calendars), others)) if (!notices.includes(n)) notices.push(n)
   }
   return notices
@@ -51,4 +55,20 @@ export function characterLifeNotice(data: BoardData, characterId: string, calend
     .filter((d) => d.rowId === characterId)
     .map((d) => d.span)
   return lifeChangeWarning(person.name, person, spans)
+}
+
+/**
+ * The column a card made at `year` on the calendar should go in (#61): the
+ * column of the dated card nearest in time on the board, or the first column.
+ * Only a suggestion: the author picks.
+ */
+export function suggestColumn(data: BoardData, year: number, calendars: readonly Calendar[]): string | null {
+  const leaves = orderedLeaves(data.colGroups, data.timeline)
+  if (leaves.length === 0) return null
+  let best: { col: number; gap: number } | null = null
+  for (const d of datedCards(data, calendars)) {
+    const gap = year < d.span.start ? d.span.start - year : year > d.span.end ? year - d.span.end : 0
+    if (!best || gap < best.gap) best = { col: d.col, gap }
+  }
+  return leaves[best?.col ?? 0].id
 }
