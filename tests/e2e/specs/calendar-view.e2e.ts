@@ -94,6 +94,53 @@ describe('Calendar view', function () {
     await toolbar('Back to the grid')
   })
 
+  // #61: editing on the calendar view.
+  const COACH = `${BOARD}/notes/sends-his-own-coach.md`
+  const read = (p: string): Promise<string> => browser.executeObsidian(async ({ app }, path) => app.vault.adapter.read(path), p)
+
+  it('drags a card later in time and saves Gregorian years, same length (#61)', async function () {
+    await toolbar('Calendar view')
+    await browser.execute(() => {
+      const bar = [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .zyx-cal-item.is-bar')].find((e) => e.innerText.includes('Sends his own coach'))
+      bar?.setAttribute('data-e2e', 'coach')
+    })
+    const bar = browser.$('[data-e2e="coach"]')
+    await bar.waitForDisplayed()
+    // A change within 2.5 s of Zyx Plot's own save is taken as that save coming back.
+    await browser.pause(3000)
+    await browser.action('pointer').move({ origin: bar }).down().move({ origin: 'pointer', x: 120, y: 0, duration: 200 }).up().perform()
+    // AD years are saved as text, so YAML may quote them: date: "1910".
+    await browser.waitUntil(async () => !/^date: "?1893"?$/m.test(await read(COACH)), { timeoutMsg: 'the dragged date was not saved' })
+    const text = await read(COACH)
+    const date = Number(/^date: "?(\d+)"?$/m.exec(text)?.[1])
+    const end = Number(/^end: "?(\d+)"?$/m.exec(text)?.[1])
+    expect(date).toBeGreaterThan(1893)
+    expect(end - date).toBe(4)
+    if (SHOTS) await browser.saveScreenshot(`${SHOTS}/calendar-dragged.png`)
+  })
+
+  it('makes a card dated where an empty spot is clicked (#61)', async function () {
+    const track = browser.$('.workspace-leaf.mod-active .zyx-cal-line:not(.is-calendar-row) .zyx-cal-track.is-editable')
+    await track.waitForDisplayed()
+    await track.click({ x: 0, y: 0 })
+    const title = browser.$('.modal-container .zyx-date-form input[type="text"]')
+    await title.waitForDisplayed()
+    if (SHOTS) await browser.saveScreenshot(`${SHOTS}/calendar-new-card.png`)
+    await title.setValue('Made on the calendar')
+    await browser.keys('Enter')
+    await browser.$('.modal-container').waitForExist({ reverse: true })
+    await browser.waitUntil(async () => (await count('.zyx-cal-item')) === 4, { timeoutMsg: 'the new card is not on the calendar' })
+    const made = await browser.executeObsidian(async ({ app }, dir) => {
+      for (const f of (await app.vault.adapter.list(dir)).files) {
+        const t = await app.vault.adapter.read(f)
+        if (t.includes('title: Made on the calendar')) return t
+      }
+      return ''
+    }, `${BOARD}/notes`)
+    expect(made).toMatch(/^date: "?\d+"?$/m)
+    await toolbar('Back to the grid')
+  })
+
   it('logs no errors', async function () {
     expect(await zyxErrors()).toEqual([])
   })

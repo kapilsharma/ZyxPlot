@@ -3,10 +3,9 @@ import type { BoardData } from '@shared/ipc'
 import type { Board, CardStatus } from '@shared/types'
 import { withCardFilters, withFilters } from '@renderer/components/board/grid-utils'
 import type { Calendar } from '../../core/calendars'
-import { lifeOf, spanLines } from '../../core/dates'
+import { GREGORIAN, draggedSpan, lifeOf, spanLines, spanPatch, type DragMode } from '../../core/dates'
 import { ageAt, calendarLayout, lineCharacter, withCalendarRowsHidden, type CalItem, type CalLine, type CalendarLayout } from '../../core/calendarLayout'
-import { DEFAULT_BREAKS, foldLabel, rulerTicks } from '../../core/timeScale'
-import { GREGORIAN } from '../../core/dates'
+import { DEFAULT_BREAKS, foldLabel, rulerTicks, snapStep, snapYear } from '../../core/timeScale'
 import { parseCardColor } from '../cardColor'
 import type { CalendarViewPrefs } from '../settings'
 import { el } from '../ui/dom'
@@ -24,6 +23,10 @@ export interface CalendarHost {
   saveBoard(board: Board): void
   openNote(boardId: string, noteId: string): void
   editCardDate(boardId: string, noteId: string): void
+  /** Save a card's dates after a drag (#61), with the date warnings of #59. */
+  saveDates(boardId: string, noteId: string, patch: { date: string; end: string | undefined }): Promise<void>
+  /** Make a card dated `year` in row `rowId` (#61): asks for its title and column. */
+  createDatedCard(boardId: string, rowId: string, year: number): void
 }
 
 /** Sizes, px. Across the time axis: a row's name, one ruler, one lane. */
@@ -56,6 +59,8 @@ export class CalendarBoard {
   private pinch: { dist: number; ppy: number; year: number; at: Point } | null = null
   /** The "Not dated" list shown whole, or folded to one line. */
   private trayOpen = false
+  /** True for the click that ends a drag (#61), so it doesn't open a note or make a card. */
+  private justDragged = false
 
   constructor(
     parent: HTMLElement,
@@ -201,6 +206,18 @@ export class CalendarBoard {
     const person = lineCharacter(l)
     const born = person ? lifeOf(person, this.host.calendars()).born : null
     for (const item of line.items) track.append(this.drawItem(data, item, born))
+
+    // #61: a click on an empty spot of a row makes a card dated there.
+    if (l.kind === 'row' && !this.host.readOnly) {
+      track.addClass('is-editable')
+      track.addEventListener('click', (e) => {
+        if (this.justDragged || (e.target as HTMLElement).closest('.zyx-cal-item')) return
+        const box = track.getBoundingClientRect()
+        const at = this.swapped ? e.clientY - box.top : e.clientX - box.left
+        const year = snapYear(scale.yearAt(at), snapStep(scale.ppy))
+        this.host.createDatedCard(data.board.id, l.char.id, year)
+      })
+    }
   }
 
   private drawItem(data: BoardData, item: CalItem, born: number | null): HTMLElement {
@@ -225,8 +242,20 @@ export class CalendarBoard {
     node.addEventListener('mouseenter', () => showCardHoverTip(node, tip))
     node.addEventListener('mouseleave', hideCardHoverTip)
     node.addEventListener('pointerdown', hideCardHoverTip)
+    // #61: drag to move; a bar's ends resize it. Not with a finger: there the
+    // board scrolls, and the long-press menu's Date… sets the date.
+    if (!this.host.readOnly) {
+      if (!item.point) {
+        for (const edge of ['start', 'end'] as const) {
+          const handle = node.createSpan({ cls: `zyx-cal-handle ${edge}`, attr: { 'aria-label': edge === 'start' ? 'Drag to change the date' : 'Drag to change the end' } })
+          handle.addEventListener('pointerdown', (e) => this.beginDrag(e, data.board.id, item, node, edge))
+        }
+      }
+      node.addEventListener('pointerdown', (e) => this.beginDrag(e, data.board.id, item, node, 'move'))
+    }
     node.addEventListener('click', (e) => {
       e.stopPropagation()
+      if (this.justDragged) return
       this.host.openNote(data.board.id, item.noteId)
     })
     node.addEventListener('contextmenu', (e) => {
@@ -237,11 +266,67 @@ export class CalendarBoard {
     return node
   }
 
-  private openMenu(e: MouseEvent, boardId: string, noteId: string): void {
+  /**
+   * Drag a card along time (#61): the whole card, or one end of a span. Snaps
+   * to whole years zoomed in and round numbers zoomed out, shows the new date
+   * while dragging, and saves it as Gregorian years when let go.
+   */
+  private beginDrag(e: PointerEvent, boardId: string, item: CalItem, node: HTMLElement, mode: DragMode): void {
+    if (e.button !== 0 || e.pointerType === 'touch' || !this.layout?.scale) return
+    e.stopPropagation()
+    const scale = this.layout.scale
+    const step = snapStep(scale.ppy)
+    const from = this.swapped ? e.clientY : e.clientX
+    const o = this.swapped ? 'swapped' : 'normal'
+    let span = item.span
+    let moved = false
+    let label: HTMLElement | null = null
+    // Where the dragged edge (or, moving, the start) was, along time.
+    const edgeAt = mode === 'end' ? item.t + item.len : item.t
+
+    const onMove = (ev: PointerEvent): void => {
+      const delta = (this.swapped ? ev.clientY : ev.clientX) - from
+      if (!moved && Math.abs(delta) < 4) return
+      if (!moved) {
+        moved = true
+        hideCardHoverTip()
+        node.addClass('is-dragging')
+        // On the track, not the card: a card on a swapped board clips what overflows it.
+        label = (node.parentElement ?? node).createDiv({ cls: 'zyx-cal-drag-label' })
+      }
+      // The end is drawn at the start of the year after it.
+      const raw = scale.yearAt(edgeAt + delta) - (mode === 'end' ? 1 : 0)
+      span = draggedSpan(item.span, mode, snapYear(raw, step))
+      const t = scale.x(span.start)
+      const len = item.point && mode === 'move' ? 14 : Math.max(4, scale.x(span.end + 1) - t)
+      this.place(node, item.point && mode === 'move' ? t - 7 : t, len, PAD + item.lane * LANE[o], LANE[o] - 4)
+      label?.setText(spanLines(span, this.host.calendars()).map((l) => l.text).join(' · '))
+      const lane = PAD + item.lane * LANE[o]
+      label?.setCssStyles(this.swapped ? { top: `${t}px`, left: `${lane + LANE[o]}px` } : { left: `${t}px`, top: `${Math.max(0, lane - 22)}px` })
+    }
+    const onUp = (): void => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      if (!moved) return
+      // The click that follows letting go must not open the note or make a card.
+      this.justDragged = true
+      window.setTimeout(() => (this.justDragged = false), 0)
+      node.removeClass('is-dragging')
+      label?.remove()
+      if (span.start === item.span.start && span.end === item.span.end) return
+      void this.host.saveDates(boardId, item.noteId, spanPatch(span))
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+  }
+
+  private openMenu(e: MouseEvent, boardId: string, noteId: string, dated = true): void {
     hideCardHoverTip()
     const m = new Menu()
     m.addItem((i) => i.setTitle('Open note').setIcon('file-text').onClick(() => this.host.openNote(boardId, noteId)))
-    if (!this.host.readOnly) m.addItem((i) => i.setTitle('Date…').setIcon('calendar').onClick(() => this.host.editCardDate(boardId, noteId)))
+    if (!this.host.readOnly) m.addItem((i) => i.setTitle(dated ? 'Date…' : 'Set date…').setIcon('calendar').onClick(() => this.host.editCardDate(boardId, noteId)))
     m.showAtMouseEvent(e)
   }
 
@@ -262,7 +347,7 @@ export class CalendarBoard {
       chip.addEventListener('click', () => this.host.openNote(data.board.id, u.noteId))
       chip.addEventListener('contextmenu', (e) => {
         e.preventDefault()
-        this.openMenu(e, data.board.id, u.noteId)
+        this.openMenu(e, data.board.id, u.noteId, false)
       })
     }
   }

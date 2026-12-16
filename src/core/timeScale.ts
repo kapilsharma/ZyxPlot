@@ -244,3 +244,29 @@ export function packLanes(items: readonly { x0: number; x1: number }[], gap = 6)
     return lane
   })
 }
+
+// ── Snapping (#61) ───────────────────────────────────────────────────────────
+
+/** Round steps a dragged date snaps to, in Earth years. */
+const SNAP_STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000]
+
+/**
+ * The step a drag snaps to at `ppy` pixels per year: whole years when zoomed
+ * in, round numbers (10, 100, 1,000 years…) when zoomed out, so one step is at
+ * least `minPx` on screen.
+ */
+export function snapStep(ppy: number, minPx = 8): number {
+  return SNAP_STEPS.find((s) => s * ppy >= minPx) ?? SNAP_STEPS[SNAP_STEPS.length - 1]
+}
+
+/**
+ * A year rounded to a multiple of `step` as people count years (no year 0), so
+ * BC dates snap to round BC years: 84,997 BC → 85,000 BC at a step of 1,000.
+ */
+export function snapYear(astro: number, step: number): number {
+  const h = toHistorical(Math.round(astro))
+  if (step <= 1) return Math.round(astro)
+  let snapped = Math.round(h / step) * step
+  if (snapped === 0) snapped = h < 0 ? -step : step
+  return fromHistorical(snapped)
+}

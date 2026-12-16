@@ -449,7 +449,7 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     grid.destroy()
   })
 
-  it('draws the calendar view: rulers, bars, points and the Not dated tray, either way round (#60)', () => {
+  it('draws the calendar view: rulers, bars, points and the Not dated tray, either way round (#60)', async () => {
     const opened: string[] = []
     const data = store.board(null)!
     const [first, second] = data.board.cards
@@ -467,7 +467,9 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
       savePrefs: () => {},
       saveBoard: () => {},
       openNote: (_b, id) => opened.push(id),
-      editCardDate: (_b, id) => opened.push(`date:${id}`)
+      editCardDate: (_b, id) => opened.push(`date:${id}`),
+      saveDates: async (_b, id, patch) => void opened.push(`save:${id}:${patch.date}:${patch.end ?? ''}`),
+      createDatedCard: (_b, row, year) => void opened.push(`new:${row}:${year}`)
     }, new BoardUi())
     for (const swapped of [false, true]) {
       cal.setData(dated, swapped)
@@ -482,8 +484,36 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
       expect(host.querySelector('.zyx-cal-tray-label')!.textContent).toBe(`Not dated (${undated})`)
     }
     // A click opens the card's note.
-    host.querySelector<HTMLElement>('.zyx-cal-item.is-bar')!.click()
-    expect(opened.at(-1)).toBe(data.notes.find((n) => n.uid === first.noteUid)!.id)
+    cal.setData(dated, false)
+    const bar = (): HTMLElement => host.querySelector<HTMLElement>('.zyx-cal-item.is-bar')!
+    bar().click()
+    const firstId = data.notes.find((n) => n.uid === first.noteUid)!.id
+    expect(opened.at(-1)).toBe(firstId)
+
+    // #61: dragging it later in time saves new Gregorian dates, same length, and
+    // the click that ends the drag doesn't open the note.
+    const fire = (target: EventTarget, type: string, clientX: number): void => void target.dispatchEvent(new MouseEvent(type, { bubbles: true, button: 0, clientX }))
+    fire(bar(), 'pointerdown', 100)
+    fire(window, 'pointermove', 400)
+    fire(window, 'pointerup', 400)
+    bar().click()
+    const saved = opened.at(-1)!
+    expect(saved).toMatch(new RegExp(`^save:${firstId}:\\d+ BC:\\d+ BC$`))
+    const [, , from, to] = saved.split(':')
+    expect(parseInt(to) - parseInt(from)).toBe(-250)
+    expect(parseInt(from)).toBeLessThan(85000)
+    // Dragging its end handle only moves the end.
+    fire(bar().querySelector('.zyx-cal-handle.end')!, 'pointerdown', 0)
+    fire(window, 'pointermove', 300)
+    fire(window, 'pointerup', 300)
+    expect(opened.at(-1)).toMatch(new RegExp(`^save:${firstId}:85000 BC:\\d+ BC$`))
+
+    // A click on an empty spot of a row asks for a new card dated there (once the drag's own click has passed).
+    await new Promise((r) => window.setTimeout(r, 0))
+    const track = [...host.querySelectorAll<HTMLElement>('.zyx-cal-track.is-editable')][0]
+    track.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 50 }))
+    expect(opened.at(-1)).toMatch(/^new:[\w-]+:-?\d+$/)
+
     // No dates at all (no cards, no births or deaths): a hint instead of an empty axis.
     cal.setData({ ...data, characters: data.characters.map((c) => ({ ...c, birthday: undefined, died: undefined })) }, false)
     expect(host.querySelector('.zyx-cal-empty')).not.toBeNull()
