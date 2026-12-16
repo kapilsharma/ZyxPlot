@@ -312,6 +312,12 @@ export interface Board {
    * without one is saved exactly as before.
    */
   description?: string
+  /**
+   * How far along the board is, 0–100 (Zyx Plot #63), set by hand: a novel's
+   * final length is unknown, so it is the author's estimate, never calculated.
+   * Absent = not tracked, nothing shown and nothing written.
+   */
+  progress?: number
   cards: Card[]
   hiddenRows: string[]
   hiddenCols: string[]

@@ -2447,3 +2447,26 @@
   pointer-events: none;
   box-shadow: var(--shadow-s);
 }
+
+/* A board's % complete (#63): the number after its name, and a strip along the
+   tab's bottom edge coloured like a card's (red → green). */
+.zyx-plot .board-tab.has-progress {
+  position: relative;
+}
+.zyx-plot .board-tab.has-progress::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: var(--progress-h, 3px);
+  width: var(--pct);
+  background: color-mix(in oklch, var(--progress-100) var(--pct), var(--progress-0));
+  pointer-events: none;
+}
+.zyx-plot .board-tab-pct {
+  margin-left: 6px;
+  font-size: var(--font-ui-smaller);
+  font-weight: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}

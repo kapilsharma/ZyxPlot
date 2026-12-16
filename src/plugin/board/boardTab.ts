@@ -5,9 +5,14 @@ export const BOARD_TAB_HINT = 'Drag to reorder · double-click or right-click to
 
 /**
  * A board tab's tooltip (#34): the hint, then `---` and the board's description
- * if it has one. Plain text, shown as written (line breaks kept, no Markdown).
+ * if it has one, and how far along it is (#63). Plain text, shown as written
+ * (line breaks kept, no Markdown).
  */
-export function boardTabTitle(board: Pick<Board, 'description'>): string {
+export function boardTabTitle(board: Pick<Board, 'description' | 'progress'>): string {
   const description = board.description?.trim()
-  return description ? `${BOARD_TAB_HINT}\n---\n${description}` : BOARD_TAB_HINT
+  const parts = [BOARD_TAB_HINT]
+  if (description || board.progress !== undefined) parts.push('---')
+  if (description) parts.push(description)
+  if (board.progress !== undefined) parts.push(`${board.progress}% complete`)
+  return parts.join('\n')
 }
