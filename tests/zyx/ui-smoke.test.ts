@@ -67,6 +67,8 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
     hideCalendarRows: () => false,
     datesRow: () => true,
     askPosition: async () => ({ startAt: 60, endAt: 30 }),
+    dependsLines: () => true,
+    editDependsOn: (boardId, noteId) => opened.push(`depends:${boardId}/${noteId}`),
     editColumnDate: (boardId, kind, id) => opened.push(`column-date:${boardId}/${kind}/${id}`),
     // Moves to the last row, starting at the last column (#48).
     chooseCardPlace: async (opts) => ({ row: opts.rows[opts.rows.length - 1].id, col: opts.cols[opts.cols.length - 1].id }),
@@ -415,6 +417,36 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     // One column: the end moves a step after the start. Several: kept as typed.
     expect(saved.endAt).toBe(card.colStart === card.colEnd ? 70 : 30)
     await store.mutate((r) => api.updateCard(r, data.board.id, card))
+    grid.destroy()
+  })
+
+  it('draws a depends-on line between two bars, and offers Depends on… (#75)', () => {
+    const data = store.board(null)!
+    const [a, b] = data.board.cards.filter((c) => !c.cell)
+    const noteA = data.notes.find((n) => n.uid === a.noteUid)!
+    const noteB = data.notes.find((n) => n.uid === b.noteUid)!
+    // In memory only: both rows become calendar rows, and B depends on A.
+    const characters = data.characters.map((c) => (c.id === a.rowId || c.id === b.rowId ? { ...c, rowKind: 'plot' as const, calendarRow: true } : c))
+    const notes = data.notes.map((n) => (n.id === noteB.id ? { ...n, extra: { ...(n.extra ?? {}), dependsOn: [`[[${noteA.id}|${noteA.title}]]`] } } : n))
+    const opened: string[] = []
+    let show = true
+    const host = document.createElement('div')
+    const grid = new BoardGrid(host, { ...gridHost(store, opened), dependsLines: () => show }, new BoardUi())
+    grid.setData({ ...data, characters, notes })
+    const paths = [...host.querySelectorAll<SVGPathElement>('svg.zyx-depends path.zyx-dep-line')]
+    expect(paths.map((p) => [p.dataset.from, p.dataset.to])).toEqual([[a.id, b.id]])
+    expect(paths[0].getAttribute('d')).toMatch(/^M[\d.]+,[\d.]+ C/)
+    // Hidden from the show/hide menu: no lines.
+    show = false
+    grid.setData({ ...data, characters, notes: [...notes] })
+    expect(host.querySelector('svg.zyx-depends')).toBeNull()
+    // The bar's menu offers Depends on….
+    type Shown = { entries: { title: string; click: () => void }[] }
+    const shown = (Menu as unknown as { shown: Shown[] }).shown
+    const bar = [...host.querySelectorAll<HTMLElement>('.board-card.band-card')].find((c) => c.textContent === noteB.title)!
+    bar.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    shown.at(-1)!.entries.find((e) => e.title === 'Depends on…')!.click()
+    expect(opened).toEqual([`depends:${data.board.id}/${noteB.id}`])
     grid.destroy()
   })
 

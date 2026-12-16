@@ -7,6 +7,8 @@ const ctx = (over: Partial<ShowContext> = {}): ShowContext => ({
   board: {},
   hasColumnDates: false,
   hideDatesRow: false,
+  hasDependsOn: false,
+  hideDependsLines: false,
   hasCalendarRows: true,
   hideCalendarRows: false,
   hasManuscript: true,

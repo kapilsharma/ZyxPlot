@@ -2561,3 +2561,35 @@
   writing-mode: vertical-rl;
   max-height: 100%;
 }
+
+/* ── Depends-on lines (#75): from the end of a bar to the start of the bar that
+   depends on it, drawn over the board. They take no clicks. ── */
+.zyx-plot .board-grid > svg.zyx-depends {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2;
+}
+.zyx-plot .zyx-dep-line {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 1.5;
+  opacity: 0.85;
+}
+.zyx-plot .zyx-dep-head {
+  fill: var(--text-muted);
+}
+/* Plotted on later events: the bar starts before the one it depends on ends. */
+.zyx-plot .zyx-dep-line.late {
+  stroke: var(--color-red, #e93147);
+  stroke-dasharray: 4 3;
+}
+.zyx-plot .zyx-dep-head.late {
+  fill: var(--color-red, #e93147);
+}
+.zyx-depends-form .zyx-depends-list {
+  max-height: 50vh;
+  overflow-y: auto;
+}

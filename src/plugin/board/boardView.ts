@@ -1,4 +1,4 @@
-import { ItemView, Menu, Notice, Setting, Modal, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
+import { ItemView, Menu, Notice, Setting, Modal, TFile, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
 import type { Board, Card, Note } from '@shared/types'
 import { isCalendarRow, isPlotRow } from '@shared/types'
 import type { NewCardInput } from '@shared/ipc'
@@ -22,7 +22,7 @@ import {
 import { api } from '../../storyline/preload'
 import type ZyxPlotPlugin from '../main'
 import type { ProjectStore } from '../store'
-import { askBoard, askCardPlace, askHoverText, askPosition, askText, confirmAction } from '../ui/prompt'
+import { askBoard, askCardPlace, askDependsOn, askHoverText, askPosition, askText, confirmAction } from '../ui/prompt'
 import { movedBoard } from './moves'
 import { el } from '../ui/dom'
 import { BoardGrid, type GridHost, type GridTarget } from './boardGrid'
@@ -48,6 +48,7 @@ import { FoldsModal } from '../views/calendarFolds'
 import { normalizeCalendarView, type CalendarViewPrefs } from '../settings'
 import { columnDateNotice, noteDateNotices, suggestColumn } from '../../core/boardDates'
 import { anyColumnDated, groupDates, unitDates, withColumnDates } from '../../core/columnDates'
+import { dependsOnBars, readDependsOn, resolveDependsOn, withDependsOn } from '../../core/dependsOn'
 
 export const BOARD_VIEW = 'zyx-plot-board'
 const MIME_BOARD = 'application/x-znstoryline-board'
@@ -298,7 +299,9 @@ export class BoardView extends ItemView {
     }
     // The Dates row (#73) and calendar rows (#60): Zyx Plot settings per board, not in board.json.
     const prefs = this.calPrefs(board.id)
-    this.saveCalPrefs(board.id, item.key === 'datesRow' ? { ...prefs, hideDatesRow: item.shown } : { ...prefs, hideCalendarRows: item.shown })
+    if (item.key === 'datesRow') this.saveCalPrefs(board.id, { ...prefs, hideDatesRow: item.shown })
+    else if (item.key === 'dependsLines') this.saveCalPrefs(board.id, { ...prefs, hideDependsLines: item.shown })
+    else this.saveCalPrefs(board.id, { ...prefs, hideCalendarRows: item.shown })
   }
 
   private openCalendarMenu(e: MouseEvent, boardId: string): void {
@@ -449,6 +452,46 @@ export class BoardView extends ItemView {
         if (notice) new Notice(`${notice}\nSaved anyway.`, 10000)
       }
     }).open()
+  }
+
+  /**
+   * Depends on… (#75): pick the bars on this board's calendar rows that this
+   * card's bar depends on. Saved as links in its note (`dependsOn`), so a
+   * rename keeps them right; links to anything else are kept as they were.
+   */
+  private async editDependsOn(boardId: string, noteId: string): Promise<void> {
+    const store = this.store
+    const data = store?.board(boardId)
+    const note = data?.notes.find((n) => n.id === noteId)
+    if (!store || !data || !note) return
+    const periods = new Set(data.characters.filter(isCalendarRow).map((c) => c.id))
+    const rowName = new Map(data.characters.map((c) => [c.id, c.name]))
+    const seen = new Set<string>()
+    const options: { id: string; label: string; row: string }[] = []
+    for (const card of data.board.cards) {
+      if (!periods.has(card.rowId)) continue
+      const n = data.notes.find((x) => x.uid === card.noteUid)
+      if (!n || n.id === noteId || seen.has(n.id)) continue
+      seen.add(n.id)
+      options.push({ id: n.id, label: n.title, row: rowName.get(card.rowId) ?? '' })
+    }
+    const current = resolveDependsOn(note, data.notes)
+    const picked = await askDependsOn(this.app, { title: note.title, options, chosen: current.flatMap((d) => (d.noteId ? [d.noteId] : [])), readOnly: store.readOnly })
+    if (!picked) return
+    const notePath = (id: string): string => normalize(join(store.root, 'boards', boardId, 'notes', `${id}.md`))
+    const linkTo = (id: string): string => {
+      const file = this.app.vault.getAbstractFileByPath(notePath(id))
+      const text = file instanceof TFile ? this.app.metadataCache.fileToLinktext(file, notePath(noteId), true) : id
+      const title = data.notes.find((n) => n.id === id)?.title
+      return title && title !== text ? `[[${text}|${title}]]` : `[[${text}]]`
+    }
+    // Keep what was there for the bars still picked, and every link that isn't one of these bars.
+    const offered = new Set(options.map((o) => o.id))
+    const kept = current.filter((d) => !d.noteId || !offered.has(d.noteId) || picked.includes(d.noteId))
+    const keptIds = new Set(kept.map((d) => d.noteId))
+    const links = [...kept.map((d) => d.text), ...picked.filter((id) => !keptIds.has(id)).map(linkTo)]
+    if (links.join('\n') === readDependsOn(note).join('\n')) return
+    await this.saveNote(boardId, noteId, { extra: withDependsOn(note.extra, links) })
   }
 
   /** Save a card's dates (#59, #61), then say if they look off. A notice, never a block: the author decides (a prophecy, a memory…). */
@@ -622,6 +665,8 @@ export class BoardView extends ItemView {
       board,
       hasColumnDates: anyColumnDated(data.timeline, data.colGroups),
       hideDatesRow: cal.hideDatesRow === true,
+      hasDependsOn: dependsOnBars(data),
+      hideDependsLines: cal.hideDependsLines === true,
       hasCalendarRows: data.characters.some(isCalendarRow),
       hideCalendarRows: cal.hideCalendarRows === true,
       hasManuscript: manuscriptLevel(snap.project) !== null,
@@ -743,7 +788,7 @@ export class BoardView extends ItemView {
   }
 
   /** Save a change to a card's note from the card menu (StoryLine #234, #235). */
-  private async saveNote(boardId: string, noteId: string, patch: CardMenuPatch & Pick<Partial<Note>, 'hover'> | DatePatch): Promise<void> {
+  private async saveNote(boardId: string, noteId: string, patch: CardMenuPatch & Pick<Partial<Note>, 'hover'> | DatePatch | Pick<Note, 'extra'>): Promise<void> {
     // The board's notes have no body, so start from the full note or the save would empty it.
     const store = this.store
     if (!store) return
@@ -791,6 +836,8 @@ export class BoardView extends ItemView {
       datesRow: (boardId) => this.calPrefs(boardId).hideDatesRow !== true,
       editColumnDate: (boardId, kind, id) => this.editColumnDate(boardId, kind, id),
       askPosition: (opts) => askPosition(this.app, opts),
+      dependsLines: (boardId) => this.calPrefs(boardId).hideDependsLines !== true,
+      editDependsOn: (boardId, noteId) => void this.editDependsOn(boardId, noteId),
       swappedHeadWidth: (boardId) => (this.root === null ? undefined : this.plugin.prefs.swappedHeaderWidths[swapKey(this.root, boardId)]),
       saveSwappedHeadWidth: (boardId, width) => {
         if (this.root === null) return

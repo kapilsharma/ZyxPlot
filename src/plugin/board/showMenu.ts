@@ -11,7 +11,7 @@
 import type { Board } from '@shared/types'
 
 /** What a switch turns on or off, and where it is kept. */
-export type ShowKey = 'datesRow' | 'calendarRows' | 'manuscriptRow' | 'plotRows' | 'characterRows'
+export type ShowKey = 'datesRow' | 'calendarRows' | 'dependsLines' | 'manuscriptRow' | 'plotRows' | 'characterRows'
 
 export interface ShowItem {
   key: ShowKey
@@ -38,6 +38,10 @@ export interface ShowContext {
   hasCalendarRows: boolean
   /** This board hides them (a Zyx Plot setting). */
   hideCalendarRows: boolean
+  /** Some calendar-row card depends on another (#75): there are lines to draw. */
+  hasDependsOn: boolean
+  /** This board hides them (a Zyx Plot setting). */
+  hideDependsLines: boolean
   /** The project has a Manuscript level (#204). */
   hasManuscript: boolean
   /**
@@ -57,6 +61,7 @@ export function showSections(ctx: ShowContext): ShowSection[] {
   const band: ShowItem[] = []
   if (ctx.hasColumnDates) band.push({ key: 'datesRow', label: 'Dates row', shown: !ctx.hideDatesRow, disabled: false })
   if (ctx.hasCalendarRows) band.push({ key: 'calendarRows', label: 'Calendar rows', shown: !ctx.hideCalendarRows, disabled: false })
+  if (ctx.hasCalendarRows && ctx.hasDependsOn) band.push({ key: 'dependsLines', label: 'Depends-on lines', shown: !ctx.hideDependsLines, disabled: false })
   const rows: ShowItem[] = []
   if (ctx.hasManuscript) rows.push({ key: 'manuscriptRow', label: 'Manuscript row', shown: !board.hideManuscriptRow, disabled: readOnly })
   if (ctx.hasPlotRows) {

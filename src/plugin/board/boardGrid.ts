@@ -1,5 +1,5 @@
 import { Menu, Notice } from 'obsidian'
-import type { Board, Card, Character } from '@shared/types'
+import type { Board, Card, Character, Note } from '@shared/types'
 import { ROW_HEADER_W_DEFAULT, ROW_HEADER_W_MAX_FRACTION, ROW_HEADER_W_MIN, isCalendarRow } from '@shared/types'
 import type { BoardData, NewCardInput } from '@shared/ipc'
 import type { AppSettings } from '@shared/config'
@@ -41,6 +41,7 @@ import type { Calendar } from '../../core/calendars'
 import { GREGORIAN, cardDateLine, cardSpan, spanLines, storedDateProblems } from '../../core/dates'
 import { withCalendarRowsHidden } from '../../core/calendarLayout'
 import { positionedBar, resizedBar, snapPercent } from '../../core/barInsets'
+import { dependsLines, resolveDependsOn, type DependsLine } from '../../core/dependsOn'
 import { anyColumnDated, columnSpans, groupDates, unitDates, type ColumnSpan } from '../../core/columnDates'
 
 /**
@@ -115,6 +116,10 @@ export interface GridHost {
   editCardDate(boardId: string, noteId: string): void
   /** Whether this board shows the Dates row (#73) when a column is dated; false when hidden from the show/hide menu. */
   datesRow(boardId: string): boolean
+  /** Whether this board draws depends-on lines (#75); false when hidden from the show/hide menu. */
+  dependsLines(boardId: string): boolean
+  /** Pick the bars a card's note depends on (#75). */
+  editDependsOn(boardId: string, noteId: string): void
   /** Ask where a calendar-row bar starts and ends inside its columns (#74), as whole percentages; null when cancelled. */
   askPosition(opts: { title: string; startAt: number; endAt: number; oneColumn: boolean }): Promise<{ startAt: number; endAt: number } | null>
   /** Open the Date form for a column or column group (#73). */
@@ -201,6 +206,8 @@ export class BoardGrid {
   private slotHeights = new Map<string, number>()
   /** Measured height of a swapped board's name row while a name is expanded (#43). */
   private headHeight: number | null = null
+  /** The depends-on lines of this draw (#75): the hover tips say which ones run late. */
+  private depLines: DependsLine[] = []
 
   constructor(
     parent: HTMLElement,
@@ -571,6 +578,8 @@ export class BoardGrid {
     const visibleLines = this.rowWin ? rows.lines.slice(this.rowWin.first, this.rowWin.last + 1) : rows.lines
 
     const dating = this.columnDating()
+    // #75: lines between the bars of the timeline band.
+    this.depLines = dependsLines(fullCards, (pc) => this.isBand(pc.lineIndex), this.data.notes)
     const zoom = this.zoom
     const headerRows = cols.depth + 1
     const colHeadRow = headerRows
@@ -877,6 +886,8 @@ export class BoardGrid {
     }
 
     if (this.swapped) for (const child of Array.from(grid.children)) transpose(child as HTMLElement)
+    // Drawn in board coordinates already turned for a swapped board, so after the transpose.
+    if (this.depLines.length && this.host.dependsLines(this.board.id)) grid.append(this.renderDependsLines(this.depLines))
     if (this.gridEl) this.gridEl.replaceWith(grid)
     else {
       scroll.empty()
@@ -1137,7 +1148,9 @@ export class BoardGrid {
     const dateTip = span ? spanLines(span, calendars).map((l) => `${l.name}: ${l.text}`).join('\n') : ''
     const title = note?.title ?? '(missing note)'
     const problemTip = band ? dateProblems.map((p) => `⚠️ ${p.message}`).join('\n') : ''
-    const hoverText = masked ? undefined : [band ? title : '', note?.hover, dateTip, problemTip].filter(Boolean).join('\n\n') || undefined
+    // #75: what the card depends on; ⚠ where its bar starts before the other ends.
+    const depsTip = masked || !note ? '' : this.dependsTip(card.id, note)
+    const hoverText = masked ? undefined : [band ? title : '', note?.hover, dateTip, problemTip, depsTip].filter(Boolean).join('\n\n') || undefined
     const hasBody = !!note?.hasBody
     const hasLinks = !!note?.related && note.related.length > 0
     const pictured = !!image && !masked && !band
@@ -1274,6 +1287,82 @@ export class BoardGrid {
     }
     if (movable) node.append(el('span', { cls: 'resize-handle right', on: { pointerdown: (e) => this.beginResize(e, card, 'end') } }))
     return node
+  }
+
+  /** The hover tip's lines about what a card depends on (#75); '' when nothing. */
+  private dependsTip(cardId: string, note: Note): string {
+    const deps = resolveDependsOn(note, this.data!.notes)
+    return deps
+      .map((d) => {
+        const late = this.depLines.some((l) => l.to.card.id === cardId && l.from.note?.id === d.noteId && l.late)
+        if (late) return `⚠️ Depends on “${d.name}”, but starts before it ends.`
+        return d.noteId ? `Depends on “${d.name}”.` : `Depends on ${d.text} (not on this board).`
+      })
+      .join('\n')
+  }
+
+  /**
+   * The depends-on lines (#75) as one SVG over the grid: from the end of each
+   * earlier bar to the start of the bar that depends on it, red when that bar
+   * starts first. Worked out from the layout, not measured, like the row window.
+   */
+  private renderDependsLines(lines: DependsLine[]): SVGSVGElement {
+    const NS = 'http://www.w3.org/2000/svg'
+    const swapped = this.swapped
+    const { stackDepth } = this.layout!
+    const inset = 6
+    const size = (slot: number): number => this.slotTops[slot + 1] - this.slotTops[slot]
+    // Along time: where a bar's start and end are drawn (its margins, #74 insets included).
+    const startAt = (pc: PlacedCard): number => this.slotTops[pc.startSlot] + (pc.startFrac > 0 ? pc.startFrac * size(pc.startSlot) : inset)
+    const endAt = (pc: PlacedCard): number => this.slotTops[pc.endSlot + 1] - (pc.endFrac < 1 ? (1 - pc.endFrac) * size(pc.endSlot) : inset)
+    // Across: the middle of the bar, on its stack level.
+    const middle = (pc: PlacedCard): number => {
+      const top = this.lineTops[pc.lineIndex]
+      const depth = stackDepth.get(pc.lineIndex) ?? 1
+      if (depth === 1) return (top + this.lineTops[pc.lineIndex + 1]) / 2
+      const h = this.slotHOf(pc.lineIndex)
+      const gap = this.gapOf(pc.lineIndex)
+      return top + gap + pc.stackIndex * (h + gap) + h / 2
+    }
+    const xy = (t: number, l: number): string => (swapped ? `${l},${t}` : `${t},${l}`)
+    const svg = document.createElementNS(NS, 'svg')
+    svg.setAttribute('class', 'zyx-depends')
+    const total = { t: this.slotTops[this.slotTops.length - 1], l: this.lineTops[this.lineTops.length - 1] }
+    svg.setAttribute('width', String(swapped ? total.l : total.t))
+    svg.setAttribute('height', String(swapped ? total.t : total.l))
+    svg.setAttribute('aria-hidden', 'true')
+    const defs = document.createElementNS(NS, 'defs')
+    for (const kind of ['ok', 'late']) {
+      const marker = document.createElementNS(NS, 'marker')
+      marker.setAttribute('id', `zyx-dep-arrow-${kind}`)
+      marker.setAttribute('viewBox', '0 0 8 8')
+      marker.setAttribute('refX', '7')
+      marker.setAttribute('refY', '4')
+      marker.setAttribute('markerWidth', '7')
+      marker.setAttribute('markerHeight', '7')
+      marker.setAttribute('orient', 'auto-start-reverse')
+      const head = document.createElementNS(NS, 'path')
+      head.setAttribute('d', 'M0,0 L8,4 L0,8 z')
+      head.setAttribute('class', `zyx-dep-head ${kind}`)
+      marker.append(head)
+      defs.append(marker)
+    }
+    svg.append(defs)
+    for (const line of lines) {
+      const t1 = endAt(line.from)
+      const l1 = middle(line.from)
+      const t2 = startAt(line.to)
+      const l2 = middle(line.to)
+      const bend = Math.max(24, Math.abs(t2 - t1) / 2)
+      const path = document.createElementNS(NS, 'path')
+      path.setAttribute('d', `M${xy(t1, l1)} C${xy(t1 + bend, l1)} ${xy(t2 - bend, l2)} ${xy(t2, l2)}`)
+      path.setAttribute('class', ['zyx-dep-line', line.late ? 'late' : 'ok'].join(' '))
+      path.setAttribute('marker-end', `url(#zyx-dep-arrow-${line.late ? 'late' : 'ok'})`)
+      path.dataset.from = line.from.card.id
+      path.dataset.to = line.to.card.id
+      svg.append(path)
+    }
+    return svg
   }
 
   // ── Actions ──────────────────────────────────────────────────────────────
@@ -1601,7 +1690,11 @@ export class BoardGrid {
         )
         // #74: where a calendar-row bar starts and ends inside its columns.
         const period = this.data!.characters.find((c) => c.id === card.rowId)
-        if (period && isCalendarRow(period)) menu.addItem((i) => i.setTitle('Position…').setIcon('move-horizontal').onClick(() => void this.editPosition(card, note.title)))
+        if (period && isCalendarRow(period)) {
+          menu.addItem((i) => i.setTitle('Position…').setIcon('move-horizontal').onClick(() => void this.editPosition(card, note.title)))
+          // #75: the bars this one is plotted on.
+          menu.addItem((i) => i.setTitle('Depends on…').setIcon('git-merge').onClick(() => this.host.editDependsOn(this.board.id, note.id)))
+        }
         // Choose or change the image, and remove it (StoryLine #235).
         for (const action of cardImageActions(note)) {
           menu.addItem((i) =>

@@ -339,3 +339,83 @@ export function askPosition(
     modal.open()
   })
 }
+
+/**
+ * Depends on… (#75): tick the bars a card's bar depends on, from the board's
+ * calendar rows, with a filter for long lists. The ticked ids, or null when
+ * cancelled.
+ */
+export function askDependsOn(
+  app: App,
+  opts: { title: string; options: { id: string; label: string; row: string }[]; chosen: string[]; readOnly: boolean }
+): Promise<string[] | null> {
+  return new Promise((resolve) => {
+    let done = false
+    const finish = (v: string[] | null): void => {
+      if (done) return
+      done = true
+      resolve(v)
+    }
+    const modal = new (class extends Modal {
+      override onOpen(): void {
+        this.setTitle(`Depends on: ${opts.title}`)
+        this.modalEl.addClass('zyx-plot', 'zyx-form', 'zyx-depends-form')
+        const chosen = new Set(opts.chosen)
+        const { contentEl } = this
+        if (opts.options.length === 0) {
+          contentEl.createDiv({ cls: 'setting-item-description', text: 'No other bars on this board’s calendar rows yet.' })
+        } else {
+          contentEl.createDiv({ cls: 'setting-item-description', text: 'The bars this one is plotted on. A line runs from each to this bar, red when this bar starts before that one ends.' })
+          let filter = ''
+          const list = contentEl.createDiv({ cls: 'zyx-depends-list' })
+          const draw = (): void => {
+            list.empty()
+            const f = filter.trim().toLowerCase()
+            for (const o of opts.options) {
+              if (f && !o.label.toLowerCase().includes(f) && !o.row.toLowerCase().includes(f)) continue
+              new Setting(list)
+                .setName(o.label)
+                .setDesc(o.row)
+                .setClass('zyx-depends-option')
+                .addToggle((t) =>
+                  t
+                    .setValue(chosen.has(o.id))
+                    .setDisabled(opts.readOnly)
+                    .onChange((on) => {
+                      if (on) chosen.add(o.id)
+                      else chosen.delete(o.id)
+                    })
+                )
+            }
+          }
+          if (opts.options.length > 8)
+            new Setting(contentEl).setName('Filter').addText((t) =>
+              t.setPlaceholder('Title or row').onChange((v) => {
+                filter = v
+                draw()
+              })
+            )
+          contentEl.append(list)
+          draw()
+        }
+        new Setting(contentEl)
+          .addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
+          .addButton((b) =>
+            b
+              .setButtonText('Save')
+              .setCta()
+              .setDisabled(opts.readOnly || opts.options.length === 0)
+              .onClick(() => {
+                finish(opts.options.map((o) => o.id).filter((id) => chosen.has(id)))
+                this.close()
+              })
+          )
+      }
+      override onClose(): void {
+        finish(null)
+        this.contentEl.empty()
+      }
+    })(app)
+    modal.open()
+  })
+}
