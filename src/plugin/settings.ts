@@ -60,6 +60,10 @@ export interface CalendarViewPrefs {
   rulers?: string[]
   /** Calendar rows hidden on this board, on the grid and the calendar view alike. */
   hideCalendarRows?: boolean
+  /** The Dates row (#73, column dates) hidden on this board's grid. */
+  hideDatesRow?: boolean
+  /** The depends-on lines (#75) hidden on this board's grid. */
+  hideDependsLines?: boolean
   /** How empty stretches are folded; absent = automatic at 10%. */
   breaks?: Breaks
 }
@@ -72,6 +76,8 @@ export function normalizeCalendarView(raw: unknown): CalendarViewPrefs {
   if (typeof o.ppy === 'number' && Number.isFinite(o.ppy) && o.ppy > 0) out.ppy = o.ppy
   if (Array.isArray(o.rulers)) out.rulers = o.rulers.filter((r): r is string => typeof r === 'string')
   if (o.hideCalendarRows === true) out.hideCalendarRows = true
+  if (o.hideDatesRow === true) out.hideDatesRow = true
+  if (o.hideDependsLines === true) out.hideDependsLines = true
   const b = (o.breaks ?? null) as Record<string, unknown> | null
   if (b?.mode === 'off') out.breaks = { mode: 'off' }
   else if (b?.mode === 'auto' && typeof b.pct === 'number' && b.pct > 0 && b.pct < 100) out.breaks = { mode: 'auto', pct: b.pct }

@@ -337,6 +337,27 @@ export async function writeColumnGroup(
   return writeTextGuarded(path, serializeFrontmatter(columnGroupToFrontmatter(toWrite), body), expectedMtimeMs)
 }
 
+/**
+ * Zyx Plot #73: set or clear a group's `date` / `end`. {@link writeColumnGroup}
+ * takes a group's unknown keys from disk on purpose (the group form builds a
+ * fresh group), so dates are written here: only those two keys change, every
+ * other key and the note stay as they are.
+ */
+export async function writeColumnGroupDates(root: string, boardId: string, id: string, dates: { date?: string; end?: string }): Promise<void> {
+  const path = colGroupPath(root, boardId, id)
+  if (!(await exists(path))) throw new Error('That group no longer exists.')
+  const parsed = parseFrontmatter((await readText(path)).text)
+  const group = frontmatterToColumnGroup(parsed.data, id)
+  const extra: Record<string, unknown> = { ...(group.extra ?? {}) }
+  delete extra.date
+  delete extra.end
+  if (dates.date) extra.date = dates.date
+  if (dates.date && dates.end) extra.end = dates.end
+  const { extra: _old, ...rest } = group
+  const toWrite: ColumnGroup = Object.keys(extra).length ? { ...rest, extra } : rest
+  await writeTextGuarded(path, serializeFrontmatter(columnGroupToFrontmatter(toWrite), parsed.body))
+}
+
 export function deleteColumnGroup(root: string, boardId: string, id: string): Promise<void> {
   return removeFile(colGroupPath(root, boardId, id))
 }

@@ -1,6 +1,6 @@
 import { Menu, Notice } from 'obsidian'
-import type { Board, Card, Character } from '@shared/types'
-import { ROW_HEADER_W_DEFAULT, ROW_HEADER_W_MAX_FRACTION, ROW_HEADER_W_MIN } from '@shared/types'
+import type { Board, Card, Character, Note } from '@shared/types'
+import { ROW_HEADER_W_DEFAULT, ROW_HEADER_W_MAX_FRACTION, ROW_HEADER_W_MIN, isCalendarRow } from '@shared/types'
 import type { BoardData, NewCardInput } from '@shared/ipc'
 import type { AppSettings } from '@shared/config'
 import type { CardStatus } from '@shared/types'
@@ -12,6 +12,8 @@ import {
   buildBoardLayout,
   columnWindow,
   imageCardHeight,
+  cardInsets,
+  isBandLine,
   markerKey,
   noteForCard,
   orderedColumnIds,
@@ -31,13 +33,16 @@ import { hideCardHoverTip, showCardHoverTip } from '../ui/hoverTip'
 import type { BoardUi } from './boardUi'
 import { offsets, slotSizes, swapStyle } from './swap'
 import { movedCard, movedRow } from './moves'
-import { CARD_COLOR_NAMES, normalizeCardColor, parseCardColor, textOn } from '../cardColor'
+import { CARD_COLOR_NAMES, normalizeCardColor, parseCardColor, solidColors, textOn } from '../cardColor'
 import { colorTitle } from '../ui/colorSwatch'
 import type { LinkTarget } from '../deepLink'
 import { addLinkItems, type CopyHow } from '../ui/linkMenu'
 import type { Calendar } from '../../core/calendars'
-import { cardDateLine, cardSpan, spanLines, storedDateProblems } from '../../core/dates'
+import { GREGORIAN, cardDateLine, cardSpan, spanLines, storedDateProblems } from '../../core/dates'
 import { withCalendarRowsHidden } from '../../core/calendarLayout'
+import { positionedBar, resizedBar, snapPercent } from '../../core/barInsets'
+import { dependsLines, resolveDependsOn, type DependsLine } from '../../core/dependsOn'
+import { anyColumnDated, columnSpans, groupDates, unitDates, type ColumnSpan } from '../../core/columnDates'
 
 /**
  * The plot grid: a port of StoryLine's BoardGrid.tsx to plain TypeScript.
@@ -62,6 +67,15 @@ const GROUP_H = 26
 const COLHEAD_H = 44
 const ZOOM_SAVE_DELAY = 150
 const STACK_GAP = 6
+/**
+ * The timeline band (#71): calendar rows are thin, their cards one-line solid
+ * bars. A row's height and its bar's height, the gap around stacked bars, and on
+ * a swapped board the thin column's width (all at zoom 1).
+ */
+const BAND_ROW_H = 28
+const BAND_CARD_H = 22
+const BAND_GAP = 3
+const BAND_COL_W = 36
 const OVERSCAN_COLS = 6
 const OVERSCAN_ROWS = 4
 /** Card border (2px × 2) plus vertical padding (6.4px × 2); see `.board-card` in styles.css. */
@@ -100,6 +114,16 @@ export interface GridHost {
   dateCalendars(boardId: string): string[]
   /** Open the Date form for a card's note (#59). */
   editCardDate(boardId: string, noteId: string): void
+  /** Whether this board shows the Dates row (#73) when a column is dated; false when hidden from the show/hide menu. */
+  datesRow(boardId: string): boolean
+  /** Whether this board draws depends-on lines (#75); false when hidden from the show/hide menu. */
+  dependsLines(boardId: string): boolean
+  /** Pick the bars a card's note depends on (#75). */
+  editDependsOn(boardId: string, noteId: string): void
+  /** Ask where a calendar-row bar starts and ends inside its columns (#74), as whole percentages; null when cancelled. */
+  askPosition(opts: { title: string; startAt: number; endAt: number; oneColumn: boolean }): Promise<{ startAt: number; endAt: number } | null>
+  /** Open the Date form for a column or column group (#73). */
+  editColumnDate(boardId: string, kind: 'timeline' | 'colgroup', id: string): void
   /** Whether this board hides its calendar rows (#60), on the grid as on the calendar view. */
   hideCalendarRows(boardId: string): boolean
   /** A swapped board's chapter-column width (#43), saved in Zyx Plot's settings; undefined for the default. */
@@ -128,7 +152,7 @@ export type GridTarget = { kind: 'card'; id: string } | { kind: 'column'; id: st
 const SWAP_HEAD_H = 56
 const SWAP_GROUP_W = 28
 /** The inline style properties {@link swapStyle} trades. */
-const AXIS_PROPS = ['gridRow', 'gridColumn', 'top', 'left', 'height', 'width', 'marginTop', 'marginLeft', 'alignSelf', 'justifySelf'] as const
+const AXIS_PROPS = ['gridRow', 'gridColumn', 'top', 'left', 'height', 'width', 'marginTop', 'marginLeft', 'marginBottom', 'marginRight', 'alignSelf', 'justifySelf'] as const
 
 /** How long a card or column a link went to stays outlined. */
 const TARGET_MS = 3000
@@ -137,6 +161,9 @@ interface Preview {
   cardId: string
   colStart: string
   colEnd: string
+  /** #74: a calendar-row bar's insets while one of its ends is dragged. */
+  startAt?: number
+  endAt?: number
 }
 
 const lineRowId = (line: RowLine): string | null =>
@@ -179,6 +206,8 @@ export class BoardGrid {
   private slotHeights = new Map<string, number>()
   /** Measured height of a swapped board's name row while a name is expanded (#43). */
   private headHeight: number | null = null
+  /** The depends-on lines of this draw (#75): the hover tips say which ones run late. */
+  private depLines: DependsLine[] = []
 
   constructor(
     parent: HTMLElement,
@@ -245,13 +274,29 @@ export class BoardGrid {
     const s = this.host.settings()
     return Math.max(this.cardH, imageCardHeight(s.cardImageMaxHeight, this.zoom, s.cardImageTitle, this.cardFont))
   }
+  /** A thin line of the timeline band (#71): a calendar row, or a folded group of them. */
+  private isBand(lineIndex: number): boolean {
+    const line = this.layout?.rows.lines[lineIndex]
+    return !!line && isBandLine(line)
+  }
+  /** The gap around stacked cards on a line. */
+  private gapOf(lineIndex: number): number {
+    return this.isBand(lineIndex) ? BAND_GAP : STACK_GAP
+  }
+  /** Whether a line grows to fit: an expanded card or name. Thin band lines never do (#71). */
+  private lineGrows(line: RowLine, expandedLines: Set<number>): boolean {
+    const id = lineRowId(line)
+    return !!id && !isBandLine(line) && (expandedLines.has(line.index) || this.rowExpanded(id))
+  }
   /** A card's size across its line: its height, or on a swapped board its width. */
   private slotHOf(lineIndex: number): number {
+    if (this.isBand(lineIndex)) return (this.swapped ? BAND_COL_W - 2 * BAND_GAP - 2 : BAND_CARD_H) * this.zoom
     if (this.swapped) return this.colW - 16
     return this.layout!.imageLines.has(lineIndex) ? this.imageCardH : this.cardH
   }
   /** A line's size: a row's height, or on a swapped board a column's width. */
   private rowHOf(lineIndex: number): number {
+    if (this.isBand(lineIndex)) return (this.swapped ? BAND_COL_W : BAND_ROW_H) * this.zoom
     if (this.swapped) return this.colW
     return this.layout!.imageLines.has(lineIndex) ? this.imageCardH + 16 : this.rowH
   }
@@ -269,7 +314,7 @@ export class BoardGrid {
   }
   /** A swapped board whose name row grows to fit an expanded name (#43). */
   private namesGrow(): boolean {
-    return this.swapped && !!this.layout?.rows.lines.some((l) => l.kind === 'row' && this.ui.isRowExpanded(l.char.id))
+    return this.swapped && !!this.layout?.rows.lines.some((l) => l.kind === 'row' && !isBandLine(l) && this.ui.isRowExpanded(l.char.id))
   }
   /** One chapter-group header band, and the chapter-header band, across the lines. */
   private get groupBand(): number {
@@ -302,7 +347,7 @@ export class BoardGrid {
     const s = new Set<number>()
     if (!this.swapped) return s
     for (const pc of this.layout!.fullCards) {
-      if (this.cardExpanded(pc.card.id)) for (let i = pc.startSlot; i <= pc.endSlot; i++) s.add(i)
+      if (this.cardExpanded(pc.card.id) && !this.isBand(pc.lineIndex)) for (let i = pc.startSlot; i <= pc.endSlot; i++) s.add(i)
     }
     return s
   }
@@ -382,7 +427,11 @@ export class BoardGrid {
     if (!p) return shown
     return {
       ...shown,
-      cards: shown.cards.map((c) => (c.id === p.cardId ? { ...c, colStart: p.colStart, colEnd: p.colEnd } : c))
+      cards: shown.cards.map((c) => {
+        if (c.id !== p.cardId) return c
+        const { startAt: _s, endAt: _e, ...rest } = c
+        return { ...rest, colStart: p.colStart, colEnd: p.colEnd, ...(p.startAt !== undefined ? { startAt: p.startAt } : {}), ...(p.endAt !== undefined ? { endAt: p.endAt } : {}) }
+      })
     }
   }
 
@@ -401,7 +450,8 @@ export class BoardGrid {
       this.ui.statusFilter,
       this.ui.progressFilter,
       this.host.statuses().map((s) => s.id).join('\n'),
-      this.host.hideCalendarRows(d.board.id)
+      this.host.hideCalendarRows(d.board.id),
+      this.showDates()
     ]
     if (this.layout && key.every((k, i) => k === this.layoutKey[i])) return this.layout
     this.layoutKey = key
@@ -411,16 +461,37 @@ export class BoardGrid {
       d.timeline,
       d.notes,
       d.colGroups ?? [],
-      this.host.manuscriptLevel()
+      this.host.manuscriptLevel(),
+      this.showDates()
     )
     return this.layout
+  }
+
+  /** The Dates row (#73): shown when a column or group has dates, unless hidden on this board. */
+  private showDates(): boolean {
+    const d = this.data!
+    return this.host.datesRow(d.board.id) && anyColumnDated(d.timeline, d.colGroups ?? [])
+  }
+
+  /** Each dated column's and group's span (#73), and the calendars to show them in (Gregorian when the board picks none). */
+  private columnDating(): { spans: Map<string, ColumnSpan>; shown: string[] } {
+    const d = this.data!
+    const picked = this.host.dateCalendars(d.board.id)
+    return { spans: columnSpans(d.timeline, d.colGroups ?? [], this.host.calendars()), shown: picked.length ? picked : [GREGORIAN] }
+  }
+
+  /** A column's or group's dates, every calendar on a line, for a hover tip; '' when it has none. */
+  private spanTip(cs: ColumnSpan | undefined): string {
+    if (!cs) return ''
+    const lines = spanLines(cs.span, this.host.calendars()).map((l) => `${l.name}: ${l.text}`)
+    return [cs.derived ? "From its columns' dates:" : '', ...lines].filter(Boolean).join('\n')
   }
 
   /** Lines that grow: an expanded card, or an expanded name. */
   private expandedLines(): Set<number> {
     const s = new Set<number>()
     if (this.swapped) return s
-    for (const pc of this.layout!.fullCards) if (this.cardExpanded(pc.card.id)) s.add(pc.lineIndex)
+    for (const pc of this.layout!.fullCards) if (this.cardExpanded(pc.card.id) && !this.isBand(pc.lineIndex)) s.add(pc.lineIndex)
     return s
   }
 
@@ -433,11 +504,11 @@ export class BoardGrid {
       const id = lineRowId(line)
       let h: number
       if (line.kind === 'groupHeader') h = GROUPHEAD_LINE_H * this.zoom
-      else if (id && (expandedLines.has(line.index) || this.rowExpanded(id)))
+      else if (id && this.lineGrows(line, expandedLines))
         h = this.rowHeights.get(id) ?? this.rowHOf(line.index)
       else {
         const depth = id ? (stackDepth.get(line.index) ?? 1) : 1
-        h = depth > 1 ? depth * this.slotHOf(line.index) + (depth + 1) * STACK_GAP : this.rowHOf(line.index)
+        h = depth > 1 ? depth * this.slotHOf(line.index) + (depth + 1) * this.gapOf(line.index) : this.rowHOf(line.index)
       }
       tops[i + 1] = tops[i] + h
     }
@@ -506,6 +577,9 @@ export class BoardGrid {
     const visibleSlots = colWin ? cols.slots.slice(colWin.first, colWin.last + 1) : cols.slots
     const visibleLines = this.rowWin ? rows.lines.slice(this.rowWin.first, this.rowWin.last + 1) : rows.lines
 
+    const dating = this.columnDating()
+    // #75: lines between the bars of the timeline band.
+    this.depLines = dependsLines(fullCards, (pc) => this.isBand(pc.lineIndex), this.data.notes)
     const zoom = this.zoom
     const headerRows = cols.depth + 1
     const colHeadRow = headerRows
@@ -517,10 +591,9 @@ export class BoardGrid {
       .map((line) => {
         if (line.kind === 'groupHeader') return `${GROUPHEAD_LINE_H * zoom}px`
         const id = lineRowId(line)
-        if (id && (expandedLines.has(line.index) || this.rowExpanded(id)))
-          return `minmax(${this.rowHOf(line.index)}px, auto)`
+        if (id && this.lineGrows(line, expandedLines)) return `minmax(${this.rowHOf(line.index)}px, auto)`
         const depth = id ? (stackDepth.get(line.index) ?? 1) : 1
-        if (depth > 1) return `${depth * this.slotHOf(line.index) + (depth + 1) * STACK_GAP}px`
+        if (depth > 1) return `${depth * this.slotHOf(line.index) + (depth + 1) * this.gapOf(line.index)}px`
         return `${this.rowHOf(line.index)}px`
       })
       .join(' ')
@@ -593,6 +666,8 @@ export class BoardGrid {
             gridRow: String(depth + 1),
             top: `${depth * this.groupBand}px`
           },
+          // #73: a group's dates, its own or its columns', in the hover tip.
+          title: this.spanTip(dating.spans.get(h.node.id)) || undefined,
           on: {
             contextmenu: (e) => {
               e.preventDefault()
@@ -722,7 +797,7 @@ export class BoardGrid {
           el(
             'div',
             {
-              cls: 'row-head collapsed draggable',
+              cls: ['row-head collapsed draggable', isBandLine(line) && 'band-head'],
               style: { gridColumn: '1', gridRow: String(gridRow) },
               attr: { draggable: !this.host.readOnly ? 'true' : undefined },
               title: 'Click to expand · drag to reorder group',
@@ -741,6 +816,11 @@ export class BoardGrid {
         )
         for (const slot of visibleSlots) grid.append(collapsedCell(line.index, slot.index, gridRow, () => this.toggleRowGroup(line.group)))
         grid.append(...lineLoneCards(line.index, gridRow))
+        continue
+      }
+
+      if (line.kind === 'dates') {
+        grid.append(...this.renderDatesLine(gridRow, visibleSlots, dating))
         continue
       }
 
@@ -781,12 +861,14 @@ export class BoardGrid {
       // character row
       const char = line.char
       grid.append(this.renderRowHead(char, line, gridRow))
-      grid.append(
-        el('div', {
-          cls: 'thread',
-          style: { gridColumn: `2 / ${cols.slots.length + 2}`, gridRow: String(gridRow), '--thread': char.colour }
-        })
-      )
+      // A calendar row's bars are its line (#71): no thread under them.
+      if (!isBandLine(line))
+        grid.append(
+          el('div', {
+            cls: 'thread',
+            style: { gridColumn: `2 / ${cols.slots.length + 2}`, gridRow: String(gridRow), '--thread': char.colour }
+          })
+        )
       for (const slot of visibleSlots) {
         if (slot.kind === 'colGroup') {
           grid.append(collapsedCell(line.index, slot.index, gridRow, () => this.toggleColGroup(slot.node.id)))
@@ -804,6 +886,8 @@ export class BoardGrid {
     }
 
     if (this.swapped) for (const child of Array.from(grid.children)) transpose(child as HTMLElement)
+    // Drawn in board coordinates already turned for a swapped board, so after the transpose.
+    if (this.depLines.length && this.host.dependsLines(this.board.id)) grid.append(this.renderDependsLines(this.depLines))
     if (this.gridEl) this.gridEl.replaceWith(grid)
     else {
       scroll.empty()
@@ -893,7 +977,7 @@ export class BoardGrid {
       const id = head.dataset.rowid
       if (!id) return
       const line = this.layout!.rows.lines.find((l) => lineRowId(l) === id)
-      if (!line || !(expandedLines.has(line.index) || this.rowExpanded(id))) return
+      if (!line || !this.lineGrows(line, expandedLines)) return
       const h = head.getBoundingClientRect().height
       if (h > 0 && Math.abs((this.rowHeights.get(id) ?? -1) - h) > 0.5) {
         this.rowHeights.set(id, h)
@@ -933,14 +1017,56 @@ export class BoardGrid {
     if (changed) window.requestAnimationFrame(() => this.render())
   }
 
+  /** The Dates row (#73): a cell per column on screen with its dates; click one to set them. */
+  private renderDatesLine(gridRow: number, slots: BoardLayout['cols']['slots'], dating: { spans: Map<string, ColumnSpan>; shown: string[] }): HTMLElement[] {
+    const calendars = this.host.calendars()
+    const writable = !this.host.readOnly
+    const out: HTMLElement[] = [
+      el(
+        'div',
+        {
+          cls: 'row-head band-head dates-head',
+          style: { gridColumn: '1', gridRow: String(gridRow) },
+          title: "When each column happens. Click a cell to set a column's dates, or right-click a column header → Date…"
+        },
+        [el('span', { cls: 'dates-icon', text: '📅', attr: { 'aria-hidden': 'true' } }), el('span', { cls: 'row-name' }, [el('span', { cls: 'row-name-text', text: 'Dates' })])]
+      )
+    ]
+    for (const slot of slots) {
+      const kind = slot.kind === 'col' ? 'timeline' : 'colgroup'
+      const id = slot.kind === 'col' ? slot.unit.id : slot.node.id
+      const label = slot.kind === 'col' ? slot.unit.label : slot.node.label
+      const cs = dating.spans.get(id)
+      const text = cs ? cardDateLine(cs.span, calendars, dating.shown) : ''
+      const tip = this.spanTip(cs)
+      out.push(
+        el('div', {
+          cls: ['cell dates-cell', cs?.derived && 'derived', !writable && 'read-only'],
+          attr: { 'data-slot': String(slot.index) },
+          style: { gridColumn: String(slot.index + 2), gridRow: String(gridRow) },
+          title: [label, tip, writable ? 'Click to set its dates' : ''].filter(Boolean).join('\n'),
+          on: {
+            click: (e) => {
+              e.stopPropagation()
+              if (writable) this.host.editColumnDate(this.board.id, kind, id)
+            }
+          }
+        }, [el('span', { cls: 'dates-text', text })])
+      )
+    }
+    return out
+  }
+
   private renderRowHead(char: Character, line: Extract<RowLine, { kind: 'row' }>, gridRow: number): HTMLElement {
-    const expanded = this.ui.isRowExpanded(char.id)
+    // A calendar row's name stays on one line, cut short, the full name in the tip (#71).
+    const band = isBandLine(line)
+    const expanded = !band && this.ui.isRowExpanded(char.id)
     const revising = this.ui.revising
     const head = el('div', {
-      cls: ['row-head draggable', expanded && 'expanded'],
+      cls: ['row-head draggable', expanded && 'expanded', band && 'band-head'],
       attr: { 'data-rowid': char.id, draggable: !this.host.readOnly ? 'true' : undefined },
       style: { gridColumn: '1', gridRow: String(gridRow) },
-      title: 'Drag to reorder · right-click for row options',
+      title: band ? `${char.name}\nDrag to reorder · right-click for row options` : 'Drag to reorder · right-click for row options',
       on: {
         dragstart: (e) =>
           line.group != null ? e.dataTransfer?.setData(MIME_MEMBER, char.id) : e.dataTransfer?.setData(MIME_BLOCK, char.id),
@@ -976,6 +1102,7 @@ export class BoardGrid {
     } else {
       head.append(el('span', { cls: 'row-name' }, [nameText]))
     }
+    if (band) return head
     const expand = el('button', {
       cls: 'row-expand',
       text: expanded ? '⤡' : '⤢',
@@ -1007,28 +1134,35 @@ export class BoardGrid {
     const imageTitle = this.host.settings().cardImageTitle
     const fixed = isManuscriptCard(card)
     const movable = !readOnly && !fixed && !this.host.readOnly
-    const isExp = !readOnly && this.cardExpanded(card.id)
-    const progress = masked ? undefined : note?.progress
+    // On a calendar row (#71) the card is a thin solid bar: its title on one
+    // line, nothing else, and it never expands. Dates move to the hover tip.
+    const band = this.isBand(pc.lineIndex)
+    const isExp = !readOnly && !band && this.cardExpanded(card.id)
+    const progress = masked || band ? undefined : note?.progress
     // Dates (#59): a line under the title in the board's chosen calendars, every
     // calendar in the hover tip, and ⚠ when a date isn't a readable Gregorian year.
     const calendars = this.host.calendars()
     const span = masked || !note ? null : cardSpan(note, calendars)
-    const dateLine = span ? cardDateLine(span, calendars, this.host.dateCalendars(this.board.id)) : ''
+    const dateLine = span && !band ? cardDateLine(span, calendars, this.host.dateCalendars(this.board.id)) : ''
     const dateProblems = masked || !note ? [] : storedDateProblems(note, calendars)
     const dateTip = span ? spanLines(span, calendars).map((l) => `${l.name}: ${l.text}`).join('\n') : ''
-    const hoverText = masked ? undefined : [note?.hover, dateTip].filter(Boolean).join('\n\n') || undefined
     const title = note?.title ?? '(missing note)'
+    const problemTip = band ? dateProblems.map((p) => `⚠️ ${p.message}`).join('\n') : ''
+    // #75: what the card depends on; ⚠ where its bar starts before the other ends.
+    const depsTip = masked || !note ? '' : this.dependsTip(card.id, note)
+    const hoverText = masked ? undefined : [band ? title : '', note?.hover, dateTip, problemTip, depsTip].filter(Boolean).join('\n\n') || undefined
     const hasBody = !!note?.hasBody
     const hasLinks = !!note?.related && note.related.length > 0
-    const pictured = !!image && !masked
+    const pictured = !!image && !masked && !band
     const slotH = this.slotHOf(pc.lineIndex)
     // On a swapped board the fixed size is the card's width; its height is its chapter rows.
-    const cardH = this.swapped ? slotH : image ? this.imageCardH : this.cardH
+    const cardH = this.swapped || band ? slotH : image ? this.imageCardH : this.cardH
     // The card's extent along the time axis on a swapped board: its slots, less its 6px margins.
     const titleH = this.swapped ? this.slotTops[pc.endSlot + 1] - this.slotTops[pc.startSlot] - 12 : cardH
 
     const titleContent = (): (Node | string)[] => {
       if (masked) return [el('span', { cls: 'card-masked', text: '• • •', attr: { 'aria-label': 'Hidden — click to reveal' } })]
+      if (band) return [title]
       const parts: (Node | string)[] = []
       if (status?.icon) parts.push(el('span', { cls: 'card-status-icon', text: `${status.icon} `, title: status.label }))
       if (hasBody) parts.push(el('span', { cls: 'card-note-icon', text: '📝 ', title: 'Has note details' }))
@@ -1047,8 +1181,14 @@ export class BoardGrid {
     if (progress !== undefined) style['--pct'] = `${progress}%`
     // The card's own background (#38): a named tint (styles.css), or a hex colour
     // with text that reads on it. The outline stays the character's colour.
-    const color = parseCardColor(note?.color)
-    if (color?.kind === 'hex') {
+    const color = band ? null : parseCardColor(note?.color)
+    if (band) {
+      // Fill and border the same colour, so the card reads as a bar (#71).
+      const solid = solidColors(note?.color, pc.colour, document.body.classList.contains('theme-dark') ? 'dark' : 'light')
+      style['--card-border'] = solid.fill
+      style['--card-bg'] = solid.fill
+      style.color = solid.text
+    } else if (color?.kind === 'hex') {
       style['--card-bg'] = color.hex
       style['--card-bg-expanded'] = color.hex
       style.color = textOn(color.hex)
@@ -1057,9 +1197,16 @@ export class BoardGrid {
     // so the title ends with an ellipsis instead of a half-cut line.
     // The date line (#59) takes one line of the title's room.
     if (!isExp && !pictured) style['--card-lines'] = String(Math.max(1, cardTitleLines(titleH, this.cardFont) - (dateLine ? 1 : 0)))
+    // #74: a bar starting or ending inside a column is inset by that share of the column.
+    if (band && (pc.startFrac > 0 || pc.endFrac < 1)) {
+      const size = (slot: number): number => this.slotTops[slot + 1] - this.slotTops[slot]
+      if (pc.startFrac > 0) style.marginLeft = `${pc.startFrac * size(pc.startSlot)}px`
+      if (pc.endFrac < 1) style.marginRight = `${(1 - pc.endFrac) * size(pc.endSlot)}px`
+    }
     if (lineDepth > 1) {
       style.alignSelf = 'start'
-      style.marginTop = `${STACK_GAP + pc.stackIndex * (slotH + STACK_GAP)}px`
+      const gap = this.gapOf(pc.lineIndex)
+      style.marginTop = `${gap + pc.stackIndex * (slotH + gap)}px`
     }
 
     const node = el('div', {
@@ -1071,6 +1218,7 @@ export class BoardGrid {
         masked && 'masked',
         readOnly && 'read-only',
         fixed && 'manuscript-card',
+        band && 'band-card',
         color && 'has-color',
         color?.kind === 'named' && `zyx-tint zyx-color-${color.name}`,
         this.isTarget('card', card.id) && 'zyx-link-target'
@@ -1120,9 +1268,9 @@ export class BoardGrid {
       node.append(el('div', { cls: 'card-content' }, content))
     }
     // The ℹ️ marks the author's own hover text, not a tip that only holds dates.
-    if (!masked && note?.hover) node.append(el('span', { cls: 'card-hover-icon', text: 'ℹ️', attr: { 'aria-label': 'Has hover text' } }))
+    if (!masked && !band && note?.hover) node.append(el('span', { cls: 'card-hover-icon', text: 'ℹ️', attr: { 'aria-label': 'Has hover text' } }))
     const expandable = (note?.title?.length ?? 0) > 36
-    if (expandable && !readOnly && !(pictured && imageTitle === 'none')) {
+    if (expandable && !readOnly && !band && !(pictured && imageTitle === 'none')) {
       node.append(
         el('button', {
           cls: 'card-expand',
@@ -1141,7 +1289,97 @@ export class BoardGrid {
     return node
   }
 
+  /** The hover tip's lines about what a card depends on (#75); '' when nothing. */
+  private dependsTip(cardId: string, note: Note): string {
+    const deps = resolveDependsOn(note, this.data!.notes)
+    return deps
+      .map((d) => {
+        const late = this.depLines.some((l) => l.to.card.id === cardId && l.from.note?.id === d.noteId && l.late)
+        if (late) return `⚠️ Depends on “${d.name}”, but starts before it ends.`
+        return d.noteId ? `Depends on “${d.name}”.` : `Depends on ${d.text} (not on this board).`
+      })
+      .join('\n')
+  }
+
+  /**
+   * The depends-on lines (#75) as one SVG over the grid: from the end of each
+   * earlier bar to the start of the bar that depends on it, red when that bar
+   * starts first. Worked out from the layout, not measured, like the row window.
+   */
+  private renderDependsLines(lines: DependsLine[]): SVGSVGElement {
+    const NS = 'http://www.w3.org/2000/svg'
+    const swapped = this.swapped
+    const { stackDepth } = this.layout!
+    const inset = 6
+    const size = (slot: number): number => this.slotTops[slot + 1] - this.slotTops[slot]
+    // Along time: where a bar's start and end are drawn (its margins, #74 insets included).
+    const startAt = (pc: PlacedCard): number => this.slotTops[pc.startSlot] + (pc.startFrac > 0 ? pc.startFrac * size(pc.startSlot) : inset)
+    const endAt = (pc: PlacedCard): number => this.slotTops[pc.endSlot + 1] - (pc.endFrac < 1 ? (1 - pc.endFrac) * size(pc.endSlot) : inset)
+    // Across: the middle of the bar, on its stack level.
+    const middle = (pc: PlacedCard): number => {
+      const top = this.lineTops[pc.lineIndex]
+      const depth = stackDepth.get(pc.lineIndex) ?? 1
+      if (depth === 1) return (top + this.lineTops[pc.lineIndex + 1]) / 2
+      const h = this.slotHOf(pc.lineIndex)
+      const gap = this.gapOf(pc.lineIndex)
+      return top + gap + pc.stackIndex * (h + gap) + h / 2
+    }
+    const xy = (t: number, l: number): string => (swapped ? `${l},${t}` : `${t},${l}`)
+    const svg = document.createElementNS(NS, 'svg')
+    svg.setAttribute('class', 'zyx-depends')
+    const total = { t: this.slotTops[this.slotTops.length - 1], l: this.lineTops[this.lineTops.length - 1] }
+    svg.setAttribute('width', String(swapped ? total.l : total.t))
+    svg.setAttribute('height', String(swapped ? total.t : total.l))
+    svg.setAttribute('aria-hidden', 'true')
+    const defs = document.createElementNS(NS, 'defs')
+    for (const kind of ['ok', 'late']) {
+      const marker = document.createElementNS(NS, 'marker')
+      marker.setAttribute('id', `zyx-dep-arrow-${kind}`)
+      marker.setAttribute('viewBox', '0 0 8 8')
+      marker.setAttribute('refX', '7')
+      marker.setAttribute('refY', '4')
+      marker.setAttribute('markerWidth', '7')
+      marker.setAttribute('markerHeight', '7')
+      marker.setAttribute('orient', 'auto-start-reverse')
+      const head = document.createElementNS(NS, 'path')
+      head.setAttribute('d', 'M0,0 L8,4 L0,8 z')
+      head.setAttribute('class', `zyx-dep-head ${kind}`)
+      marker.append(head)
+      defs.append(marker)
+    }
+    svg.append(defs)
+    for (const line of lines) {
+      const t1 = endAt(line.from)
+      const l1 = middle(line.from)
+      const t2 = startAt(line.to)
+      const l2 = middle(line.to)
+      const bend = Math.max(24, Math.abs(t2 - t1) / 2)
+      const path = document.createElementNS(NS, 'path')
+      path.setAttribute('d', `M${xy(t1, l1)} C${xy(t1 + bend, l1)} ${xy(t2 - bend, l2)} ${xy(t2, l2)}`)
+      path.setAttribute('class', ['zyx-dep-line', line.late ? 'late' : 'ok'].join(' '))
+      path.setAttribute('marker-end', `url(#zyx-dep-arrow-${line.late ? 'late' : 'ok'})`)
+      path.dataset.from = line.from.card.id
+      path.dataset.to = line.to.card.id
+      svg.append(path)
+    }
+    return svg
+  }
+
   // ── Actions ──────────────────────────────────────────────────────────────
+
+  /** Position… (#74): a calendar-row bar's start and end inside its columns, typed as percentages. */
+  private async editPosition(card: Card, title: string): Promise<void> {
+    const insets = cardInsets(card)
+    const got = await this.host.askPosition({
+      title,
+      startAt: Math.round(insets.start * 100),
+      endAt: Math.round(insets.end * 100),
+      oneColumn: card.colStart === card.colEnd
+    })
+    if (!got) return
+    const next = positionedBar(card, got.startAt, got.endAt)
+    if (JSON.stringify(next) !== JSON.stringify(card)) this.host.updateCard(this.board.id, next)
+  }
 
   private save(next: Board): void {
     if (this.host.readOnly) return
@@ -1275,13 +1513,28 @@ export class BoardGrid {
       const x = ev.clientX - rect.left + grid.scrollLeft - this.lineHeadSize
       return Math.min(layout.cols.slots.length - 1, Math.max(0, Math.floor(x / this.slotLen)))
     }
+    // #74: a calendar-row bar's end snaps to tenths of a column, not whole columns.
+    const period = this.data!.characters.find((c) => c.id === card.rowId)
+    const inside = !!period && isCalendarRow(period)
+    const posAt = (ev: PointerEvent): number => {
+      const rect = grid.getBoundingClientRect()
+      return this.swapped ? ev.clientY - rect.top + grid.scrollTop : ev.clientX - rect.left + grid.scrollLeft
+    }
     const move = rafThrottle((ev: PointerEvent) => {
-      const unitId = unitIdBySlot[slotAt(ev)]
+      const slot = slotAt(ev)
+      const unitId = unitIdBySlot[slot]
       if (!unitId) return
-      this.preview =
-        edge === 'end'
-          ? { cardId: card.id, colStart: card.colStart, colEnd: unitId }
-          : { cardId: card.id, colStart: unitId, colEnd: card.colEnd }
+      if (inside) {
+        const size = this.slotTops[slot + 1] - this.slotTops[slot]
+        const pct = snapPercent((posAt(ev) - this.slotTops[slot]) / (size || 1))
+        const next = resizedBar(card, edge, unitId, pct, fullOrder)
+        this.preview = { cardId: card.id, colStart: next.colStart, colEnd: next.colEnd, startAt: next.startAt, endAt: next.endAt }
+      } else {
+        this.preview =
+          edge === 'end'
+            ? { cardId: card.id, colStart: card.colStart, colEnd: unitId }
+            : { cardId: card.id, colStart: unitId, colEnd: card.colEnd }
+      }
       this.render()
     })
     const onUp = (): void => {
@@ -1290,7 +1543,12 @@ export class BoardGrid {
       window.removeEventListener('pointerup', onUp)
       const p = this.preview
       this.preview = null
-      if (p && p.cardId === card.id) {
+      if (p && p.cardId === card.id && inside) {
+        const { startAt: _s, endAt: _e, ...rest } = card
+        const next = { ...rest, colStart: p.colStart, colEnd: p.colEnd, ...(p.startAt !== undefined ? { startAt: p.startAt } : {}), ...(p.endAt !== undefined ? { endAt: p.endAt } : {}) }
+        if (JSON.stringify(next) !== JSON.stringify(card)) this.host.updateCard(this.board.id, next)
+        else this.render()
+      } else if (p && p.cardId === card.id) {
         const a = fullOrder.indexOf(p.colStart)
         const b = fullOrder.indexOf(p.colEnd)
         this.host.updateCard(this.board.id, { ...card, colStart: fullOrder[Math.min(a, b)], colEnd: fullOrder[Math.max(a, b)] })
@@ -1430,6 +1688,13 @@ export class BoardGrid {
             .setIcon('calendar')
             .onClick(() => this.host.editCardDate(this.board.id, note.id))
         )
+        // #74: where a calendar-row bar starts and ends inside its columns.
+        const period = this.data!.characters.find((c) => c.id === card.rowId)
+        if (period && isCalendarRow(period)) {
+          menu.addItem((i) => i.setTitle('Position…').setIcon('move-horizontal').onClick(() => void this.editPosition(card, note.title)))
+          // #75: the bars this one is plotted on.
+          menu.addItem((i) => i.setTitle('Depends on…').setIcon('git-merge').onClick(() => this.host.editDependsOn(this.board.id, note.id)))
+        }
         // Choose or change the image, and remove it (StoryLine #235).
         for (const action of cardImageActions(note)) {
           menu.addItem((i) =>
@@ -1503,6 +1768,7 @@ export class BoardGrid {
   private openColGroupMenu(e: MouseEvent, groupId: string): void {
     const menu = new Menu()
     menu.addItem((i) => i.setTitle('Open note').setIcon('file-text').onClick(() => this.host.openEntityNote(this.board.id, 'colgroup', groupId)))
+    this.addDateItem(menu, 'colgroup', groupId)
     this.addLinkItems(menu, { kind: 'colgroup', id: groupId })
     menu.showAtMouseEvent(e)
   }
@@ -1555,8 +1821,19 @@ export class BoardGrid {
       )
     }
     menu.addItem((i) => i.setTitle('Open note').setIcon('file-text').onClick(() => this.host.openEntityNote(this.board.id, 'timeline', unitId)))
+    this.addDateItem(menu, 'timeline', unitId)
     this.addLinkItems(menu, { kind: 'column', id: unitId })
     menu.showAtMouseEvent(e)
+  }
+
+  /** Set date… / Date… for a column or group (#73), as a card has. */
+  private addDateItem(menu: Menu, kind: 'timeline' | 'colgroup', id: string): void {
+    if (this.host.readOnly) return
+    const d = this.data!
+    const unit = kind === 'timeline' ? d.timeline.find((u) => u.id === id) : undefined
+    const group = kind === 'colgroup' ? d.colGroups.find((g) => g.id === id) : undefined
+    const dated = !!(unit ? unitDates(unit) : group ? groupDates(group) : {}).date
+    menu.addItem((i) => i.setTitle(dated ? 'Date…' : 'Set date…').setIcon('calendar').onClick(() => this.host.editColumnDate(this.board.id, kind, id)))
   }
 }
 

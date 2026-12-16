@@ -30,6 +30,20 @@ async function toolbar(title: string): Promise<void> {
   )
 }
 
+/** Pick an item from the board's show/hide menu (#72). */
+async function showMenu(item: string): Promise<void> {
+  await toolbar('Show or hide rows')
+  await browser.waitUntil(
+    () =>
+      browser.execute((title) => {
+        const entry = [...document.querySelectorAll<HTMLElement>('.menu .menu-item')].find((e) => e.querySelector('.menu-item-title')?.textContent?.trim() === title)
+        entry?.click()
+        return !!entry
+      }, item),
+    { timeoutMsg: `no menu item "${item}"` }
+  )
+}
+
 const count = (sel: string): Promise<number> => browser.execute((s) => document.querySelectorAll(`.workspace-leaf.mod-active ${s}`).length, sel)
 
 /** The calendar view (#60): the same board, its cards drawn to scale in time. */
@@ -87,9 +101,9 @@ describe('Calendar view', function () {
   })
 
   it('hides calendar rows on this board', async function () {
-    await toolbar('Hide calendar rows')
+    await showMenu('Calendar rows')
     await browser.waitUntil(async () => (await count('.zyx-cal-pinned')) === 0, { timeoutMsg: 'the calendar row stayed' })
-    await toolbar('Show calendar rows')
+    await showMenu('Calendar rows')
     await browser.waitUntil(async () => (await count('.zyx-cal-pinned')) === 1, { timeoutMsg: 'the calendar row did not come back' })
     await toolbar('Back to the grid')
   })

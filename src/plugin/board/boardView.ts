@@ -1,4 +1,4 @@
-import { ItemView, Menu, Notice, Setting, Modal, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
+import { ItemView, Menu, Notice, Setting, Modal, TFile, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
 import type { Board, Card, Note } from '@shared/types'
 import { isCalendarRow, isPlotRow } from '@shared/types'
 import type { NewCardInput } from '@shared/ipc'
@@ -22,7 +22,7 @@ import {
 import { api } from '../../storyline/preload'
 import type ZyxPlotPlugin from '../main'
 import type { ProjectStore } from '../store'
-import { askBoard, askCardPlace, askHoverText, askText, confirmAction } from '../ui/prompt'
+import { askBoard, askCardPlace, askDependsOn, askHoverText, askPosition, askText, confirmAction } from '../ui/prompt'
 import { movedBoard } from './moves'
 import { el } from '../ui/dom'
 import { BoardGrid, type GridHost, type GridTarget } from './boardGrid'
@@ -43,9 +43,12 @@ import { GREGORIAN, spanLines, spanPatch } from '../../core/dates'
 import { orderedLeaves } from '@shared/columns'
 import { DEFAULT_BREAKS } from '../../core/timeScale'
 import { CalendarBoard, type CalendarHost } from './calendarBoard'
+import { anyHidden, boardFlag, showSections, type ShowItem, type ShowSection } from './showMenu'
 import { FoldsModal } from '../views/calendarFolds'
 import { normalizeCalendarView, type CalendarViewPrefs } from '../settings'
-import { noteDateNotices, suggestColumn } from '../../core/boardDates'
+import { columnDateNotice, noteDateNotices, suggestColumn } from '../../core/boardDates'
+import { anyColumnDated, groupDates, unitDates, withColumnDates } from '../../core/columnDates'
+import { dependsOnBars, readDependsOn, resolveDependsOn, withDependsOn } from '../../core/dependsOn'
 
 export const BOARD_VIEW = 'zyx-plot-board'
 const MIME_BOARD = 'application/x-znstoryline-board'
@@ -263,6 +266,44 @@ export class BoardView extends ItemView {
   }
 
   /** The calendar view's own menu (#60): rulers, folding of empty stretches. */
+  /** The show/hide menu (#72): a checkbox per kind of row, under its section's heading. */
+  private openShowMenu(button: HTMLElement, board: Board, sections: ShowSection[]): void {
+    const m = new Menu()
+    sections.forEach((section, i) => {
+      if (i > 0) m.addSeparator()
+      m.addItem((it) => it.setTitle(section.label).setIsLabel(true))
+      for (const item of section.items)
+        m.addItem((it) =>
+          it
+            .setTitle(item.label)
+            .setChecked(item.shown)
+            .setDisabled(item.disabled)
+            .onClick(() => this.toggleShown(board, item))
+        )
+    })
+    // Under the button, so it opens in the same place from a click or the keyboard.
+    const r = button.getBoundingClientRect()
+    m.showAtPosition({ x: r.left, y: r.bottom })
+  }
+
+  /** Flip one switch of the show/hide menu, where that switch is kept. */
+  private toggleShown(board: Board, item: ShowItem): void {
+    const flag = boardFlag(item.key)
+    if (flag) {
+      if (item.disabled) return
+      const next = { ...board }
+      if (item.shown) next[flag] = true
+      else delete next[flag]
+      this.saveBoard(next)
+      return
+    }
+    // The Dates row (#73) and calendar rows (#60): Zyx Plot settings per board, not in board.json.
+    const prefs = this.calPrefs(board.id)
+    if (item.key === 'datesRow') this.saveCalPrefs(board.id, { ...prefs, hideDatesRow: item.shown })
+    else if (item.key === 'dependsLines') this.saveCalPrefs(board.id, { ...prefs, hideDependsLines: item.shown })
+    else this.saveCalPrefs(board.id, { ...prefs, hideCalendarRows: item.shown })
+  }
+
   private openCalendarMenu(e: MouseEvent, boardId: string): void {
     const prefs = this.calPrefs(boardId)
     const names = [GREGORIAN, ...(this.store?.calendars ?? []).map((c) => c.name)]
@@ -378,6 +419,79 @@ export class BoardView extends ItemView {
       readOnly: store.readOnly,
       onSave: (patch) => this.saveDates(boardId, noteId, patch)
     }).open()
+  }
+
+  /**
+   * The Date form for a column or column group (#73): its dates go in the
+   * file's frontmatter, Gregorian like a card's, then a notice if cards in it
+   * are now dated outside them. Never a block.
+   */
+  private editColumnDate(boardId: string, kind: 'timeline' | 'colgroup', id: string): void {
+    const store = this.store
+    const data = store?.board(boardId)
+    if (!store || !data) return
+    const unit = kind === 'timeline' ? data.timeline.find((u) => u.id === id) : undefined
+    const group = kind === 'colgroup' ? data.colGroups.find((g) => g.id === id) : undefined
+    if (!unit && !group) return
+    new CardDateModal(this.app, {
+      title: unit?.label ?? group!.label,
+      stored: unit ? unitDates(unit) : groupDates(group!),
+      calendars: store.calendars,
+      readOnly: store.readOnly,
+      onSave: async (patch) => {
+        if (unit) {
+          const { custom: _old, ...rest } = unit
+          const custom = withColumnDates(unit.custom, patch)
+          await store.mutate((root) => api.saveTimelineUnit(root, boardId, custom ? { ...rest, custom } : rest))
+        } else {
+          // A group's unknown keys are taken from its file on save, so its dates have their own call.
+          await store.mutate((root) => api.saveColumnGroupDates(root, boardId, id, { date: patch.date, end: patch.end }))
+        }
+        const after = store.board(boardId)
+        const notice = patch.date && after ? columnDateNotice(after, kind, id, store.calendars) : null
+        if (notice) new Notice(`${notice}\nSaved anyway.`, 10000)
+      }
+    }).open()
+  }
+
+  /**
+   * Depends on… (#75): pick the bars on this board's calendar rows that this
+   * card's bar depends on. Saved as links in its note (`dependsOn`), so a
+   * rename keeps them right; links to anything else are kept as they were.
+   */
+  private async editDependsOn(boardId: string, noteId: string): Promise<void> {
+    const store = this.store
+    const data = store?.board(boardId)
+    const note = data?.notes.find((n) => n.id === noteId)
+    if (!store || !data || !note) return
+    const periods = new Set(data.characters.filter(isCalendarRow).map((c) => c.id))
+    const rowName = new Map(data.characters.map((c) => [c.id, c.name]))
+    const seen = new Set<string>()
+    const options: { id: string; label: string; row: string }[] = []
+    for (const card of data.board.cards) {
+      if (!periods.has(card.rowId)) continue
+      const n = data.notes.find((x) => x.uid === card.noteUid)
+      if (!n || n.id === noteId || seen.has(n.id)) continue
+      seen.add(n.id)
+      options.push({ id: n.id, label: n.title, row: rowName.get(card.rowId) ?? '' })
+    }
+    const current = resolveDependsOn(note, data.notes)
+    const picked = await askDependsOn(this.app, { title: note.title, options, chosen: current.flatMap((d) => (d.noteId ? [d.noteId] : [])), readOnly: store.readOnly })
+    if (!picked) return
+    const notePath = (id: string): string => normalize(join(store.root, 'boards', boardId, 'notes', `${id}.md`))
+    const linkTo = (id: string): string => {
+      const file = this.app.vault.getAbstractFileByPath(notePath(id))
+      const text = file instanceof TFile ? this.app.metadataCache.fileToLinktext(file, notePath(noteId), true) : id
+      const title = data.notes.find((n) => n.id === id)?.title
+      return title && title !== text ? `[[${text}|${title}]]` : `[[${text}]]`
+    }
+    // Keep what was there for the bars still picked, and every link that isn't one of these bars.
+    const offered = new Set(options.map((o) => o.id))
+    const kept = current.filter((d) => !d.noteId || !offered.has(d.noteId) || picked.includes(d.noteId))
+    const keptIds = new Set(kept.map((d) => d.noteId))
+    const links = [...kept.map((d) => d.text), ...picked.filter((id) => !keptIds.has(id)).map(linkTo)]
+    if (links.join('\n') === readDependsOn(note).join('\n')) return
+    await this.saveNote(boardId, noteId, { extra: withDependsOn(note.extra, links) })
   }
 
   /** Save a card's dates (#59, #61), then say if they look off. A notice, never a block: the author decides (a prophecy, a memory…). */
@@ -544,28 +658,25 @@ export class BoardView extends ItemView {
 
     bar.createDiv({ cls: 'zyx-spacer' })
 
-    // BoardToolbar: row-kind toggles, revision mode, groups, expand, filters, export, zoom.
-    const setFlag = (key: 'hidePlotRows' | 'hideCharacterRows' | 'hideManuscriptRow', on: boolean): void => {
-      const next = { ...board }
-      if (on) next[key] = true
-      else delete next[key]
-      this.saveBoard(next)
-    }
-    if (manuscriptLevel(snap.project) !== null) {
-      const hide = board.hideManuscriptRow ?? false
-      btn('📖', hide ? 'Show the Manuscript row' : 'Hide the Manuscript row', () => setFlag('hideManuscriptRow', !hide), { active: hide, disabled: ro })
-    }
-    if (data.characters.some(isPlotRow)) {
-      const hidePlot = board.hidePlotRows ?? false
-      const hideChars = board.hideCharacterRows ?? false
-      btn('📋', hidePlot ? 'Show plot rows' : 'Hide plot rows', () => setFlag('hidePlotRows', !hidePlot), { active: hidePlot, disabled: ro })
-      btn('👥', hideChars ? 'Show character rows' : 'Hide character rows', () => setFlag('hideCharacterRows', !hideChars), { active: hideChars, disabled: ro })
-    }
-    // Calendar rows (#60): hidden per board in Zyx Plot's settings, on the grid and the calendar alike.
+    // BoardToolbar: show/hide, revision mode, groups, expand, filters, export, zoom.
+    // One show/hide menu (#72) for every kind of row, on the grid and the calendar alike.
     const cal = this.calPrefs(board.id)
-    if (data.characters.some(isCalendarRow)) {
-      const hideCal = cal.hideCalendarRows === true
-      btn('⏳', hideCal ? 'Show calendar rows' : 'Hide calendar rows', () => this.saveCalPrefs(board.id, { ...cal, hideCalendarRows: !hideCal }), { active: hideCal })
+    const sections = showSections({
+      board,
+      hasColumnDates: anyColumnDated(data.timeline, data.colGroups),
+      hideDatesRow: cal.hideDatesRow === true,
+      hasDependsOn: dependsOnBars(data),
+      hideDependsLines: cal.hideDependsLines === true,
+      hasCalendarRows: data.characters.some(isCalendarRow),
+      hideCalendarRows: cal.hideCalendarRows === true,
+      hasManuscript: manuscriptLevel(snap.project) !== null,
+      hasPlotRows: data.characters.some((c) => isPlotRow(c) && !isCalendarRow(c)),
+      readOnly: ro
+    })
+    if (sections.length > 0) {
+      const hidden = anyHidden(sections)
+      const show = btn('👀', hidden ? 'Show or hide rows (some are hidden)' : 'Show or hide rows', () => {}, { active: hidden, cls: 'zyx-show-menu' })
+      show.onclick = () => this.openShowMenu(show, board, sections)
     }
     const empty = board.cards.length === 0
     const calendarOn = cal.on === true
@@ -677,7 +788,7 @@ export class BoardView extends ItemView {
   }
 
   /** Save a change to a card's note from the card menu (StoryLine #234, #235). */
-  private async saveNote(boardId: string, noteId: string, patch: CardMenuPatch & Pick<Partial<Note>, 'hover'> | DatePatch): Promise<void> {
+  private async saveNote(boardId: string, noteId: string, patch: CardMenuPatch & Pick<Partial<Note>, 'hover'> | DatePatch | Pick<Note, 'extra'>): Promise<void> {
     // The board's notes have no body, so start from the full note or the save would empty it.
     const store = this.store
     if (!store) return
@@ -722,6 +833,11 @@ export class BoardView extends ItemView {
       dateCalendars: (boardId) => this.dateCalendars(boardId),
       editCardDate: (boardId, noteId) => void this.editCardDate(boardId, noteId),
       hideCalendarRows: (boardId) => this.calPrefs(boardId).hideCalendarRows === true,
+      datesRow: (boardId) => this.calPrefs(boardId).hideDatesRow !== true,
+      editColumnDate: (boardId, kind, id) => this.editColumnDate(boardId, kind, id),
+      askPosition: (opts) => askPosition(this.app, opts),
+      dependsLines: (boardId) => this.calPrefs(boardId).hideDependsLines !== true,
+      editDependsOn: (boardId, noteId) => void this.editDependsOn(boardId, noteId),
       swappedHeadWidth: (boardId) => (this.root === null ? undefined : this.plugin.prefs.swappedHeaderWidths[swapKey(this.root, boardId)]),
       saveSwappedHeadWidth: (boardId, width) => {
         if (this.root === null) return

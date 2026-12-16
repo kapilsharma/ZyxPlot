@@ -2,6 +2,7 @@ import type { Board, Card, Character, ColumnGroup, Note, Project, TimelineUnit }
 import { timelineLevelLabels } from '@shared/project'
 import { isCalendarRow, isPlotRow } from '@shared/types'
 import { buildColumnTree, orderedLeaves } from '@shared/columns'
+import { normalizeProgress } from '@shared/cardProgress'
 import {
   MANUSCRIPT_ROW_ID,
   cellKey,
@@ -141,7 +142,9 @@ export function nonMembers(board: Board, characters: Character[]): Character[] {
 export function visibleRows(board: Board, characters: Character[]): Character[] {
   return boardMembers(board, characters).filter((c) => {
     if (board.hiddenRows.includes(c.id)) return false
-    if (board.hidePlotRows && isPlotRow(c)) return false
+    // Zyx Plot #72: calendar rows have their own switch (the timeline band), so
+    // hiding plot rows leaves them be.
+    if (board.hidePlotRows && isPlotRow(c) && !isCalendarRow(c)) return false
     if (board.hideCharacterRows && !isPlotRow(c)) return false
     return true
   })
@@ -481,8 +484,13 @@ export function buildColumnLayout(
 
 export type RowLine =
   | { kind: 'row'; index: number; char: Character; group: string | null }
-  /** The built-in Manuscript row (#204) — always line 0 when shown. */
+  /**
+   * The built-in Manuscript row (#204): line 0 when shown, or the line just
+   * after the calendar rows (Zyx Plot #71, the timeline band).
+   */
   | { kind: 'manuscript'; index: number }
+  /** Zyx Plot #73: the Dates row, each column's dates; line 0, atop the timeline band. */
+  | { kind: 'dates'; index: number }
   | { kind: 'groupHeader'; index: number; group: string }
   | { kind: 'groupRow'; index: number; group: string; members: Character[] }
 
@@ -491,6 +499,22 @@ export interface RowLayout {
   /** Character id → line index (collapsed members map to their group's row line). */
   lineOfChar: Map<string, number>
   hasGroups: boolean
+  /**
+   * How many lines at the top belong to calendar rows (Zyx Plot #71): the
+   * timeline band, which sits above the Manuscript row. 0 when there are none.
+   */
+  bandLines: number
+}
+
+/**
+ * A line drawn thin, as Gantt bars (Zyx Plot #71): a calendar row, or a folded
+ * row group of calendar rows.
+ */
+export function isBandLine(line: RowLine): boolean {
+  if (line.kind === 'dates') return true
+  if (line.kind === 'row') return isCalendarRow(line.char)
+  if (line.kind === 'groupRow') return isCalendarRow(line.members[0])
+  return false
 }
 
 /** Top-level block key for a row block: group label, or the char id when ungrouped. */
@@ -502,7 +526,17 @@ export function buildRowLayout(board: Board, characters: Character[]): RowLayout
   const visible = visibleRows(board, characters)
   // Members within a group follow `visible` (rowOrder then name); blocks are
   // gathered together, then sequenced by `rowGroupOrder` (stable for the rest).
-  const gathered = gatherBlocks(visible, (c) => c.group)
+  // Zyx Plot #71: calendar rows sit in the timeline band, above the Manuscript
+  // row. One in a group that also holds other rows leaves that group for the
+  // band; a group of calendar rows only stays a group there.
+  const mixed = new Set(
+    visible
+      .filter((c) => c.group != null && isCalendarRow(c))
+      .map((c) => c.group!)
+      .filter((g) => visible.some((o) => o.group === g && !isCalendarRow(o)))
+  )
+  const groupOf = (c: Character): string | undefined => (c.group != null && isCalendarRow(c) && mixed.has(c.group) ? undefined : c.group)
+  const gathered = gatherBlocks(visible, groupOf)
   const goIndex = (key: string): number => {
     const i = board.rowGroupOrder.indexOf(key)
     return i < 0 ? Infinity : i
@@ -525,6 +559,7 @@ export function buildRowLayout(board: Board, characters: Character[]): RowLayout
   const lines: RowLine[] = []
   const lineOfChar = new Map<string, number>()
   let hasGroups = false
+  let bandLines = 0
 
   for (const block of blocks) {
     if (block.group != null) {
@@ -548,9 +583,10 @@ export function buildRowLayout(board: Board, characters: Character[]): RowLayout
       lines.push({ kind: 'row', index, char, group: null })
       lineOfChar.set(char.id, index)
     }
+    if (kindRank(block) < 0) bandLines = lines.length
   }
 
-  return { lines, lineOfChar, hasGroups }
+  return { lines, lineOfChar, hasGroups, bandLines }
 }
 
 /** First index in a non-decreasing array whose value is >= target. */
@@ -619,6 +655,13 @@ export interface PlacedCard {
   endSlot: number
   colour: string
   /**
+   * Zyx Plot #74: where the bar starts inside its first slot and ends inside its
+   * last, as fractions of those slots (0 and 1 = whole slots, as for every card
+   * not on a calendar row).
+   */
+  startFrac: number
+  endFrac: number
+  /**
    * Which level within the row this card sits on (Issue #66).
    *
    * 0 for a card that shares its span with nothing. Cards on the same row whose
@@ -685,15 +728,41 @@ export interface ManuscriptLayout {
   coveredSlots: Set<number>
 }
 
-/** Put the Manuscript row on top of the rows, shifting every other line down one. */
+/**
+ * Put the Manuscript row on top of the rows, shifting every line below it down
+ * one. Zyx Plot #71: calendar rows (the timeline band) stay above it.
+ */
 function withManuscriptLine(rows: RowLayout): RowLayout {
+  const at = rows.bandLines
+  const shift = (i: number): number => (i < at ? i : i + 1)
   const lines: RowLine[] = [
-    { kind: 'manuscript', index: 0 },
-    ...rows.lines.map((line) => ({ ...line, index: line.index + 1 }))
+    ...rows.lines.slice(0, at),
+    { kind: 'manuscript', index: at },
+    ...rows.lines.slice(at).map((line) => ({ ...line, index: line.index + 1 }))
   ]
+  const lineOfChar = new Map([...rows.lineOfChar].map(([id, i]) => [id, shift(i)]))
+  lineOfChar.set(MANUSCRIPT_ROW_ID, at)
+  return { lines, lineOfChar, hasGroups: rows.hasGroups, bandLines: rows.bandLines }
+}
+
+/** Zyx Plot #73: put the Dates row on line 0, atop the timeline band, shifting every line down one. */
+function withDatesLine(rows: RowLayout): RowLayout {
+  const lines: RowLine[] = [{ kind: 'dates', index: 0 }, ...rows.lines.map((line) => ({ ...line, index: line.index + 1 }))]
   const lineOfChar = new Map([...rows.lineOfChar].map(([id, i]) => [id, i + 1]))
-  lineOfChar.set(MANUSCRIPT_ROW_ID, 0)
-  return { lines, lineOfChar, hasGroups: rows.hasGroups }
+  return { lines, lineOfChar, hasGroups: rows.hasGroups, bandLines: rows.bandLines + 1 }
+}
+
+/**
+ * Zyx Plot #74: where a card starts in its first column and ends in its last,
+ * as fractions 0–1, read leniently from `startAt` / `endAt` (`"60%"` is 60;
+ * anything else is the whole column). A card in one column whose end isn't
+ * after its start is drawn whole.
+ */
+export function cardInsets(card: Card): { start: number; end: number } {
+  const start = (normalizeProgress(card.startAt) ?? 0) / 100
+  const end = (normalizeProgress(card.endAt) ?? 100) / 100
+  if (card.colStart === card.colEnd && end <= start) return { start: 0, end: 1 }
+  return { start, end }
 }
 
 export const markerKey = (lineIndex: number, slotIndex: number): string => `${lineIndex}:${slotIndex}`
@@ -710,14 +779,18 @@ export const markerKey = (lineIndex: number, slotIndex: number): string => `${li
  * Mutates `stackIndex` in place and returns the depth needed.
  */
 function assignStackLevels(cards: PlacedCard[]): number {
-  const ordered = [...cards].sort((a, b) => a.startSlot - b.startSlot || a.endSlot - b.endSlot)
-  /** Last occupied slot on each level. */
+  // Zyx Plot #74: by where the bars really start and end, so two bars sharing a
+  // column without overlapping (0–40% and 60–100%) sit on one level.
+  const from = (pc: PlacedCard): number => pc.startSlot + pc.startFrac
+  const to = (pc: PlacedCard): number => pc.endSlot + pc.endFrac
+  const ordered = [...cards].sort((a, b) => from(a) - from(b) || to(a) - to(b))
+  /** Where each level's last bar ends. */
   const levelEnds: number[] = []
 
   for (const pc of ordered) {
-    let level = levelEnds.findIndex((end) => end < pc.startSlot)
+    let level = levelEnds.findIndex((end) => end <= from(pc))
     if (level === -1) level = levelEnds.length
-    levelEnds[level] = pc.endSlot
+    levelEnds[level] = to(pc)
     pc.stackIndex = level
   }
   return Math.max(1, levelEnds.length)
@@ -736,12 +809,15 @@ export function buildBoardLayout(
   timeline: TimelineUnit[],
   notes: Note[],
   colGroups: ColumnGroup[] = [],
-  manuscriptLevel: number | null = null
+  manuscriptLevel: number | null = null,
+  /** Zyx Plot #73: draw the Dates row. */
+  datesRow = false
 ): BoardLayout {
   const cols = buildColumnLayout(board, timeline, colGroups)
   const showManuscript = manuscriptLevel !== null && !board.hideManuscriptRow
   const baseRows = buildRowLayout(board, characters)
-  const rows = showManuscript ? withManuscriptLine(baseRows) : baseRows
+  const withMs = showManuscript ? withManuscriptLine(baseRows) : baseRows
+  const rows = datesRow ? withDatesLine(withMs) : withMs
   const cells = showManuscript ? manuscriptCells(colGroups, timeline, manuscriptLevel) : []
   const cellByKey = new Map(cells.map((c) => [cellKey(c.ref), c]))
   const positions = timelinePositions(timeline, colGroups)
@@ -804,12 +880,20 @@ export function buildBoardLayout(
       slots.forEach((i) => addMarker(lineIndex, i))
       collapsedHits.push({ card, lineIndex, slots })
     } else {
+      // Zyx Plot #74: a calendar row's bar may start and end inside a column,
+      // when that column is the one it really starts (ends) in, not a hidden one's neighbour.
+      const period = charById.get(card.rowId)
+      const insets = period && isCalendarRow(period) ? cardInsets(card) : { start: 0, end: 1 }
+      const first = cols.slots[startSlot]
+      const last = cols.slots[endSlot]
       fullCards.push({
         card,
         note: noteByUid.get(card.noteUid),
         lineIndex,
         startSlot,
         endSlot,
+        startFrac: first.kind === 'col' && first.unit.id === card.colStart ? insets.start : 0,
+        endFrac: last.kind === 'col' && last.unit.id === card.colEnd ? insets.end : 1,
         colour: colourOf(card.rowId),
         stackIndex: 0
       })
@@ -844,6 +928,8 @@ export function buildBoardLayout(
         lineIndex: hit.lineIndex,
         startSlot: runStart,
         endSlot: prev,
+        startFrac: 0,
+        endFrac: 1,
         colour: colourOf(hit.card.rowId),
         stackIndex: 0
       })
@@ -882,7 +968,7 @@ export function buildBoardLayout(
       const key = cellKey(cell.ref)
       placed.push({ ...cell, key, startSlot, endSlot, folded, filled: filled.has(key) })
     }
-    manuscriptLayout = { lineIndex: 0, cells: placed, coveredSlots }
+    manuscriptLayout = { lineIndex: rows.lineOfChar.get(MANUSCRIPT_ROW_ID)!, cells: placed, coveredSlots }
   }
 
   const imageLines = new Set<number>()

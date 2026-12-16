@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -20,6 +20,7 @@ import { FamilyView } from '../../src/plugin/views/familyView'
 import { BoardView } from '../../src/plugin/board/boardView'
 import { installDomHelpers } from './obsidian-stub'
 import { loadSettings } from '../../src/plugin/settings'
+import { groupDates } from '../../src/core/columnDates'
 import { Menu } from 'obsidian'
 import { EXAMPLES_DIR, hasStoryLine } from './storyline-examples'
 
@@ -64,6 +65,11 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
     dateCalendars: () => [],
     editCardDate: (boardId, noteId) => opened.push(`date:${boardId}/${noteId}`),
     hideCalendarRows: () => false,
+    datesRow: () => true,
+    askPosition: async () => ({ startAt: 60, endAt: 30 }),
+    dependsLines: () => true,
+    editDependsOn: (boardId, noteId) => opened.push(`depends:${boardId}/${noteId}`),
+    editColumnDate: (boardId, kind, id) => opened.push(`column-date:${boardId}/${kind}/${id}`),
     // Moves to the last row, starting at the last column (#48).
     chooseCardPlace: async (opts) => ({ row: opts.rows[opts.rows.length - 1].id, col: opts.cols[opts.cols.length - 1].id }),
     swappedHeadWidth: () => undefined,
@@ -361,6 +367,140 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     grid.destroy()
   })
 
+  it('draws calendar rows as thin, solid bars above the Manuscript row (#71)', () => {
+    const data = store.board(null)!
+    // Make the row of the first ordinary card a calendar row, in memory only.
+    const card = data.board.cards.find((c) => !c.cell)!
+    const characters = data.characters.map((c) => (c.id === card.rowId ? { ...c, rowKind: 'plot' as const, calendarRow: true } : c))
+    const title = data.notes.find((n) => n.uid === card.noteUid)!.title
+    const host = document.createElement('div')
+    const grid = new BoardGrid(host, gridHost(store, []), new BoardUi())
+    grid.setData({ ...data, characters })
+    const rowOf = (e: Element | null): number => Number((e as HTMLElement).style.gridRow)
+    const head = host.querySelector(`.row-head[data-rowid="${card.rowId}"]`)!
+    expect(head.classList.contains('band-head')).toBe(true)
+    expect(head.querySelector('.row-expand')).toBeNull()
+    // Above the Manuscript row, and above every other row.
+    const ms = host.querySelector('.manuscript-head')
+    if (ms) expect(rowOf(head)).toBeLessThan(rowOf(ms))
+    for (const other of host.querySelectorAll('.row-head[data-rowid]:not(.band-head):not(.manuscript-head)')) expect(rowOf(head)).toBeLessThan(rowOf(other))
+    // Its card: a bar, fill and border one colour, title only, thin, no thread under it.
+    const bar = [...host.querySelectorAll<HTMLElement>('.board-card.band-card')].find((c) => c.textContent === title)!
+    expect(bar).toBeDefined()
+    expect(bar.style.getPropertyValue('--card-bg')).toBe(bar.style.getPropertyValue('--card-border'))
+    expect(bar.style.height).toBe('22px')
+    expect(bar.querySelector('.card-date, .card-expand, .card-hover-icon')).toBeNull()
+    expect(bar.classList.contains('has-progress')).toBe(false)
+    expect([...host.querySelectorAll<HTMLElement>('.thread')].some((t) => rowOf(t) === rowOf(head))).toBe(false)
+    grid.destroy()
+  })
+
+  it('insets a calendar-row bar inside its columns, and sets it with Position… (#74)', async () => {
+    const data = store.board(null)!
+    const card = data.board.cards.find((c) => !c.cell)!
+    const title = data.notes.find((n) => n.uid === card.noteUid)!.title
+    const characters = data.characters.map((c) => (c.id === card.rowId ? { ...c, rowKind: 'plot' as const, calendarRow: true } : c))
+    const host = document.createElement('div')
+    const grid = new BoardGrid(host, gridHost(store, []), new BoardUi())
+    const bar = (): HTMLElement => [...host.querySelectorAll<HTMLElement>('.board-card.band-card')].find((c) => c.textContent === title)!
+    grid.setData({ ...data, characters, board: { ...data.board, cards: data.board.cards.map((c) => (c.id === card.id ? { ...c, startAt: 60 } : c)) } })
+    // 60% of a 160px column.
+    expect(bar().style.marginLeft).toBe('96px')
+    expect(bar().style.marginRight).toBe('')
+    // Position… asks (the stub answers 60% / 30%) and saves the card.
+    type Shown = { entries: { title: string; click: () => void }[] }
+    const shown = (Menu as unknown as { shown: Shown[] }).shown
+    bar().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    shown.at(-1)!.entries.find((e) => e.title === 'Position…')!.click()
+    await vi.waitFor(() => expect(store.board(null)!.board.cards.find((c) => c.id === card.id)).toMatchObject({ startAt: 60 }))
+    const saved = store.board(null)!.board.cards.find((c) => c.id === card.id)!
+    // One column: the end moves a step after the start. Several: kept as typed.
+    expect(saved.endAt).toBe(card.colStart === card.colEnd ? 70 : 30)
+    await store.mutate((r) => api.updateCard(r, data.board.id, card))
+    grid.destroy()
+  })
+
+  it('draws a depends-on line between two bars, and offers Depends on… (#75)', () => {
+    const data = store.board(null)!
+    const [a, b] = data.board.cards.filter((c) => !c.cell)
+    const noteA = data.notes.find((n) => n.uid === a.noteUid)!
+    const noteB = data.notes.find((n) => n.uid === b.noteUid)!
+    // In memory only: both rows become calendar rows, and B depends on A.
+    const characters = data.characters.map((c) => (c.id === a.rowId || c.id === b.rowId ? { ...c, rowKind: 'plot' as const, calendarRow: true } : c))
+    const notes = data.notes.map((n) => (n.id === noteB.id ? { ...n, extra: { ...(n.extra ?? {}), dependsOn: [`[[${noteA.id}|${noteA.title}]]`] } } : n))
+    const opened: string[] = []
+    let show = true
+    const host = document.createElement('div')
+    const grid = new BoardGrid(host, { ...gridHost(store, opened), dependsLines: () => show }, new BoardUi())
+    grid.setData({ ...data, characters, notes })
+    const paths = [...host.querySelectorAll<SVGPathElement>('svg.zyx-depends path.zyx-dep-line')]
+    expect(paths.map((p) => [p.dataset.from, p.dataset.to])).toEqual([[a.id, b.id]])
+    expect(paths[0].getAttribute('d')).toMatch(/^M[\d.]+,[\d.]+ C/)
+    // Hidden from the show/hide menu: no lines.
+    show = false
+    grid.setData({ ...data, characters, notes: [...notes] })
+    expect(host.querySelector('svg.zyx-depends')).toBeNull()
+    // The bar's menu offers Depends on….
+    type Shown = { entries: { title: string; click: () => void }[] }
+    const shown = (Menu as unknown as { shown: Shown[] }).shown
+    const bar = [...host.querySelectorAll<HTMLElement>('.board-card.band-card')].find((c) => c.textContent === noteB.title)!
+    bar.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    shown.at(-1)!.entries.find((e) => e.title === 'Depends on…')!.click()
+    expect(opened).toEqual([`depends:${data.board.id}/${noteB.id}`])
+    grid.destroy()
+  })
+
+  it('draws a Dates row when a column is dated, and sets dates from it (#73)', () => {
+    const data = store.board(null)!
+    const opened: string[] = []
+    const host = document.createElement('div')
+    const grid = new BoardGrid(host, gridHost(store, opened), new BoardUi())
+    // Not dated: no Dates row.
+    grid.setData(data)
+    expect(host.querySelector('.dates-head')).toBeNull()
+    // Date the first column, in memory only.
+    const first = data.timeline[0]
+    const timeline = data.timeline.map((u) => (u.id === first.id ? { ...u, custom: { ...(u.custom ?? {}), date: '1890', end: '1893' } } : u))
+    grid.setData({ ...data, timeline })
+    const head = host.querySelector<HTMLElement>('.row-head.dates-head')!
+    expect(head).not.toBeNull()
+    // Line 0: above every other row.
+    for (const other of host.querySelectorAll<HTMLElement>('.row-head:not(.dates-head)')) expect(Number(head.style.gridRow)).toBeLessThanOrEqual(Number(other.style.gridRow))
+    const cells = [...host.querySelectorAll<HTMLElement>('.dates-cell')]
+    const dated = cells.find((c) => c.textContent === '1890 – 1893')!
+    expect(dated).toBeDefined()
+    expect(dated.title).toContain('Gregorian: 1890 – 1893')
+    dated.click()
+    expect(opened).toEqual([`column-date:${data.board.id}/timeline/${first.id}`])
+    // The column's header menu offers Date… too.
+    type Shown = { entries: { title: string; click: () => void }[] }
+    const shown = (Menu as unknown as { shown: Shown[] }).shown
+    host.querySelector<HTMLElement>(`.col-head[data-slot="${dated.dataset.slot}"]`)!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))
+    shown.at(-1)!.entries.find((e) => e.title === 'Date…')!.click()
+    expect(opened.at(-1)).toBe(`column-date:${data.board.id}/timeline/${first.id}`)
+    grid.destroy()
+  })
+
+  it('saves a column group’s dates in its file, and the group form keeps them (#73)', async () => {
+    const data = store.board(null)!
+    const group = data.colGroups[0]
+    const file = join(root, 'boards', data.board.id, 'colgroups', `${group.id}.md`)
+    const text = (): string => readFileSync(file, 'utf8')
+    const before = text()
+    await store.mutate((r) => api.saveColumnGroupDates(r, data.board.id, group.id, { date: '85000 BC', end: '84750 BC' }))
+    expect(text()).toMatch(/^date: 85000 BC$/m)
+    expect(text()).toMatch(/^end: 84750 BC$/m)
+    expect(groupDates(store.board(null)!.colGroups.find((g) => g.id === group.id)!)).toEqual({ date: '85000 BC', end: '84750 BC' })
+    // The group form saves a fresh group: its dates stay.
+    await store.mutate((r) => api.saveColumnGroup(r, data.board.id, { id: group.id, type: 'colgroup', label: group.label, order: group.order, ...(group.parent ? { parent: group.parent } : {}) }))
+    expect(groupDates(store.board(null)!.colGroups.find((g) => g.id === group.id)!)).toEqual({ date: '85000 BC', end: '84750 BC' })
+    // Cleared: no dates left, every other key as it was.
+    await store.mutate((r) => api.saveColumnGroupDates(r, data.board.id, group.id, {}))
+    expect(text()).not.toMatch(/^(date|end):/m)
+    const keys = (t: string): string[] => t.split(/\r?\n---/)[0].split(/\r?\n/).filter((l) => l.trim() && l !== '---')
+    expect(keys(text())).toEqual(keys(before))
+  })
+
   it('draws a card’s colour and sets it from its right-click menu (#38)', async () => {
     const data = store.board(null)!
     const host = document.createElement('div')
@@ -632,6 +772,34 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     expect(tabs.at(-1)).toBe('Settings')
     expect(c.querySelector('.project-head .tab.active')?.textContent).toBe('Boards')
     expect(c.querySelectorAll('.board-card').length).toBeGreaterThan(0)
+
+    // One show/hide menu (#72) instead of a button per kind of row. The example
+    // has no Manuscript, plot or calendar rows: nothing to switch, so no button.
+    for (const gone of ['📖', '📋', '👥', '⏳']) expect([...c.querySelectorAll('.board-toolbar button')].some((b) => b.textContent === gone)).toBe(false)
+    expect(c.querySelector('.board-toolbar .zyx-show-menu')).toBeNull()
+    // With a plot row there is something to switch.
+    const boardId = store.board(null)!.board.id
+    const first = store.board(null)!.characters[0]
+    await store.mutate((r) => api.saveCharacter(r, boardId, { ...first, rowKind: 'plot' }, false))
+    const button = (): HTMLButtonElement | null => c.querySelector<HTMLButtonElement>('.board-toolbar .zyx-show-menu')
+    await vi.waitFor(() => expect(button()).not.toBeNull())
+    type Shown = { entries: { title: string; checked: boolean | null; click: () => void }[] }
+    const shown = (Menu as unknown as { shown: Shown[] }).shown
+    button()!.click()
+    const entries = shown.at(-1)!.entries
+    expect(entries.map((e) => e.title)).toEqual(['Rows', 'Plot rows', 'Character rows'])
+    const plot = entries.find((e) => e.title === 'Plot rows')!
+    expect(plot.checked).toBe(true)
+    plot.click()
+    await vi.waitFor(() => expect(store.board(null)!.board.hidePlotRows).toBe(true))
+    // Hiding something marks the button, and the menu ticks it off.
+    await vi.waitFor(() => expect(button()?.classList.contains('is-active')).toBe(true))
+    button()!.click()
+    const again = shown.at(-1)!.entries.find((e) => e.title === 'Plot rows')!
+    expect(again.checked).toBe(false)
+    again.click()
+    await vi.waitFor(() => expect(store.board(null)!.board.hidePlotRows).toBeUndefined())
+    await store.mutate((r) => api.saveCharacter(r, boardId, first, false))
   })
 
   it('shows the selected character inline: properties and notes, no popup', () => {

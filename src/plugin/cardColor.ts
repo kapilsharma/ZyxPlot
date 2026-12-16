@@ -105,6 +105,18 @@ export function textOn(hex: string): string {
 }
 
 /**
+ * A solid bar's fill and text (Zyx Plot #71, calendar rows in the timeline
+ * band): the card's own colour at full strength when it has one, otherwise the
+ * row's colour. A named colour takes its fixed shade for the theme, so the text
+ * can be chosen to read on it.
+ */
+export function solidColors(cardColor: unknown, rowColour: string, theme: 'light' | 'dark'): { fill: string; text: string } {
+  const c = parseCardColor(cardColor) ?? parseCardColor(rowColour)
+  const fill = !c ? PALETTE.grey[theme] : c.kind === 'hex' ? c.hex : PALETTE[c.name][theme]
+  return { fill, text: textOn(fill) }
+}
+
+/**
  * The background and text to draw where Obsidian's theme isn't there (the
  * published site, Excel): a named tint over the theme's card background, or
  * the hex itself with its text. Null for no colour. `text` null: the normal text.
