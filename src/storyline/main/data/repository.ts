@@ -5,6 +5,7 @@ import type { Board, Character, ColumnGroup, Note, Project, TimelineUnit, View }
 import { normalizeRowHeaderWidth } from '@shared/types'
 import { isEmptyEntityBody, normalizeEntityBody } from '@shared/entityBody'
 import { normalizeCardStatuses } from '@shared/cardStatus'
+import { normalizeProgress } from '@shared/cardProgress'
 import { manuscriptLevel } from '@shared/manuscript'
 import {
   ASSETS_DIR,
@@ -473,11 +474,16 @@ export function withDescription(board: Board, text: string | undefined): Board {
 }
 
 /** Backfill fields added in later versions so older board files stay valid. */
+/** A board's % complete (Zyx Plot #63), as a key to spread in: none when it isn't set. */
+const withBoardProgress = (p: number | undefined): { progress?: number } => (p === undefined ? {} : { progress: p })
+
 function normalizeBoard(raw: Partial<Board> & { id: string; name: string }): Board {
   return {
     id: raw.id,
     name: raw.name,
     ...(typeof raw.description === 'string' && raw.description.trim() ? { description: raw.description } : {}),
+    // Zyx Plot #63: kept only when it reads as a % (StoryLine drops it until StoryLine#248).
+    ...withBoardProgress(normalizeProgress(raw.progress)),
     cards: raw.cards ?? [],
     hiddenRows: raw.hiddenRows ?? [],
     hiddenCols: raw.hiddenCols ?? [],

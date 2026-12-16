@@ -3,6 +3,7 @@ import type { Board, Card, Note } from '@shared/types'
 import { isCalendarRow, isPlotRow } from '@shared/types'
 import type { NewCardInput } from '@shared/ipc'
 import { cardStatuses } from '@shared/cardStatus'
+import { PROGRESS_STEPS } from '@shared/cardProgress'
 import type { CardMenuPatch } from '@shared/cardMenu'
 import { manuscriptLevel } from '@shared/manuscript'
 import { rowLabel, timelineLevelLabels } from '@shared/project'
@@ -349,6 +350,22 @@ export class BoardView extends ItemView {
     m.showAtPosition(at)
   }
 
+  /**
+   * A board's % complete (#63): the author's own estimate, in the same steps
+   * as a card's, ticked where it is now. Saved in board.json.
+   */
+  private openProgressMenu(board: Board, at: { x: number; y: number }): void {
+    const save = (progress: number | undefined): void => {
+      const { progress: _old, ...rest } = board
+      this.saveBoard(progress === undefined ? rest : { ...rest, progress })
+    }
+    const m = new Menu()
+    m.addItem((i) => i.setTitle('Not tracked').setChecked(board.progress === undefined).onClick(() => save(undefined)))
+    const steps = board.progress !== undefined && !PROGRESS_STEPS.includes(board.progress) ? [...PROGRESS_STEPS, board.progress].sort((a, b) => a - b) : PROGRESS_STEPS
+    for (const p of steps) m.addItem((i) => i.setTitle(`${p}%`).setChecked(board.progress === p).onClick(() => save(p)))
+    m.showAtPosition(at)
+  }
+
   /** The Date form for a card's note (#59): saves Gregorian years, then says if the date looks off. */
   private async editCardDate(boardId: string, noteId: string): Promise<void> {
     const store = this.store
@@ -413,6 +430,9 @@ export class BoardView extends ItemView {
   private renderTabs(store: ProjectStore): void {
     const snap = store.snapshot!
     const tabs = this.headerEl.createDiv({ cls: 'board-tabs' })
+    // A board's % complete (#63) is coloured like a card's.
+    const prefs = this.plugin.prefs
+    tabs.setCssProps({ '--progress-0': prefs.progressColorStart, '--progress-100': prefs.progressColorEnd, '--progress-h': `${prefs.progressBarHeight ?? 3}px` })
     const ids = snap.boards.map((b) => b.board.id)
     for (const { board: b } of snap.boards) {
       const tab = el('div', {
@@ -430,6 +450,8 @@ export class BoardView extends ItemView {
             // Which calendars the card date line shows (#59). A second menu, as Obsidian has no public submenu.
             const at = { x: e.clientX, y: e.clientY }
             m.addItem((i) => i.setTitle('Dates on cards…').setIcon('calendar').onClick(() => window.setTimeout(() => this.openDatesMenu(b.id, at), 0)))
+            // How far along it is (#63): set by hand, never calculated.
+            m.addItem((i) => i.setTitle('% complete…').setIcon('percent').setDisabled(store.readOnly).onClick(() => window.setTimeout(() => this.openProgressMenu(b, at), 0)))
             // Reorder without dragging (#48), as dragging the tab does.
             const left = movedBoard(ids, b.id, -1)
             const right = movedBoard(ids, b.id, 1)
@@ -459,6 +481,12 @@ export class BoardView extends ItemView {
           }
         }
       })
+      // How far along the board is (#63): a thin bar along the tab, and the number.
+      if (b.progress !== undefined) {
+        tab.addClass('has-progress')
+        tab.setCssProps({ '--pct': `${b.progress}%` })
+        tab.createSpan({ cls: 'board-tab-pct', text: `${b.progress}%` })
+      }
       tabs.append(tab)
     }
     tabs.append(el('button', { cls: 'board-tab add', text: '+', title: 'New board', on: { click: () => void this.addBoard() } }))
