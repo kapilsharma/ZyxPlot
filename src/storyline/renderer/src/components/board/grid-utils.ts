@@ -481,7 +481,10 @@ export function buildColumnLayout(
 
 export type RowLine =
   | { kind: 'row'; index: number; char: Character; group: string | null }
-  /** The built-in Manuscript row (#204) — always line 0 when shown. */
+  /**
+   * The built-in Manuscript row (#204): line 0 when shown, or the line just
+   * after the calendar rows (Zyx Plot #71, the timeline band).
+   */
   | { kind: 'manuscript'; index: number }
   | { kind: 'groupHeader'; index: number; group: string }
   | { kind: 'groupRow'; index: number; group: string; members: Character[] }
@@ -491,6 +494,21 @@ export interface RowLayout {
   /** Character id → line index (collapsed members map to their group's row line). */
   lineOfChar: Map<string, number>
   hasGroups: boolean
+  /**
+   * How many lines at the top belong to calendar rows (Zyx Plot #71): the
+   * timeline band, which sits above the Manuscript row. 0 when there are none.
+   */
+  bandLines: number
+}
+
+/**
+ * A line drawn thin, as Gantt bars (Zyx Plot #71): a calendar row, or a folded
+ * row group of calendar rows.
+ */
+export function isBandLine(line: RowLine): boolean {
+  if (line.kind === 'row') return isCalendarRow(line.char)
+  if (line.kind === 'groupRow') return isCalendarRow(line.members[0])
+  return false
 }
 
 /** Top-level block key for a row block: group label, or the char id when ungrouped. */
@@ -502,7 +520,17 @@ export function buildRowLayout(board: Board, characters: Character[]): RowLayout
   const visible = visibleRows(board, characters)
   // Members within a group follow `visible` (rowOrder then name); blocks are
   // gathered together, then sequenced by `rowGroupOrder` (stable for the rest).
-  const gathered = gatherBlocks(visible, (c) => c.group)
+  // Zyx Plot #71: calendar rows sit in the timeline band, above the Manuscript
+  // row. One in a group that also holds other rows leaves that group for the
+  // band; a group of calendar rows only stays a group there.
+  const mixed = new Set(
+    visible
+      .filter((c) => c.group != null && isCalendarRow(c))
+      .map((c) => c.group!)
+      .filter((g) => visible.some((o) => o.group === g && !isCalendarRow(o)))
+  )
+  const groupOf = (c: Character): string | undefined => (c.group != null && isCalendarRow(c) && mixed.has(c.group) ? undefined : c.group)
+  const gathered = gatherBlocks(visible, groupOf)
   const goIndex = (key: string): number => {
     const i = board.rowGroupOrder.indexOf(key)
     return i < 0 ? Infinity : i
@@ -525,6 +553,7 @@ export function buildRowLayout(board: Board, characters: Character[]): RowLayout
   const lines: RowLine[] = []
   const lineOfChar = new Map<string, number>()
   let hasGroups = false
+  let bandLines = 0
 
   for (const block of blocks) {
     if (block.group != null) {
@@ -548,9 +577,10 @@ export function buildRowLayout(board: Board, characters: Character[]): RowLayout
       lines.push({ kind: 'row', index, char, group: null })
       lineOfChar.set(char.id, index)
     }
+    if (kindRank(block) < 0) bandLines = lines.length
   }
 
-  return { lines, lineOfChar, hasGroups }
+  return { lines, lineOfChar, hasGroups, bandLines }
 }
 
 /** First index in a non-decreasing array whose value is >= target. */
@@ -685,15 +715,21 @@ export interface ManuscriptLayout {
   coveredSlots: Set<number>
 }
 
-/** Put the Manuscript row on top of the rows, shifting every other line down one. */
+/**
+ * Put the Manuscript row on top of the rows, shifting every line below it down
+ * one. Zyx Plot #71: calendar rows (the timeline band) stay above it.
+ */
 function withManuscriptLine(rows: RowLayout): RowLayout {
+  const at = rows.bandLines
+  const shift = (i: number): number => (i < at ? i : i + 1)
   const lines: RowLine[] = [
-    { kind: 'manuscript', index: 0 },
-    ...rows.lines.map((line) => ({ ...line, index: line.index + 1 }))
+    ...rows.lines.slice(0, at),
+    { kind: 'manuscript', index: at },
+    ...rows.lines.slice(at).map((line) => ({ ...line, index: line.index + 1 }))
   ]
-  const lineOfChar = new Map([...rows.lineOfChar].map(([id, i]) => [id, i + 1]))
-  lineOfChar.set(MANUSCRIPT_ROW_ID, 0)
-  return { lines, lineOfChar, hasGroups: rows.hasGroups }
+  const lineOfChar = new Map([...rows.lineOfChar].map(([id, i]) => [id, shift(i)]))
+  lineOfChar.set(MANUSCRIPT_ROW_ID, at)
+  return { lines, lineOfChar, hasGroups: rows.hasGroups, bandLines: rows.bandLines }
 }
 
 export const markerKey = (lineIndex: number, slotIndex: number): string => `${lineIndex}:${slotIndex}`
@@ -882,7 +918,7 @@ export function buildBoardLayout(
       const key = cellKey(cell.ref)
       placed.push({ ...cell, key, startSlot, endSlot, folded, filled: filled.has(key) })
     }
-    manuscriptLayout = { lineIndex: 0, cells: placed, coveredSlots }
+    manuscriptLayout = { lineIndex: rows.lineOfChar.get(MANUSCRIPT_ROW_ID)!, cells: placed, coveredSlots }
   }
 
   const imageLines = new Set<number>()

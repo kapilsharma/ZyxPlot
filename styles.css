@@ -2470,3 +2470,57 @@
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
+
+/* ── The timeline band (#71): calendar rows as thin, solid Gantt bars ──
+   They sit above the Manuscript row. A row is a single short line; its cards
+   are bars, fill and border the same colour (set per card), title on one line. */
+.zyx-plot .row-head.band-head {
+  font-size: 0.9em;
+}
+.zyx-plot .row-head.band-head .row-name-text {
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+.zyx-plot .board-grid .board-card.band-card {
+  padding: 0 6px;
+  border-width: 1px;
+  border-radius: 4px;
+  box-shadow: none;
+  align-items: center;
+  font-size: calc(var(--card-font, 13px) * 0.9);
+}
+.zyx-plot .board-grid .board-card.band-card > .card-content {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+.zyx-plot .board-grid .board-card.band-card > .card-content > .card-title {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: inherit;
+}
+/* Swapped (#42): the band is thin columns at the left, its bars upright. */
+.zyx-plot .board-grid.swapped .board-card.band-card {
+  padding: 6px 0;
+  align-items: stretch;
+  justify-content: center;
+}
+.zyx-plot .board-grid.swapped .board-card.band-card > .card-content {
+  flex: none;
+  min-height: 0;
+}
+.zyx-plot .board-grid.swapped .board-card.band-card > .card-content > .card-title {
+  writing-mode: vertical-rl;
+  height: 100%;
+}
+.zyx-plot .board-grid.swapped .row-head.band-head {
+  justify-content: center;
+  padding: 0;
+}
+/* A thin column's header has room only for the row's colour: the name is in
+   its hover tip, and right-click still opens the row menu. */
+.zyx-plot .board-grid.swapped .row-head.band-head .row-name {
+  display: none;
+}

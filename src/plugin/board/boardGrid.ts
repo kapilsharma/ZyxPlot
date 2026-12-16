@@ -12,6 +12,7 @@ import {
   buildBoardLayout,
   columnWindow,
   imageCardHeight,
+  isBandLine,
   markerKey,
   noteForCard,
   orderedColumnIds,
@@ -31,7 +32,7 @@ import { hideCardHoverTip, showCardHoverTip } from '../ui/hoverTip'
 import type { BoardUi } from './boardUi'
 import { offsets, slotSizes, swapStyle } from './swap'
 import { movedCard, movedRow } from './moves'
-import { CARD_COLOR_NAMES, normalizeCardColor, parseCardColor, textOn } from '../cardColor'
+import { CARD_COLOR_NAMES, normalizeCardColor, parseCardColor, solidColors, textOn } from '../cardColor'
 import { colorTitle } from '../ui/colorSwatch'
 import type { LinkTarget } from '../deepLink'
 import { addLinkItems, type CopyHow } from '../ui/linkMenu'
@@ -62,6 +63,15 @@ const GROUP_H = 26
 const COLHEAD_H = 44
 const ZOOM_SAVE_DELAY = 150
 const STACK_GAP = 6
+/**
+ * The timeline band (#71): calendar rows are thin, their cards one-line solid
+ * bars. A row's height and its bar's height, the gap around stacked bars, and on
+ * a swapped board the thin column's width (all at zoom 1).
+ */
+const BAND_ROW_H = 28
+const BAND_CARD_H = 22
+const BAND_GAP = 3
+const BAND_COL_W = 36
 const OVERSCAN_COLS = 6
 const OVERSCAN_ROWS = 4
 /** Card border (2px × 2) plus vertical padding (6.4px × 2); see `.board-card` in styles.css. */
@@ -245,13 +255,29 @@ export class BoardGrid {
     const s = this.host.settings()
     return Math.max(this.cardH, imageCardHeight(s.cardImageMaxHeight, this.zoom, s.cardImageTitle, this.cardFont))
   }
+  /** A thin line of the timeline band (#71): a calendar row, or a folded group of them. */
+  private isBand(lineIndex: number): boolean {
+    const line = this.layout?.rows.lines[lineIndex]
+    return !!line && isBandLine(line)
+  }
+  /** The gap around stacked cards on a line. */
+  private gapOf(lineIndex: number): number {
+    return this.isBand(lineIndex) ? BAND_GAP : STACK_GAP
+  }
+  /** Whether a line grows to fit: an expanded card or name. Thin band lines never do (#71). */
+  private lineGrows(line: RowLine, expandedLines: Set<number>): boolean {
+    const id = lineRowId(line)
+    return !!id && !isBandLine(line) && (expandedLines.has(line.index) || this.rowExpanded(id))
+  }
   /** A card's size across its line: its height, or on a swapped board its width. */
   private slotHOf(lineIndex: number): number {
+    if (this.isBand(lineIndex)) return (this.swapped ? BAND_COL_W - 2 * BAND_GAP - 2 : BAND_CARD_H) * this.zoom
     if (this.swapped) return this.colW - 16
     return this.layout!.imageLines.has(lineIndex) ? this.imageCardH : this.cardH
   }
   /** A line's size: a row's height, or on a swapped board a column's width. */
   private rowHOf(lineIndex: number): number {
+    if (this.isBand(lineIndex)) return (this.swapped ? BAND_COL_W : BAND_ROW_H) * this.zoom
     if (this.swapped) return this.colW
     return this.layout!.imageLines.has(lineIndex) ? this.imageCardH + 16 : this.rowH
   }
@@ -269,7 +295,7 @@ export class BoardGrid {
   }
   /** A swapped board whose name row grows to fit an expanded name (#43). */
   private namesGrow(): boolean {
-    return this.swapped && !!this.layout?.rows.lines.some((l) => l.kind === 'row' && this.ui.isRowExpanded(l.char.id))
+    return this.swapped && !!this.layout?.rows.lines.some((l) => l.kind === 'row' && !isBandLine(l) && this.ui.isRowExpanded(l.char.id))
   }
   /** One chapter-group header band, and the chapter-header band, across the lines. */
   private get groupBand(): number {
@@ -302,7 +328,7 @@ export class BoardGrid {
     const s = new Set<number>()
     if (!this.swapped) return s
     for (const pc of this.layout!.fullCards) {
-      if (this.cardExpanded(pc.card.id)) for (let i = pc.startSlot; i <= pc.endSlot; i++) s.add(i)
+      if (this.cardExpanded(pc.card.id) && !this.isBand(pc.lineIndex)) for (let i = pc.startSlot; i <= pc.endSlot; i++) s.add(i)
     }
     return s
   }
@@ -420,7 +446,7 @@ export class BoardGrid {
   private expandedLines(): Set<number> {
     const s = new Set<number>()
     if (this.swapped) return s
-    for (const pc of this.layout!.fullCards) if (this.cardExpanded(pc.card.id)) s.add(pc.lineIndex)
+    for (const pc of this.layout!.fullCards) if (this.cardExpanded(pc.card.id) && !this.isBand(pc.lineIndex)) s.add(pc.lineIndex)
     return s
   }
 
@@ -433,11 +459,11 @@ export class BoardGrid {
       const id = lineRowId(line)
       let h: number
       if (line.kind === 'groupHeader') h = GROUPHEAD_LINE_H * this.zoom
-      else if (id && (expandedLines.has(line.index) || this.rowExpanded(id)))
+      else if (id && this.lineGrows(line, expandedLines))
         h = this.rowHeights.get(id) ?? this.rowHOf(line.index)
       else {
         const depth = id ? (stackDepth.get(line.index) ?? 1) : 1
-        h = depth > 1 ? depth * this.slotHOf(line.index) + (depth + 1) * STACK_GAP : this.rowHOf(line.index)
+        h = depth > 1 ? depth * this.slotHOf(line.index) + (depth + 1) * this.gapOf(line.index) : this.rowHOf(line.index)
       }
       tops[i + 1] = tops[i] + h
     }
@@ -517,10 +543,9 @@ export class BoardGrid {
       .map((line) => {
         if (line.kind === 'groupHeader') return `${GROUPHEAD_LINE_H * zoom}px`
         const id = lineRowId(line)
-        if (id && (expandedLines.has(line.index) || this.rowExpanded(id)))
-          return `minmax(${this.rowHOf(line.index)}px, auto)`
+        if (id && this.lineGrows(line, expandedLines)) return `minmax(${this.rowHOf(line.index)}px, auto)`
         const depth = id ? (stackDepth.get(line.index) ?? 1) : 1
-        if (depth > 1) return `${depth * this.slotHOf(line.index) + (depth + 1) * STACK_GAP}px`
+        if (depth > 1) return `${depth * this.slotHOf(line.index) + (depth + 1) * this.gapOf(line.index)}px`
         return `${this.rowHOf(line.index)}px`
       })
       .join(' ')
@@ -722,7 +747,7 @@ export class BoardGrid {
           el(
             'div',
             {
-              cls: 'row-head collapsed draggable',
+              cls: ['row-head collapsed draggable', isBandLine(line) && 'band-head'],
               style: { gridColumn: '1', gridRow: String(gridRow) },
               attr: { draggable: !this.host.readOnly ? 'true' : undefined },
               title: 'Click to expand · drag to reorder group',
@@ -781,12 +806,14 @@ export class BoardGrid {
       // character row
       const char = line.char
       grid.append(this.renderRowHead(char, line, gridRow))
-      grid.append(
-        el('div', {
-          cls: 'thread',
-          style: { gridColumn: `2 / ${cols.slots.length + 2}`, gridRow: String(gridRow), '--thread': char.colour }
-        })
-      )
+      // A calendar row's bars are its line (#71): no thread under them.
+      if (!isBandLine(line))
+        grid.append(
+          el('div', {
+            cls: 'thread',
+            style: { gridColumn: `2 / ${cols.slots.length + 2}`, gridRow: String(gridRow), '--thread': char.colour }
+          })
+        )
       for (const slot of visibleSlots) {
         if (slot.kind === 'colGroup') {
           grid.append(collapsedCell(line.index, slot.index, gridRow, () => this.toggleColGroup(slot.node.id)))
@@ -893,7 +920,7 @@ export class BoardGrid {
       const id = head.dataset.rowid
       if (!id) return
       const line = this.layout!.rows.lines.find((l) => lineRowId(l) === id)
-      if (!line || !(expandedLines.has(line.index) || this.rowExpanded(id))) return
+      if (!line || !this.lineGrows(line, expandedLines)) return
       const h = head.getBoundingClientRect().height
       if (h > 0 && Math.abs((this.rowHeights.get(id) ?? -1) - h) > 0.5) {
         this.rowHeights.set(id, h)
@@ -934,13 +961,15 @@ export class BoardGrid {
   }
 
   private renderRowHead(char: Character, line: Extract<RowLine, { kind: 'row' }>, gridRow: number): HTMLElement {
-    const expanded = this.ui.isRowExpanded(char.id)
+    // A calendar row's name stays on one line, cut short, the full name in the tip (#71).
+    const band = isBandLine(line)
+    const expanded = !band && this.ui.isRowExpanded(char.id)
     const revising = this.ui.revising
     const head = el('div', {
-      cls: ['row-head draggable', expanded && 'expanded'],
+      cls: ['row-head draggable', expanded && 'expanded', band && 'band-head'],
       attr: { 'data-rowid': char.id, draggable: !this.host.readOnly ? 'true' : undefined },
       style: { gridColumn: '1', gridRow: String(gridRow) },
-      title: 'Drag to reorder · right-click for row options',
+      title: band ? `${char.name}\nDrag to reorder · right-click for row options` : 'Drag to reorder · right-click for row options',
       on: {
         dragstart: (e) =>
           line.group != null ? e.dataTransfer?.setData(MIME_MEMBER, char.id) : e.dataTransfer?.setData(MIME_BLOCK, char.id),
@@ -976,6 +1005,7 @@ export class BoardGrid {
     } else {
       head.append(el('span', { cls: 'row-name' }, [nameText]))
     }
+    if (band) return head
     const expand = el('button', {
       cls: 'row-expand',
       text: expanded ? '⤡' : '⤢',
@@ -1007,28 +1037,33 @@ export class BoardGrid {
     const imageTitle = this.host.settings().cardImageTitle
     const fixed = isManuscriptCard(card)
     const movable = !readOnly && !fixed && !this.host.readOnly
-    const isExp = !readOnly && this.cardExpanded(card.id)
-    const progress = masked ? undefined : note?.progress
+    // On a calendar row (#71) the card is a thin solid bar: its title on one
+    // line, nothing else, and it never expands. Dates move to the hover tip.
+    const band = this.isBand(pc.lineIndex)
+    const isExp = !readOnly && !band && this.cardExpanded(card.id)
+    const progress = masked || band ? undefined : note?.progress
     // Dates (#59): a line under the title in the board's chosen calendars, every
     // calendar in the hover tip, and ⚠ when a date isn't a readable Gregorian year.
     const calendars = this.host.calendars()
     const span = masked || !note ? null : cardSpan(note, calendars)
-    const dateLine = span ? cardDateLine(span, calendars, this.host.dateCalendars(this.board.id)) : ''
+    const dateLine = span && !band ? cardDateLine(span, calendars, this.host.dateCalendars(this.board.id)) : ''
     const dateProblems = masked || !note ? [] : storedDateProblems(note, calendars)
     const dateTip = span ? spanLines(span, calendars).map((l) => `${l.name}: ${l.text}`).join('\n') : ''
-    const hoverText = masked ? undefined : [note?.hover, dateTip].filter(Boolean).join('\n\n') || undefined
     const title = note?.title ?? '(missing note)'
+    const problemTip = band ? dateProblems.map((p) => `⚠️ ${p.message}`).join('\n') : ''
+    const hoverText = masked ? undefined : [band ? title : '', note?.hover, dateTip, problemTip].filter(Boolean).join('\n\n') || undefined
     const hasBody = !!note?.hasBody
     const hasLinks = !!note?.related && note.related.length > 0
-    const pictured = !!image && !masked
+    const pictured = !!image && !masked && !band
     const slotH = this.slotHOf(pc.lineIndex)
     // On a swapped board the fixed size is the card's width; its height is its chapter rows.
-    const cardH = this.swapped ? slotH : image ? this.imageCardH : this.cardH
+    const cardH = this.swapped || band ? slotH : image ? this.imageCardH : this.cardH
     // The card's extent along the time axis on a swapped board: its slots, less its 6px margins.
     const titleH = this.swapped ? this.slotTops[pc.endSlot + 1] - this.slotTops[pc.startSlot] - 12 : cardH
 
     const titleContent = (): (Node | string)[] => {
       if (masked) return [el('span', { cls: 'card-masked', text: '• • •', attr: { 'aria-label': 'Hidden — click to reveal' } })]
+      if (band) return [title]
       const parts: (Node | string)[] = []
       if (status?.icon) parts.push(el('span', { cls: 'card-status-icon', text: `${status.icon} `, title: status.label }))
       if (hasBody) parts.push(el('span', { cls: 'card-note-icon', text: '📝 ', title: 'Has note details' }))
@@ -1047,8 +1082,14 @@ export class BoardGrid {
     if (progress !== undefined) style['--pct'] = `${progress}%`
     // The card's own background (#38): a named tint (styles.css), or a hex colour
     // with text that reads on it. The outline stays the character's colour.
-    const color = parseCardColor(note?.color)
-    if (color?.kind === 'hex') {
+    const color = band ? null : parseCardColor(note?.color)
+    if (band) {
+      // Fill and border the same colour, so the card reads as a bar (#71).
+      const solid = solidColors(note?.color, pc.colour, document.body.classList.contains('theme-dark') ? 'dark' : 'light')
+      style['--card-border'] = solid.fill
+      style['--card-bg'] = solid.fill
+      style.color = solid.text
+    } else if (color?.kind === 'hex') {
       style['--card-bg'] = color.hex
       style['--card-bg-expanded'] = color.hex
       style.color = textOn(color.hex)
@@ -1059,7 +1100,8 @@ export class BoardGrid {
     if (!isExp && !pictured) style['--card-lines'] = String(Math.max(1, cardTitleLines(titleH, this.cardFont) - (dateLine ? 1 : 0)))
     if (lineDepth > 1) {
       style.alignSelf = 'start'
-      style.marginTop = `${STACK_GAP + pc.stackIndex * (slotH + STACK_GAP)}px`
+      const gap = this.gapOf(pc.lineIndex)
+      style.marginTop = `${gap + pc.stackIndex * (slotH + gap)}px`
     }
 
     const node = el('div', {
@@ -1071,6 +1113,7 @@ export class BoardGrid {
         masked && 'masked',
         readOnly && 'read-only',
         fixed && 'manuscript-card',
+        band && 'band-card',
         color && 'has-color',
         color?.kind === 'named' && `zyx-tint zyx-color-${color.name}`,
         this.isTarget('card', card.id) && 'zyx-link-target'
@@ -1120,9 +1163,9 @@ export class BoardGrid {
       node.append(el('div', { cls: 'card-content' }, content))
     }
     // The ℹ️ marks the author's own hover text, not a tip that only holds dates.
-    if (!masked && note?.hover) node.append(el('span', { cls: 'card-hover-icon', text: 'ℹ️', attr: { 'aria-label': 'Has hover text' } }))
+    if (!masked && !band && note?.hover) node.append(el('span', { cls: 'card-hover-icon', text: 'ℹ️', attr: { 'aria-label': 'Has hover text' } }))
     const expandable = (note?.title?.length ?? 0) > 36
-    if (expandable && !readOnly && !(pictured && imageTitle === 'none')) {
+    if (expandable && !readOnly && !band && !(pictured && imageTitle === 'none')) {
       node.append(
         el('button', {
           cls: 'card-expand',

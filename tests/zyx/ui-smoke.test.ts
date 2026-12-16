@@ -361,6 +361,34 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     grid.destroy()
   })
 
+  it('draws calendar rows as thin, solid bars above the Manuscript row (#71)', () => {
+    const data = store.board(null)!
+    // Make the row of the first ordinary card a calendar row, in memory only.
+    const card = data.board.cards.find((c) => !c.cell)!
+    const characters = data.characters.map((c) => (c.id === card.rowId ? { ...c, rowKind: 'plot' as const, calendarRow: true } : c))
+    const title = data.notes.find((n) => n.uid === card.noteUid)!.title
+    const host = document.createElement('div')
+    const grid = new BoardGrid(host, gridHost(store, []), new BoardUi())
+    grid.setData({ ...data, characters })
+    const rowOf = (e: Element | null): number => Number((e as HTMLElement).style.gridRow)
+    const head = host.querySelector(`.row-head[data-rowid="${card.rowId}"]`)!
+    expect(head.classList.contains('band-head')).toBe(true)
+    expect(head.querySelector('.row-expand')).toBeNull()
+    // Above the Manuscript row, and above every other row.
+    const ms = host.querySelector('.manuscript-head')
+    if (ms) expect(rowOf(head)).toBeLessThan(rowOf(ms))
+    for (const other of host.querySelectorAll('.row-head[data-rowid]:not(.band-head):not(.manuscript-head)')) expect(rowOf(head)).toBeLessThan(rowOf(other))
+    // Its card: a bar, fill and border one colour, title only, thin, no thread under it.
+    const bar = [...host.querySelectorAll<HTMLElement>('.board-card.band-card')].find((c) => c.textContent === title)!
+    expect(bar).toBeDefined()
+    expect(bar.style.getPropertyValue('--card-bg')).toBe(bar.style.getPropertyValue('--card-border'))
+    expect(bar.style.height).toBe('22px')
+    expect(bar.querySelector('.card-date, .card-expand, .card-hover-icon')).toBeNull()
+    expect(bar.classList.contains('has-progress')).toBe(false)
+    expect([...host.querySelectorAll<HTMLElement>('.thread')].some((t) => rowOf(t) === rowOf(head))).toBe(false)
+    grid.destroy()
+  })
+
   it('draws a card’s colour and sets it from its right-click menu (#38)', async () => {
     const data = store.board(null)!
     const host = document.createElement('div')
