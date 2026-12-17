@@ -148,7 +148,7 @@ export function renderCharacterForm(
     const project = store.snapshot?.project
     const c: Character = initial ? structuredClone(initial) : { id: '', type: 'character', name: '', colour: '#4A90D9' }
     delete c.hasNote
-    const custom: Array<{ key: string; value: string }> = Object.entries(c.custom ?? {}).map(([key, value]) => ({ key, value: String(value) }))
+    const custom = customRowsOf(c.custom)
     const draw = (): void => {
       body.empty()
       const all = store.board(boardId)?.characters ?? []
@@ -374,10 +374,44 @@ export function renderCharacterForm(
   }
 }
 
-/** The form's draft as a Character, with only the fields that hold something (StoryLine's toCharacter). */
-function toCharacter(c: Character, customRows: Array<{ key: string; value: string }>): Character {
+/**
+ * One editable row of the character form's Custom fields. `value` is the text in the box; `orig` is
+ * the value as read from the file (number, true/false, list…), so an untouched field keeps its type
+ * (#77, as StoryLine#250).
+ */
+export interface CustomRow {
+  key: string
+  value: string
+  orig?: unknown
+}
+
+/** A custom value as the form shows it: lists joined with commas, an empty value as nothing. */
+function customText(v: unknown): string {
+  if (v === null || v === undefined) return ''
+  if (Array.isArray(v)) return v.map(customText).join(',')
+  if (typeof v === 'string') return v
+  if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'bigint') return v.toString()
+  return JSON.stringify(v) ?? ''
+}
+
+/** A character's custom fields as form rows. */
+export function customRowsOf(custom: Record<string, unknown> | undefined): CustomRow[] {
+  return Object.entries(custom ?? {}).map(([key, value]) => ({ key, value: customText(value), orig: value }))
+}
+
+/** Form rows back to custom fields: an unchanged value is written as it was read; an edited one as text. */
+export function customFromRows(rows: CustomRow[]): Record<string, unknown> {
   const custom: Record<string, unknown> = {}
-  for (const { key, value } of customRows) if (key.trim()) custom[key.trim()] = value
+  for (const { key, value, orig } of rows) {
+    const k = key.trim()
+    if (k) custom[k] = orig !== undefined && value === customText(orig) ? orig : value
+  }
+  return custom
+}
+
+/** The form's draft as a Character, with only the fields that hold something (StoryLine's toCharacter). */
+function toCharacter(c: Character, customRows: CustomRow[]): Character {
+  const custom = customFromRows(customRows)
   const out: Character = { id: c.id, type: 'character', name: c.name.trim(), colour: c.colour }
   if (c.group?.trim()) out.group = c.group.trim()
   if (c.tags?.length) out.tags = c.tags
