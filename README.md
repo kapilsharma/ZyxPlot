@@ -78,6 +78,9 @@ Each project has its own settings (above): column levels, row labels, card statu
 ### Good to know
 - **Notes are ordinary Obsidian notes:** search, backlinks, graph and other plugins work on them.
   They open in a new tab by default; Escape closes it.
+- **A tidy file explorer.** A project is one folder, so collapse it to hide its notes; Obsidian
+  remembers that. To hide project files from the explorer altogether, use a plugin such as
+  File Explorer++ or File Hider with the project folder's path. Zyx Plot doesn't hide files itself.
 - **Your own properties are kept.** Properties added in Obsidian (for example `aliases`) stay on
   notes when Zyx Plot saves them.
 - **Small and plain.** Written in plain TypeScript with no UI framework bundled: Obsidian provides the
