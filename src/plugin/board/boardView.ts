@@ -49,6 +49,7 @@ import { normalizeCalendarView, type CalendarViewPrefs } from '../settings'
 import { columnDateNotice, noteDateNotices, suggestColumn } from '../../core/boardDates'
 import { anyColumnDated, groupDates, unitDates, withColumnDates } from '../../core/columnDates'
 import { dependsOnBars, readDependsOn, resolveDependsOn, withDependsOn } from '../../core/dependsOn'
+import { lower, words } from '../words'
 
 export const BOARD_VIEW = 'zyx-plot-board'
 const MIME_BOARD = 'application/x-znstoryline-board'
@@ -213,7 +214,7 @@ export class BoardView extends ItemView {
     }
     this.renderTabs(store)
     if (data) {
-      if (this.ui.filtersOpen) renderFilterBar(this.headerEl, data, cardStatuses(snap.project), this.ui)
+      if (this.ui.filtersOpen) renderFilterBar(this.headerEl, data, cardStatuses(snap.project), this.ui, words(snap.project))
       this.renderToolbar(store)
     } else {
       this.headerEl.createEl('p', { cls: 'muted placeholder', text: 'No boards. Create one with the + above.' })
@@ -671,6 +672,7 @@ export class BoardView extends ItemView {
       hideCalendarRows: cal.hideCalendarRows === true,
       hasManuscript: manuscriptLevel(snap.project) !== null,
       hasPlotRows: data.characters.some((c) => isPlotRow(c) && !isCalendarRow(c)),
+      rowWord: words(snap.project).row,
       readOnly: ro
     })
     if (sections.length > 0) {
@@ -710,7 +712,9 @@ export class BoardView extends ItemView {
       })
     }
     // Chapters as rows, characters as columns (#42): how this board is drawn, saved per board in Zyx Plot.
-    btn('⇄', swapped ? 'Show characters as rows again' : 'Swap rows and columns: chapters as rows, characters as columns', () => this.toggleSwap(), {
+    const w = words(snap.project)
+    const swapTip = swapped ? `Show ${lower(w.rows)} as rows again` : `Swap rows and columns: ${lower(w.cols)} as rows, ${lower(w.rows)} as columns`
+    btn('⇄', swapTip, () => this.toggleSwap(), {
       active: swapped
     })
     // The calendar view (#60): the same board with time drawn to scale.
@@ -811,6 +815,7 @@ export class BoardView extends ItemView {
         const p = this.store?.snapshot?.project
         return p ? manuscriptLevel(p) : null
       },
+      words: () => words(this.store?.snapshot?.project),
       saveBoard: (b) => this.saveBoard(b),
       createCard: async (input: NewCardInput) => {
         await this.store?.mutate((root) => api.createCard(root, input))

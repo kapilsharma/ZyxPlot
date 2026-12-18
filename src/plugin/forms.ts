@@ -14,6 +14,7 @@ import type { ProjectStore } from './store'
 import { parseYear, storeGregorian, type Calendar } from '../core/calendars'
 import { readStoredYear, spanLines } from '../core/dates'
 import { characterLifeNotice } from '../core/boardDates'
+import { lower, words } from './words'
 
 /**
  * StoryLine's entity forms: CharacterForm, TimelineForm, ColumnGroupForm,
@@ -146,6 +147,7 @@ export function renderCharacterForm(
 ): void {
   {
     const project = store.snapshot?.project
+    const w = words(project)
     const c: Character = initial ? structuredClone(initial) : { id: '', type: 'character', name: '', colour: '#4A90D9' }
     delete c.hasNote
     const custom = customRowsOf(c.custom)
@@ -184,12 +186,12 @@ export function renderCharacterForm(
           kind === 'calendar'
             ? 'A calendar row holds periods (eras, books, wars) dated with Date…. It sits at the top of the board, above the plot rows, and stays off the family tree.'
             : isPlot
-              ? 'A plot row is a planning thread (an arc, the stakes, the mystery), not a person. It sits above the character rows and stays off the family tree.'
+              ? `A plot row is a planning thread (an arc, the stakes, the mystery), not a person. It sits above the ${lower(w.row)} rows and stays off the family tree.`
               : ''
         )
         .addDropdown((d) =>
           d
-            .addOption('character', 'Character')
+            .addOption('character', w.row)
             .addOption('plot', 'Plot (planning thread)')
             .addOption('calendar', 'Calendar (periods)')
             .setValue(kind)
@@ -212,7 +214,7 @@ export function renderCharacterForm(
       new Setting(body)
         .setName('Group')
         // #85: per board since schema 5; the character itself is the project's.
-        .setDesc('Rows with the same group are grouped on this board. Each board keeps its own group for a character.')
+        .setDesc(`Rows with the same group are grouped on this board. Each board keeps its own group for a ${lower(w.row)}.`)
         .addText((t) => t.setPlaceholder('e.g. Humans, Fae').setValue(c.group ?? '').onChange((v) => (c.group = v.trim() || undefined)))
       new Setting(body).setName('Tags').addText((t) =>
         t
@@ -543,7 +545,8 @@ class AddCharactersModal extends Modal {
   }
   override onOpen(): void {
     this.modalEl.addClass('zyx-plot', 'zyx-form')
-    this.setTitle('Add multiple characters')
+    const w = words(this.store.snapshot?.project)
+    this.setTitle(`Add multiple ${lower(w.rows)}`)
     const existing = this.store.board(this.boardId)?.characters ?? []
     const body = this.contentEl
     body.createEl('p', {
@@ -574,7 +577,7 @@ class AddCharactersModal extends Modal {
         const ul = report.createEl('ul', { cls: 'zyx-errors' })
         for (const err of parsed.errors) ul.createEl('li', { text: `Line ${err.line}: ${err.message}` })
       } else if (parsed.characters.length) {
-        report.createEl('p', { text: `${parsed.characters.length} ${parsed.characters.length === 1 ? 'character' : 'characters'} will be added.` })
+        report.createEl('p', { text: `${parsed.characters.length} ${lower(parsed.characters.length === 1 ? w.row : w.rows)} will be added.` })
       }
       const ok = parsed.characters.length > 0 && parsed.errors.length === 0
       if (addBtn) addBtn.disabled = !ok
