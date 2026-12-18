@@ -105,7 +105,8 @@ Each project has its own settings (above): column levels, row labels, card statu
   - **Copy as table** (board export);
   - **Copy Zyx Plot link**;
   - **Copy path**;
-  - **Copy web link**.
+  - **Copy web link**;
+  - the copy button beside a year in **Convert a date**.
 
   It reads only pictures you paste into a project note, to save them in the project's assets folder.
   It never reads the clipboard on its own.

@@ -73,6 +73,30 @@ describe('Calendars', function () {
     expect(fromVisok).toContain('Saved in a note as: ~72157 BC')
   })
 
+  it('copies a year, as its row shows it (#91)', async function () {
+    // The clipboard is caught, not read, so the test needs no permission.
+    await browser.execute(() => {
+      const w = window as unknown as { __copied?: string }
+      w.__copied = undefined
+      navigator.clipboard.writeText = async (t: string) => {
+        w.__copied = t
+      }
+    })
+    await command('convert-date')
+    const input = browser.$('.modal-container input[type="text"]')
+    await input.waitForDisplayed()
+    await input.setValue('85000 BC')
+    const buttons = browser.$$('.modal-container .zyx-convert-copy button')
+    await browser.waitUntil(async () => (await buttons.length) === 2, { timeoutMsg: 'no copy buttons' })
+    await buttons[1].click()
+    await browser.waitUntil(
+      async () => (await browser.execute(() => (window as unknown as { __copied?: string }).__copied)) === '14,583 VC',
+      { timeoutMsg: 'the Visok year was not copied' }
+    )
+    await browser.keys('Escape')
+    await browser.$('.modal-container').waitForExist({ reverse: true })
+  })
+
   it('falls back to Gregorian, with a notice, when calendars.json is broken', async function () {
     // A change within 2.5 s of Zyx Plot's own save of a file is taken as that
     // save coming back (OWN_WRITE_MS in main.ts), so wait as a person would.

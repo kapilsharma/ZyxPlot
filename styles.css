@@ -2070,6 +2070,13 @@
 .zyx-plot .zyx-convert-table td {
   font-variant-numeric: tabular-nums;
 }
+/* Copy button beside each year (#91). */
+.zyx-plot .zyx-convert-table td.zyx-convert-copy {
+  padding-left: var(--size-4-2);
+}
+.zyx-plot .zyx-convert-copy .clickable-icon {
+  padding: var(--size-2-1);
+}
 .zyx-plot .zyx-convert-error {
   color: var(--text-error);
 }
