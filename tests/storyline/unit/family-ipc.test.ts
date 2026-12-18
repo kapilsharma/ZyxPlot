@@ -174,7 +174,7 @@ describe('character:setChildren', () => {
 
     const snap = await invoke('character:setChildren', root, BID, 'edmund-ashvale', ['rowan-ashvale'])
     expect(person(snap, 'rowan-ashvale')?.father).toBe('edmund-ashvale')
-    const raw = await fs.readFile(join(root, 'boards', BID, 'characters', 'edmund-ashvale.md'), 'utf8')
+    const raw = await fs.readFile(join(root, 'characters', 'edmund-ashvale.md'), 'utf8')
     expect(raw).not.toContain('children')
   })
 
@@ -201,13 +201,14 @@ describe('view IPC handlers', () => {
 
     snap = await invoke('view:create', root, BID, 'Everyone', null)
     expect(views(snap).map((v) => v.id)).toEqual(['everyone'])
-    expect(board(snap).board.views).toEqual(['everyone'])
+    expect(snap.project.views).toEqual(['everyone'])
     expect(views(snap)[0].root).toBeNull()
   })
 
-  it('stores views under the board, not the project', async () => {
+  // Schema 5 (Zyx Plot #86): a tree is about a family, not one book.
+  it('stores trees in the project, not under a board', async () => {
     await invoke('view:create', root, BID, 'Everyone', null)
-    const path = join(root, 'boards', BID, 'views', 'everyone.json')
+    const path = join(root, 'views', 'everyone.json')
     expect(JSON.parse(await fs.readFile(path, 'utf8')).name).toBe('Everyone')
   })
 
@@ -239,7 +240,7 @@ describe('view IPC handlers', () => {
     expect(copy.overrides).toEqual({})
     expect({ panX: copy.panX, panY: copy.panY, zoom: copy.zoom }).toEqual({ panX: 0, panY: 0, zoom: 1 })
     // Inserted immediately after its source, not at the end.
-    expect(board(snap).board.views).toEqual(['ashvale-side', 'calder-side'])
+    expect(snap.project.views).toEqual(['ashvale-side', 'calder-side'])
   })
 
   it('view:rename changes the label and keeps the id, because ids are references', async () => {
@@ -253,23 +254,23 @@ describe('view IPC handlers', () => {
     await invoke('view:create', root, BID, 'Everyone', null)
     const snap = await invoke('view:delete', root, BID, 'everyone')
     expect(views(snap)).toEqual([])
-    expect(board(snap).board.views).toEqual([])
+    expect(snap.project.views).toEqual([])
     expect(person(snap, 'rowan-ashvale')).toBeDefined()
-    await expect(fs.access(join(root, 'boards', BID, 'views', 'everyone.json'))).rejects.toThrow()
+    await expect(fs.access(join(root, 'views', 'everyone.json'))).rejects.toThrow()
   })
 
   it('view:reorder drops unknown ids and appends any it was not given', async () => {
     await invoke('view:create', root, BID, 'A', null)
     await invoke('view:create', root, BID, 'B', null)
     const snap = await invoke('view:reorder', root, BID, ['b', 'ghost'])
-    expect(board(snap).board.views).toEqual(['b', 'a'])
+    expect(snap.project.views).toEqual(['b', 'a'])
     expect(views(snap).map((v) => v.id)).toEqual(['b', 'a'])
   })
 
   it('surfaces a view file added externally rather than hiding it', async () => {
     await invoke('view:create', root, BID, 'Everyone', null)
     await fs.writeFile(
-      join(root, 'boards', BID, 'views', 'hand-made.json'),
+      join(root, 'views', 'hand-made.json'),
       JSON.stringify({ name: 'Hand made' })
     )
     const snap = await invoke<ProjectSnapshot>('project:reload', root)
@@ -387,11 +388,12 @@ describe('membership (Issue 29, second half)', () => {
     const boardPath = join(root, 'boards', BID, 'board.json')
     const raw = JSON.parse(await fs.readFile(boardPath, 'utf8'))
     delete raw.members
-    raw.views = ['legacy']
     await fs.writeFile(boardPath, JSON.stringify(raw, null, 2))
-    await fs.mkdir(join(root, 'boards', BID, 'views'), { recursive: true })
+    const projectPath = join(root, 'project.json')
+    await fs.writeFile(projectPath, JSON.stringify({ ...JSON.parse(await fs.readFile(projectPath, 'utf8')), views: ['legacy'] }))
+    await fs.mkdir(join(root, 'views'), { recursive: true })
     await fs.writeFile(
-      join(root, 'boards', BID, 'views', 'legacy.json'),
+      join(root, 'views', 'legacy.json'),
       JSON.stringify({ id: 'legacy', name: 'Legacy' })
     )
 
@@ -402,11 +404,15 @@ describe('membership (Issue 29, second half)', () => {
 })
 
 describe('board:delete', () => {
-  it('takes the board’s trees with it', async () => {
+  // Schema 5: trees and characters are the project's, so they outlive any one board.
+  it('keeps the project’s trees and characters', async () => {
     await invoke('board:create', root, 'Second')
+    await invoke('character:save', root, 'second', { id: '', type: 'character', name: 'Aeri', colour: '#888888' }, true)
     await invoke('view:create', root, 'second', 'Everyone', null)
-    await invoke('board:delete', root, 'second')
+    const snap = await invoke<ProjectSnapshot>('board:delete', root, 'second')
     await expect(fs.access(join(root, 'boards', 'second'))).rejects.toThrow()
+    expect(snap.views.map((v) => v.id)).toEqual(['everyone'])
+    expect(snap.characters.map((c) => c.id)).toEqual(['aeri'])
   })
 })
 
@@ -424,6 +430,9 @@ describe('character:addMany (Issue #175)', () => {
     expect(person(snap, 'griffith-devoras')).toMatchObject({ group: 'Council' })
     expect(person(snap, 'thaddeus-stantorn')).toBeDefined()
     expect(board(snap).board.members).toEqual(['griffith-devoras', 'thaddeus-stantorn'])
+    // The group is this board's (#85), never the file's.
+    expect(board(snap).board.rowGroups).toEqual({ 'griffith-devoras': 'Council' })
+    expect(await fs.readFile(join(root, 'characters', 'griffith-devoras.md'), 'utf8')).not.toContain('Council')
   })
 
   it('turns placeholders into the new ids, and marries into the existing cast both ways', async () => {
@@ -442,5 +451,101 @@ describe('character:addMany (Issue #175)', () => {
     await expect(many([{ name: 'New' }, { name: 'aeri' }])).rejects.toThrow(/already exists/)
     const snap = await invoke<ProjectSnapshot>('project:reload', root)
     expect(cast(snap).map((c) => c.id)).toEqual(['aeri'])
+  })
+})
+
+// Schema 5 (Zyx Plot #83, #85): one pool of characters for the whole project.
+describe('the project’s character pool', () => {
+  const onBoard = (snap: ProjectSnapshot, id: string) => snap.boards.find((b) => b.board.id === id)!
+
+  it('shows one character on every board, as a row only where it is a member', async () => {
+    await invoke('board:create', root, 'Second')
+    const snap = await addOnBoard('Aeri')
+    expect(onBoard(snap, 'second').characters.map((c) => c.id)).toEqual(['aeri'])
+    expect(onBoard(snap, BID).board.members).toEqual(['aeri'])
+    expect(onBoard(snap, 'second').board.members).toEqual([])
+    await expect(fs.access(join(root, 'characters', 'aeri.md'))).resolves.toBeUndefined()
+  })
+
+  it('keeps a separate group for each board', async () => {
+    await invoke('board:create', root, 'Second')
+    let snap = await addOnBoard('Aeri', { group: 'Hunters' })
+    const aeri = onBoard(snap, 'second').characters[0]
+    snap = await invoke('character:save', root, 'second', { ...aeri, group: 'Family' })
+    expect(onBoard(snap, BID).characters[0].group).toBe('Hunters')
+    expect(onBoard(snap, 'second').characters[0].group).toBe('Family')
+    // Clearing it on one board leaves the other alone.
+    snap = await invoke('character:save', root, 'second', { ...onBoard(snap, 'second').characters[0], group: '' })
+    expect(onBoard(snap, 'second').board.rowGroups).toBeUndefined()
+    expect(onBoard(snap, BID).board.rowGroups).toEqual({ aeri: 'Hunters' })
+  })
+
+  it('refuses a name that exists anywhere in the project', async () => {
+    await invoke('board:create', root, 'Second')
+    await addOnBoard('Aeri')
+    await expect(
+      invoke('character:addMany', root, 'second', [{ id: '', type: 'character', colour: '#888888', name: 'Aeri' }])
+    ).rejects.toThrow(/already exists/)
+  })
+
+  it('deleting removes the character’s cards and rows from every board', async () => {
+    await invoke('board:create', root, 'Second')
+    let snap = await addOnBoard('Aeri', { group: 'Hunters' })
+    snap = await invoke('board:save', root, { ...onBoard(snap, 'second').board, members: ['aeri'], rowOrder: ['aeri'], hiddenRows: ['aeri'] })
+    snap = await invoke('card:create', root, { boardId: 'second', title: 'Scene', rowId: 'aeri', colStart: 'x', colEnd: 'x' })
+    snap = await invoke('character:delete', root, BID, 'aeri')
+    for (const id of [BID, 'second']) {
+      const b = onBoard(snap, id).board
+      expect(b.members).toEqual([])
+      expect(b.cards.filter((c) => c.rowId === 'aeri')).toEqual([])
+      expect(b.rowOrder).toEqual([])
+      expect(b.hiddenRows).toEqual([])
+      expect(b.rowGroups).toBeUndefined()
+    }
+    expect(snap.characters).toEqual([])
+  })
+
+  it('renaming follows the character onto every board, group included', async () => {
+    await invoke('board:create', root, 'Second')
+    let snap = await addOnBoard('Edmund Ashvale', { group: 'Hunters' })
+    snap = await invoke('board:save', root, { ...onBoard(snap, 'second').board, members: ['edmund-ashvale'] })
+    snap = await invoke('card:create', root, { boardId: 'second', title: 'Scene', rowId: 'edmund-ashvale', colStart: 'x', colEnd: 'x' })
+    snap = await invoke('character:rename', root, 'second', 'edmund-ashvale', 'Edmond Ashvale')
+    expect(onBoard(snap, BID).board.members).toEqual(['edmond-ashvale'])
+    expect(onBoard(snap, BID).board.rowGroups).toEqual({ 'edmond-ashvale': 'Hunters' })
+    expect(onBoard(snap, 'second').board.members).toEqual(['edmond-ashvale'])
+    expect(onBoard(snap, 'second').board.cards.map((c) => c.rowId)).toEqual(['edmond-ashvale'])
+  })
+})
+
+// Merge duplicates (Zyx Plot #88), as the schema 5 upgrade leaves them.
+describe('character:merge', () => {
+  const onBoard = (snap: ProjectSnapshot, id: string) => snap.boards.find((b) => b.board.id === id)!
+
+  it('folds one character into another on every board and tree, then deletes it', async () => {
+    await invoke('board:create', root, 'Second')
+    await addOnBoard('Mina', { role: 'Teacher' })
+    let snap = await invoke<ProjectSnapshot>('character:save', root, 'second', { id: '', type: 'character', name: 'Mina Murray', colour: '#888888', age: 24, group: 'Family' }, true)
+    await add('Jonathan', { spouse: ['mina-murray'] })
+    snap = await invoke('card:create', root, { boardId: 'second', title: 'Scene', rowId: 'mina-murray', colStart: 'x', colEnd: 'x' })
+    await invoke('view:create', root, BID, 'Everyone', 'mina-murray')
+    await invoke('entity:saveBody', root, 'second', 'character', 'mina-murray', 'Her diary.\n')
+
+    snap = await invoke('character:merge', root, 'mina', 'mina-murray')
+    expect(snap.characters.map((c) => c.id).sort()).toEqual(['jonathan', 'mina'])
+    expect(snap.characters.find((c) => c.id === 'mina')).toMatchObject({ role: 'Teacher', age: 24, spouse: ['jonathan'] })
+    expect(snap.characters.find((c) => c.id === 'jonathan')?.spouse).toEqual(['mina'])
+    const second = onBoard(snap, 'second').board
+    expect(second.members).toEqual(['mina'])
+    expect(second.cards.map((c) => c.rowId)).toEqual(['mina'])
+    expect(second.rowGroups).toEqual({ mina: 'Family' })
+    expect(snap.views[0].root).toBe('mina')
+    expect(await fs.readFile(join(root, 'characters', 'mina.md'), 'utf8')).toContain('## Merged from Mina Murray')
+    await expect(fs.access(join(root, 'characters', 'mina-murray.md'))).rejects.toThrow()
+  })
+
+  it('refuses to merge a character into itself', async () => {
+    await add('Mina')
+    await expect(invoke('character:merge', root, 'mina', 'mina')).rejects.toThrow(/two different/)
   })
 })

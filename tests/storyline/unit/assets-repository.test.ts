@@ -6,7 +6,7 @@ import { MAX_ASSET_BYTES } from '@shared/assets'
 import { assetPath, ensureBoardDirs, listAssets, writeAsset } from '@main/data/repository'
 
 /**
- * Writing note assets to disk (Issue #61) — the half of the feature that can
+ * Writing note assets to disk (Issue #61; the project's one folder since schema 5, Zyx Plot #87) — the half of the feature that can
  * corrupt a project folder, so it is tested against a real one.
  */
 
@@ -32,19 +32,15 @@ afterEach(async () => {
 })
 
 describe('listAssets', () => {
-  it('is empty when the board has no assets folder at all', async () => {
-    expect(await listAssets(root, BID)).toEqual([])
-  })
-
-  it('is empty for a board that does not exist', async () => {
-    expect(await listAssets(root, 'nope')).toEqual([])
+  it('is empty when the project has no assets folder at all', async () => {
+    expect(await listAssets(root)).toEqual([])
   })
 
   it('lists written assets in sorted order and hides dotfiles', async () => {
     await writeAsset(root, BID, { name: 'b.png', data: PNG })
     await writeAsset(root, BID, { name: 'a.png', data: PNG })
-    await fs.writeFile(join(root, 'boards', BID, 'assets', '.DS_Store'), 'x')
-    expect(await listAssets(root, BID)).toEqual(['a.png', 'b.png'])
+    await fs.writeFile(join(root, 'assets', '.DS_Store'), 'x')
+    expect(await listAssets(root)).toEqual(['a.png', 'b.png'])
   })
 })
 
@@ -53,12 +49,12 @@ describe('writeAsset', () => {
     const ref = await writeAsset(root, BID, { name: 'diagram.png', data: PNG })
     expect(ref).toMatchObject({ boardId: BID, file: 'diagram.png', markdownPath: 'assets/diagram.png' })
     expect(ref.bytes).toBeGreaterThan(0)
-    await expect(fs.access(assetPath(root, BID, 'diagram.png'))).resolves.toBeUndefined()
+    await expect(fs.access(assetPath(root, 'diagram.png'))).resolves.toBeUndefined()
   })
 
   it('writes the bytes as they are', async () => {
     await writeAsset(root, BID, { name: 'd.png', data: PNG })
-    const written = await fs.readFile(assetPath(root, BID, 'd.png'))
+    const written = await fs.readFile(assetPath(root, 'd.png'))
     expect(written.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
   })
 
@@ -72,28 +68,30 @@ describe('writeAsset', () => {
     const b = await writeAsset(root, BID, { name: 'x.png', data: PNG })
     const c = await writeAsset(root, BID, { name: 'x.png', data: PNG })
     expect([a.file, b.file, c.file]).toEqual(['x.png', 'x-2.png', 'x-3.png'])
-    expect(await listAssets(root, BID)).toHaveLength(3)
+    expect(await listAssets(root)).toHaveLength(3)
   })
 
   it('creates the assets folder on demand', async () => {
-    await fs.rm(join(root, 'boards', BID, 'assets'), { recursive: true, force: true })
+    await fs.rm(join(root, 'assets'), { recursive: true, force: true })
     await writeAsset(root, BID, { name: 'x.png', data: PNG })
-    expect(await listAssets(root, BID)).toEqual(['x.png'])
+    expect(await listAssets(root)).toEqual(['x.png'])
   })
 
-  it('keeps each board’s assets separate', async () => {
+  // Schema 5 (Zyx Plot #87): one assets folder for the whole project.
+  it('puts every board’s assets in the project’s one folder', async () => {
     await ensureBoardDirs(root, 'other')
     await writeAsset(root, BID, { name: 'x.png', data: PNG })
-    await writeAsset(root, 'other', { name: 'y.png', data: PNG })
-    expect(await listAssets(root, BID)).toEqual(['x.png'])
-    expect(await listAssets(root, 'other')).toEqual(['y.png'])
+    const y = await writeAsset(root, 'other', { name: 'x.png', data: PNG })
+    expect(y.file).toBe('x-2.png')
+    expect(await listAssets(root)).toEqual(['x-2.png', 'x.png'])
+    await expect(fs.access(join(root, 'assets', 'x.png'))).resolves.toBeUndefined()
   })
 
   it('refuses a file type that is not on the allow-list', async () => {
     await expect(writeAsset(root, BID, { name: 'evil.exe', data: PNG })).rejects.toThrow(
       /Unsupported file type/
     )
-    expect(await listAssets(root, BID)).toEqual([])
+    expect(await listAssets(root)).toEqual([])
   })
 
   it('refuses a file with no extension', async () => {
@@ -107,7 +105,7 @@ describe('writeAsset', () => {
     await expect(writeAsset(root, BID, { name: 'huge.png', data: tooBig })).rejects.toThrow(
       /the limit is/
     )
-    expect(await listAssets(root, BID)).toEqual([])
+    expect(await listAssets(root)).toEqual([])
   })
 
   it('accepts a pdf, which is on the allow-list', async () => {
@@ -119,6 +117,6 @@ describe('writeAsset', () => {
     const ref = await writeAsset(root, BID, { name: '../../../etc/passwd.png', data: PNG })
     expect(ref.file).not.toContain('/')
     expect(ref.file).not.toContain('..')
-    expect(await listAssets(root, BID)).toEqual([ref.file])
+    expect(await listAssets(root)).toEqual([ref.file])
   })
 })

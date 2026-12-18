@@ -1,4 +1,4 @@
-import { Component, MarkdownRenderer, Menu } from 'obsidian'
+import { App, Component, FuzzySuggestModal, MarkdownRenderer, Menu, Notice } from 'obsidian'
 import type { BoardData } from '@shared/ipc'
 import type { Character } from '@shared/types'
 import { isCalendarRow, isPlotRow } from '@shared/types'
@@ -16,13 +16,15 @@ import { renderCharacterForm } from '../forms'
 import { entityPath, wireLinks } from '../notes'
 import { ProjectView } from './projectView'
 import { addLinkItems } from '../ui/linkMenu'
+import { addBoardMember, removeBoardMember } from '@renderer/components/board/grid-utils'
+import { deleteEverywhereMessage, isMember, removeBlocked } from '../membership'
 
 export const CHARACTERS_VIEW = 'zyx-plot-characters'
 
 type Where = 'all' | 'board' | 'tree' | 'reference'
 const FILTERS: { key: Where; label: string; hint: string }[] = [
-  { key: 'all', label: 'All', hint: 'Every character in this board’s folder' },
-  { key: 'board', label: 'On board', hint: 'Rows on this board' },
+  { key: 'all', label: 'Whole project', hint: 'Every character in the project' },
+  { key: 'board', label: 'On this board', hint: 'Rows on this board' },
   { key: 'tree', label: 'On a tree', hint: 'On at least one family tree' },
   { key: 'reference', label: 'Reference', hint: 'Neither on the board nor on a tree' }
 ]
@@ -75,6 +77,22 @@ export class CharactersView extends ProjectView {
     e.preventDefault()
     const m = new Menu()
     m.addItem((i) => i.setTitle('Open note').setIcon('file-text').onClick(() => this.plugin.notes.openEntity(store, data.board.id, 'character', c.id)))
+    if (!store.readOnly) {
+      m.addSeparator()
+      const on = isMember(data.board, c.id)
+      m.addItem((i) =>
+        i
+          .setTitle(on ? 'Remove from this board' : 'Add to this board')
+          .setIcon(on ? 'user-minus' : 'user-plus')
+          .onClick(() => (on ? this.removeFromBoard(store, data, c) : this.addToBoard(store, data, c)))
+      )
+      m.addItem((i) =>
+        i
+          .setTitle('Merge into…')
+          .setIcon('merge')
+          .onClick(() => this.mergeInto(store, data, c))
+      )
+    }
     m.addSeparator()
     addLinkItems(m, (how) => void this.plugin.links.copyLink(store.root, data.board.id, { kind: 'character', id: c.id }, how))
     m.showAtMouseEvent(e)
@@ -116,6 +134,7 @@ export class CharactersView extends ProjectView {
         })
         this.form = { key, el: formEl }
       }
+      if (selected && !this.creating) this.drawMembership(formCol, store, data, selected)
       formCol.append(this.form.el)
     }
 
@@ -257,15 +276,95 @@ export class CharactersView extends ProjectView {
       .catch((err) => body.setText(`Could not read the note: ${err instanceof Error ? err.message : String(err)}`))
   }
 
+  /**
+   * Zyx Plot #84: whether the selected character is a row on this board, with the
+   * action that changes it. The character is the project's (#83): taking them off
+   * a board never deletes them.
+   */
+  private drawMembership(col: HTMLElement, store: ProjectStore, data: BoardData, c: Character): void {
+    const on = isMember(data.board, c.id)
+    const line = col.createDiv({ cls: 'character-membership setting-item-description' })
+    line.createSpan({ text: on ? `On the board “${data.board.name}”. ` : `Not on the board “${data.board.name}”. ` })
+    const btn = line.createEl('button', { text: on ? 'Remove from this board' : 'Add to this board' })
+    btn.disabled = store.readOnly
+    btn.addEventListener('click', () => (on ? this.removeFromBoard(store, data, c) : this.addToBoard(store, data, c)))
+  }
+
+  private addToBoard(store: ProjectStore, data: BoardData, c: Character): void {
+    void store.mutate((root) => api.saveBoard(root, addBoardMember(data.board, data.characters, c.id)))
+  }
+
+  /** Blocked while the row has cards here (#84): those are moved or deleted first. */
+  private removeFromBoard(store: ProjectStore, data: BoardData, c: Character): void {
+    const word = store.snapshot ? rowLabel(store.snapshot.project).toLowerCase() : 'row'
+    const blocked = removeBlocked(data.board, c, word)
+    if (blocked) {
+      new Notice(blocked, 8000)
+      return
+    }
+    void store.mutate((root) => api.saveBoard(root, removeBoardMember(data.board, data.characters, c.id)))
+  }
+
+  /**
+   * Merge duplicates (#88): `drop` (the one right-clicked) folds into the one
+   * picked, which keeps its id and fields. Used after the schema 5 upgrade, which
+   * renames rather than merges two boards' characters that shared an id.
+   */
+  private mergeInto(store: ProjectStore, data: BoardData, drop: Character): void {
+    const others = data.characters.filter((c) => c.id !== drop.id)
+    if (others.length === 0) return
+    new PickCharacterModal(this.app, others, `Merge ${drop.name} into…`, (keep) => {
+      void confirmAction(this.app, {
+        title: 'Merge characters',
+        message:
+          `Merge “${drop.name}” into “${keep.name}”?\n\n` +
+          `${keep.name} keeps their id and fields; a field they leave empty is filled from ${drop.name}. ` +
+          `${drop.name}’s cards, board places, groups, family links and tree positions move to ${keep.name}, ` +
+          `and ${drop.name}’s note is added to the end of ${keep.name}’s. Then ${drop.name} is deleted. This can’t be undone.`,
+        cta: 'Merge',
+        danger: true
+      }).then(async (ok) => {
+        if (!ok) return
+        await store.mutate((root) => api.mergeCharacters(root, keep.id, drop.id))
+        this.select(keep.id)
+      })
+    }).open()
+  }
+
+  /** Delete everywhere (#84): the file, and the character's cards and rows on every board. */
   private async deleteCharacter(store: ProjectStore, boardId: string, c: Character): Promise<void> {
+    const snapshot = store.snapshot
+    if (!snapshot) return
     const ok = await confirmAction(this.app, {
-      title: 'Delete character',
-      message: `Delete "${c.name}"? This also removes its cards from this board.`,
-      cta: 'Delete',
+      title: 'Delete everywhere',
+      message: deleteEverywhereMessage(snapshot, c),
+      cta: 'Delete everywhere',
       danger: true
     })
     if (!ok) return
     await store.mutate((root) => api.deleteCharacter(root, boardId, c.id))
     this.select(null)
+  }
+}
+
+/** Pick one character by name (Merge into…, #88). */
+class PickCharacterModal extends FuzzySuggestModal<Character> {
+  constructor(
+    app: App,
+    private readonly characters: Character[],
+    placeholder: string,
+    private readonly onPick: (c: Character) => void
+  ) {
+    super(app)
+    this.setPlaceholder(placeholder)
+  }
+  getItems(): Character[] {
+    return this.characters
+  }
+  getItemText(c: Character): string {
+    return c.name === c.id ? c.name : `${c.name} (${c.id})`
+  }
+  onChooseItem(c: Character): void {
+    this.onPick(c)
   }
 }

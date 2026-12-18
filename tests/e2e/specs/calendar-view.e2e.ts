@@ -58,7 +58,7 @@ describe('Calendar view', function () {
     await addLines(`${BOARD}/notes/leaves-the-west-behind.md`, 'title', 'date: 1893')
     await addLines(`${BOARD}/notes/sends-his-own-coach.md`, 'title', 'date: 1893\nend: 1897')
     await addLines(`${BOARD}/notes/three-women-in-the-disused-room.md`, 'title', 'date: 1890\nend: 1900')
-    await addLines(`${BOARD}/characters/the-three-women.md`, 'colour', 'rowKind: plot\ncalendarRow: true')
+    await addLines(`${PROJECT}/characters/the-three-women.md`, 'colour', 'rowKind: plot\ncalendarRow: true')
     await openBoard()
   })
 

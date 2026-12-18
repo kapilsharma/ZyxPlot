@@ -34,9 +34,9 @@ afterEach(async () => {
   await fs.rm(root, { recursive: true, force: true })
 })
 
-describe('character repository (per board)', () => {
+describe('character repository (the project pool, schema 5)', () => {
   it('round-trips fields and custom data', async () => {
-    await writeCharacter(root, BID, {
+    await writeCharacter(root, {
       id: 'rowan',
       type: 'character',
       name: 'Rowan',
@@ -45,21 +45,29 @@ describe('character repository (per board)', () => {
       group: 'Humans',
       custom: { homeland: 'North' }
     })
-    const { value } = await readCharacter(root, BID, 'rowan')
+    const { value } = await readCharacter(root, 'rowan')
     expect(value.name).toBe('Rowan')
     expect(value.age).toBe(34)
-    expect(value.group).toBe('Humans')
     expect(value.custom?.homeland).toBe('North')
+    // A row's group is per board since schema 5 (#85): never in the file, never read from it.
+    expect(value.group).toBeUndefined()
+    expect(await fs.readFile(join(root, 'characters', 'rowan.md'), 'utf8')).not.toContain('group')
+  })
+
+  it('keeps characters in <project>/characters, not under a board', async () => {
+    await writeCharacter(root, { id: 'k', type: 'character', name: 'K', colour: '#000' })
+    await expect(fs.stat(join(root, 'characters', 'k.md'))).resolves.toBeTruthy()
+    await expect(fs.stat(join(root, 'boards', BID, 'characters'))).rejects.toThrow()
   })
 
   it('preserves an externally-edited body across a frontmatter-only write', async () => {
-    await writeCharacter(root, BID, { id: 'k', type: 'character', name: 'K', colour: '#000' })
-    const path = join(root, 'boards', BID, 'characters', 'k.md')
+    await writeCharacter(root, { id: 'k', type: 'character', name: 'K', colour: '#000' })
+    const path = join(root, 'characters', 'k.md')
     const raw = (await fs.readFile(path, 'utf8')) + '\n## Notes\n\nExternally authored.\n'
     await fs.writeFile(path, raw)
 
-    const { value } = await readCharacter(root, BID, 'k')
-    await writeCharacter(root, BID, { ...value, age: 40 })
+    const { value } = await readCharacter(root, 'k')
+    await writeCharacter(root, { ...value, age: 40 })
     const after = await fs.readFile(path, 'utf8')
     expect(after).toContain('Externally authored.')
     expect(after).toContain('age: 40')
@@ -69,26 +77,26 @@ describe('character repository (per board)', () => {
   // so a new character must not be seeded with one. (gray-matter always ends the
   // file with a newline, hence `isEmptyEntityBody` rather than `toBe('')`.)
   it('creates a character with no body at all', async () => {
-    await writeCharacter(root, BID, { id: 'k', type: 'character', name: 'K', colour: '#000' })
+    await writeCharacter(root, { id: 'k', type: 'character', name: 'K', colour: '#000' })
     const body = await readEntityBody(root, BID, 'character', 'k')
     expect(body.trim()).toBe('')
     expect(isEmptyEntityBody(body)).toBe(true)
   })
 
   it('drops a skeleton-only body when the character is next written', async () => {
-    await writeCharacter(root, BID, { id: 'k', type: 'character', name: 'K', colour: '#000' })
-    const path = join(root, 'boards', BID, 'characters', 'k.md')
+    await writeCharacter(root, { id: 'k', type: 'character', name: 'K', colour: '#000' })
+    const path = join(root, 'characters', 'k.md')
     await fs.writeFile(path, (await fs.readFile(path, 'utf8')) + '\n## Notes\n\n\n## Research\n\n')
 
-    const { value } = await readCharacter(root, BID, 'k')
-    await writeCharacter(root, BID, { ...value, age: 40 })
+    const { value } = await readCharacter(root, 'k')
+    await writeCharacter(root, { ...value, age: 40 })
     const after = await fs.readFile(path, 'utf8')
     expect(after).not.toContain('## Notes')
     expect(after).toContain('age: 40')
   })
 
   it('does not persist a skeleton-only body written from an editor', async () => {
-    await writeCharacter(root, BID, { id: 'k', type: 'character', name: 'K', colour: '#000' })
+    await writeCharacter(root, { id: 'k', type: 'character', name: 'K', colour: '#000' })
     await writeEntityBody(root, BID, 'character', 'k', '\n## Notes\n\n\n## Research\n\n')
     expect((await readEntityBody(root, BID, 'character', 'k')).trim()).toBe('')
   })
@@ -96,39 +104,39 @@ describe('character repository (per board)', () => {
   // Issue #41: the board marks the rows worth clicking, so every character read
   // carries whether its file holds a note.
   it('flags whether a character has a note', async () => {
-    await writeCharacter(root, BID, { id: 'k', type: 'character', name: 'K', colour: '#000' })
-    expect((await readCharacter(root, BID, 'k')).value.hasNote).toBeUndefined()
+    await writeCharacter(root, { id: 'k', type: 'character', name: 'K', colour: '#000' })
+    expect((await readCharacter(root, 'k')).value.hasNote).toBeUndefined()
 
     // The old skeleton is not a note, so it must not light the row up.
     await writeEntityBody(root, BID, 'character', 'k', '\n## Notes\n\n\n## Research\n\n')
-    expect((await readCharacter(root, BID, 'k')).value.hasNote).toBeUndefined()
+    expect((await readCharacter(root, 'k')).value.hasNote).toBeUndefined()
 
     await writeEntityBody(root, BID, 'character', 'k', '\n## Notes\n\nQuiet, precise.\n')
-    expect((await readCharacter(root, BID, 'k')).value.hasNote).toBe(true)
+    expect((await readCharacter(root, 'k')).value.hasNote).toBe(true)
   })
 
   it('keeps the derived hasNote flag out of the file', async () => {
-    await writeCharacter(root, BID, { id: 'k', type: 'character', name: 'K', colour: '#000' })
+    await writeCharacter(root, { id: 'k', type: 'character', name: 'K', colour: '#000' })
     await writeEntityBody(root, BID, 'character', 'k', 'Quiet, precise.\n')
-    const { value } = await readCharacter(root, BID, 'k')
-    await writeCharacter(root, BID, value)
-    const raw = await fs.readFile(join(root, 'boards', BID, 'characters', 'k.md'), 'utf8')
+    const { value } = await readCharacter(root, 'k')
+    await writeCharacter(root, value)
+    const raw = await fs.readFile(join(root, 'characters', 'k.md'), 'utf8')
     expect(raw).not.toContain('hasNote')
     expect(raw).toContain('Quiet, precise.')
   })
 
-  it('lists characters for the board', async () => {
-    await writeCharacter(root, BID, { id: 'a', type: 'character', name: 'A', colour: '#1' })
-    await writeCharacter(root, BID, { id: 'b', type: 'character', name: 'B', colour: '#2' })
-    expect((await listCharacters(root, BID)).length).toBe(2)
+  it('lists the project’s characters', async () => {
+    await writeCharacter(root, { id: 'a', type: 'character', name: 'A', colour: '#1' })
+    await writeCharacter(root, { id: 'b', type: 'character', name: 'B', colour: '#2' })
+    expect((await listCharacters(root)).length).toBe(2)
   })
 
   it('edits the body via writeEntityBody while preserving frontmatter', async () => {
-    await writeCharacter(root, BID, { id: 'k', type: 'character', name: 'Rowan', colour: '#E24B4A', age: 34 })
+    await writeCharacter(root, { id: 'k', type: 'character', name: 'Rowan', colour: '#E24B4A', age: 34 })
     await writeEntityBody(root, BID, 'character', 'k', '\n## Notes\n\nEdited in the dedicated editor.\n')
     expect(await readEntityBody(root, BID, 'character', 'k')).toContain('Edited in the dedicated editor.')
     // Frontmatter (form fields) untouched.
-    const { value } = await readCharacter(root, BID, 'k')
+    const { value } = await readCharacter(root, 'k')
     expect(value.name).toBe('Rowan')
     expect(value.age).toBe(34)
   })

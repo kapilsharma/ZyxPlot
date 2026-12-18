@@ -8,8 +8,9 @@ export interface ProjectChange {
   /** Entity id (filename stem), or 'project' for project.json. */
   id: string
   /**
-   * The board that owns the entity, for every per-board kind (note, character,
-   * timeline, colgroup, view, and `board` itself). Absent only for `project`.
+   * The board that owns the entity, for every per-board kind (note, timeline,
+   * colgroup, and `board` itself). Absent for `project`, and since schema 5 for
+   * `character` and `view`, which belong to the project (Zyx Plot #83, #86).
    * Carried so the renderer can reload just that board's slice (#131).
    */
   boardId?: string

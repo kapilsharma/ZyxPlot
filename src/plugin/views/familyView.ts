@@ -100,10 +100,10 @@ export class FamilyView extends ProjectView {
       this.canvas?.destroy()
       this.canvas = null
       const empty = root.createDiv({ cls: 'tree-empty' })
-      empty.createEl('p', { text: 'No family tree on this board yet.' })
+      empty.createEl('p', { text: 'No family tree in this project yet.' })
       empty.createEl('p', {
         cls: 'hint',
-        text: 'A tree is a saved set of filters over this board’s characters: who it is centred on, and how many generations up and down to follow.'
+        text: 'A tree is a saved set of filters over the project’s characters: who it is centred on, and how many generations up and down to follow. Trees belong to the project, so every board shows the same ones.'
       })
       if (!ro) {
         empty.append(el('button', { cls: 'mod-cta', text: 'Create the first tree', on: { click: () => new NewTreeModal(this.app, store, boardId, 'Everyone', (id) => this.selectView(id)).open() } }))
@@ -290,12 +290,12 @@ export class FamilyView extends ProjectView {
     const rootField = panel.createDiv({ cls: 'field' })
     rootField.createEl('label', { text: 'Centred on' })
     const sel = rootField.createEl('select', { cls: 'dropdown' })
-    sel.createEl('option', { text: 'Everyone on this board', value: '' })
+    sel.createEl('option', { text: 'Everyone in the project', value: '' })
     for (const c of characters) sel.createEl('option', { text: displayName(c), value: c.id })
     sel.value = danglingRoot ? '' : (view.root ?? '')
     sel.disabled = ro
     sel.addEventListener('change', () => update({ root: sel.value || null }))
-    if (danglingRoot) rootField.createDiv({ cls: 'warn', text: `This tree was centred on ${danglingRoot}, who no longer exists on this board, so it is showing everyone.` })
+    if (danglingRoot) rootField.createDiv({ cls: 'warn', text: `This tree was centred on ${danglingRoot}, who no longer exists in this project, so it is showing everyone.` })
 
     const depthRow = panel.createDiv({ cls: 'field-row' })
     const depthField = (label: string, value: number | null, key: 'parentDepth' | 'childDepth'): void => {

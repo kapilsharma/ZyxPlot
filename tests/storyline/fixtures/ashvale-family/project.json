@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "name": "Ashvale Family — Test Fixture",
   "timelineLabel": "Chapter",
   "boards": [
@@ -11,5 +11,11 @@
     "Ashvale": "#3B6FD4",
     "Calder": "#C2413B",
     "Renmoor": "#2E8B67"
-  }
+  },
+  "views": [
+    "everyone",
+    "ashvale-side",
+    "renmoor-side",
+    "rowan-ancestors"
+  ]
 }

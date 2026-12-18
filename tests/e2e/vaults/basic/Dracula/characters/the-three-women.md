@@ -4,7 +4,6 @@ type: character
 name: The Three Women
 colour: '#B24A4A'
 role: The women in the castle
-group: The Un-Dead
 ---
 
 The three who corner Harker in the disused room in chapter 3, and whom

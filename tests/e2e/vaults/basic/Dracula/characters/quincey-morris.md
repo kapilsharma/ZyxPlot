@@ -3,8 +3,7 @@ id: quincey-morris
 type: character
 name: Quincey Morris
 colour: '#C2683B'
-role: Adventurer, from Texas
-group: The Hunters
+role: 'Adventurer, from Texas'
 gender: male
 died: '1893-11-06'
 ---

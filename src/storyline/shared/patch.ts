@@ -14,6 +14,7 @@ import type { Board, Character, ColumnGroup, Note, Project, TimelineUnit, View }
 import type { BoardData, ProjectSnapshot, SnapshotReply } from './ipc'
 import type { ProjectChange } from './changes'
 import { buildGraph } from './graph'
+import { boardCast, orderViews } from './pool'
 
 /**
  * One resolved reload operation. For `add`/`change` the main process has read the
@@ -25,11 +26,11 @@ import { buildGraph } from './graph'
 export type PatchOp =
   | { target: 'project'; project: Project }
   | { target: 'board'; boardId: string; board: Board }
-  | { target: 'character'; boardId: string; id: string; value: Character | null }
+  | { target: 'character'; id: string; value: Character | null }
   | { target: 'timeline'; boardId: string; id: string; value: TimelineUnit | null }
   | { target: 'colgroup'; boardId: string; id: string; value: ColumnGroup | null }
   | { target: 'note'; boardId: string; id: string; value: Note | null }
-  | { target: 'view'; boardId: string; id: string; value: View | null }
+  | { target: 'view'; id: string; value: View | null }
 
 export interface ProjectPatch {
   ops: PatchOp[]
@@ -54,6 +55,8 @@ export function planReload(snapshot: ProjectSnapshot, changes: ProjectChange[]):
 
   for (const change of changes) {
     if (change.kind === 'project') continue
+    // The pool and the trees are the project's (schema 5): always patchable.
+    if (change.kind === 'character' || change.kind === 'view') continue
     // A board whose folder appeared or vanished changes the board set itself.
     if (change.kind === 'board') {
       if (change.type === 'unlink') return { mode: 'full' }
@@ -91,19 +94,6 @@ const byId = <T extends { id: string }>(a: T, b: T): number => (a.id < b.id ? -1
 const byOrder = <T extends { id: string; order: number }>(a: T, b: T): number => a.order - b.order || byId(a, b)
 
 /**
- * Views in the loader's order: those `board.views` lists first, in that order,
- * then any others in id order. Same array back when nothing moved.
- */
-function orderViews(views: View[], order: string[]): View[] {
-  const present = new Map(views.map((v) => [v.id, v]))
-  const listed = order.filter((id) => present.has(id))
-  const listedSet = new Set(listed)
-  const rest = views.filter((v) => !listedSet.has(v.id)).sort(byId)
-  const next = [...listed.map((id) => present.get(id)!), ...rest]
-  return next.every((v, i) => views[i] === v) ? views : next
-}
-
-/**
  * Reorder a board list to match `project.boards`, mirroring `loadSnapshot`: the
  * ids listed there (and still present) come first in that order, then any extra
  * boards keep their current order. No board is ever dropped.
@@ -120,18 +110,25 @@ function reorderBoards(boards: BoardData[], order: string[]): BoardData[] {
 
 /**
  * Merge a focused patch into a snapshot, returning a new snapshot. Only the
- * touched boards get new object identities, so React memos keyed on an untouched
- * board (or its character array) don't re-run. The one derived board-level field,
- * `problems`, is recomputed for any board whose characters changed — the same
- * `buildGraph` the loader runs, kept here so the renderer never falls out of sync.
+ * touched boards get new object identities, so memos keyed on an untouched board
+ * (or its character array) don't re-run.
+ *
+ * Schema 5 (Zyx Plot #83, #86): the character pool and the trees are the
+ * project's, so a character or tree op changes `snapshot.characters` /
+ * `snapshot.views` and then every board's copy. A board's characters are the
+ * pool with its `rowGroups` applied, so a `board.json` re-read regroups them.
+ * `problems` is the pool's family graph, recomputed when the pool changes — the
+ * same `buildGraph` the loader runs, kept here so the renderer never falls out
+ * of sync.
  */
 export function applyProjectPatch(snapshot: ProjectSnapshot, patch: ProjectPatch): ProjectSnapshot {
   let project = snapshot.project
-  // Per board: the working copy (cloned lazily) and whether its cast changed.
+  let pool = snapshot.characters
+  let views = snapshot.views
+  // Per board: the working copy, cloned lazily.
   const edited = new Map<string, BoardData>()
-  const castChanged = new Set<string>()
-  // Boards whose view order may have moved: a view added, or `board.views` re-read.
-  const viewsMoved = new Set<string>()
+  // Boards whose board.json was re-read: their groups may have moved.
+  const regroup = new Set<string>()
 
   const working = (boardId: string): BoardData | null => {
     if (edited.has(boardId)) return edited.get(boardId)!
@@ -143,9 +140,16 @@ export function applyProjectPatch(snapshot: ProjectSnapshot, patch: ProjectPatch
   }
 
   for (const op of patch.ops) {
-    if (op.target === 'project') {
-      project = op.project
-      continue
+    switch (op.target) {
+      case 'project':
+        project = op.project
+        continue
+      case 'character':
+        pool = upsert(pool, op.id, op.value)
+        continue
+      case 'view':
+        views = upsert(views, op.id, op.value)
+        continue
     }
     const bd = working(op.boardId)
     // A board we no longer hold (e.g. deleted by another op): nothing to patch.
@@ -153,11 +157,7 @@ export function applyProjectPatch(snapshot: ProjectSnapshot, patch: ProjectPatch
     switch (op.target) {
       case 'board':
         bd.board = op.board
-        viewsMoved.add(op.boardId)
-        break
-      case 'character':
-        bd.characters = upsert(bd.characters, op.id, op.value)
-        castChanged.add(op.boardId)
+        regroup.add(op.boardId)
         break
       case 'timeline':
         bd.timeline = upsert(bd.timeline, op.id, op.value).sort(byOrder)
@@ -168,21 +168,21 @@ export function applyProjectPatch(snapshot: ProjectSnapshot, patch: ProjectPatch
       case 'note':
         bd.notes = upsert(bd.notes, op.id, op.value)
         break
-      case 'view':
-        bd.views = upsert(bd.views, op.id, op.value)
-        viewsMoved.add(op.boardId)
-        break
     }
   }
 
-  for (const boardId of viewsMoved) {
-    const bd = edited.get(boardId)!
-    bd.views = orderViews(bd.views, bd.board.views)
-  }
+  // A tree added, or project.json re-read: the tab order may have moved.
+  if (views !== snapshot.views || project !== snapshot.project) views = orderViews(views, project.views ?? [])
 
-  for (const boardId of castChanged) {
-    const bd = edited.get(boardId)!
-    bd.problems = buildGraph(bd.characters).problems
+  const poolChanged = pool !== snapshot.characters
+  const viewsChanged = views !== snapshot.views
+  if (poolChanged || viewsChanged) for (const bd of snapshot.boards) working(bd.board.id)
+  const problems = poolChanged ? buildGraph(pool).problems : null
+
+  for (const [boardId, bd] of edited) {
+    if (poolChanged || regroup.has(boardId)) bd.characters = boardCast(pool, bd.board)
+    if (problems) bd.problems = problems
+    if (viewsChanged) bd.views = views
   }
 
   if (edited.size === 0 && project === snapshot.project) return snapshot
@@ -191,7 +191,7 @@ export function applyProjectPatch(snapshot: ProjectSnapshot, patch: ProjectPatch
   // A project.json edit can have reordered the boards.
   if (project !== snapshot.project) boards = reorderBoards(boards, project.boards)
 
-  return { ...snapshot, project, boards }
+  return { ...snapshot, project, characters: pool, views, boards }
 }
 
 /** The renderer's copy of the project, and which numbered state of it that is (#188). */

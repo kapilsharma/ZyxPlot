@@ -211,7 +211,8 @@ export function renderCharacterForm(
       }
       new Setting(body)
         .setName('Group')
-        .setDesc('Rows with the same group are grouped on the board.')
+        // #85: per board since schema 5; the character itself is the project's.
+        .setDesc('Rows with the same group are grouped on this board. Each board keeps its own group for a character.')
         .addText((t) => t.setPlaceholder('e.g. Humans, Fae').setValue(c.group ?? '').onChange((v) => (c.group = v.trim() || undefined)))
       new Setting(body).setName('Tags').addText((t) =>
         t

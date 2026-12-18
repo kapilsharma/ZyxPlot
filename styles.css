@@ -2593,3 +2593,8 @@
   max-height: 50vh;
   overflow-y: auto;
 }
+
+/* A confirmation that lists what it touches (#84): keep its line breaks. */
+.zyx-confirm-message {
+  white-space: pre-line;
+}

@@ -3,9 +3,8 @@ id: john-seward
 type: character
 name: John Seward
 colour: '#4A8C4A'
-role: Physician, keeps the asylum at Purfleet
+role: 'Physician, keeps the asylum at Purfleet'
 age: 29
-group: The Hunters
 gender: male
 ---
 

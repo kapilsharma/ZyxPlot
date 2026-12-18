@@ -51,20 +51,31 @@ const boardData = (id: string, over: Partial<BoardData> = {}): BoardData => ({
   ...over
 })
 
-const snapshot = (boards: BoardData[], project: Partial<Project> = {}): ProjectSnapshot => ({
-  root: '/project',
-  project: {
-    schemaVersion: 4,
-    name: 'My Novel',
-    timelineLabel: 'Chapter',
-    boards: boards.map((bd) => bd.board.id),
-    created: '2026-01-01',
-    lastOpened: '2026-01-02',
-    families: {},
-    ...project
-  },
-  boards
-})
+/**
+ * A snapshot as the loader builds it (schema 5): one pool of characters and one
+ * list of trees for the project, which every board shares. The fixtures give the
+ * pool to the first board; it is copied to the others.
+ */
+const snapshot = (boards: BoardData[], project: Partial<Project> = {}): ProjectSnapshot => {
+  const characters = boards[0]?.characters ?? []
+  const views = boards[0]?.views ?? []
+  return {
+    root: '/project',
+    project: {
+      schemaVersion: 5,
+      name: 'My Novel',
+      timelineLabel: 'Chapter',
+      boards: boards.map((bd) => bd.board.id),
+      created: '2026-01-01',
+      lastOpened: '2026-01-02',
+      families: {},
+      ...project
+    },
+    characters,
+    views,
+    boards: boards.map((bd) => ({ ...bd, characters, views }))
+  }
+}
 
 const change = (over: Partial<ProjectChange> & Pick<ProjectChange, 'kind' | 'id'>): ProjectChange => ({
   type: 'change',
@@ -88,7 +99,8 @@ describe('planReload', () => {
   it('focuses entity edits on boards it already holds', () => {
     const changes = [
       change({ kind: 'note', id: 'n1', boardId: 'main' }),
-      change({ kind: 'character', id: 'c1', boardId: 'b2', type: 'add' }),
+      change({ kind: 'character', id: 'c1', type: 'add' }),
+      change({ kind: 'view', id: 't1' }),
       change({ kind: 'board', id: 'main', boardId: 'main' })
     ]
     expect(planReload(snap, changes)).toEqual({ mode: 'focused', changes })
@@ -151,19 +163,19 @@ describe('applyProjectPatch', () => {
     expect(next.boards[0].timeline.map((u) => u.id)).toEqual(['a', 'b', 'c'])
   })
 
-  it('recomputes problems when a board’s cast changes', () => {
+  it('recomputes problems when the cast changes', () => {
     // A child pointing at a parent who isn’t on the board is a dangling ref.
     const snap = snapshot([boardData('main', { characters: [char('kid', { father: 'ghost' })] })])
     expect(snap.boards[0].problems).toEqual([]) // fixture starts clean
 
     const withProblem = applyProjectPatch(snap, {
-      ops: [{ target: 'character', boardId: 'main', id: 'kid', value: char('kid', { father: 'ghost' }) }]
+      ops: [{ target: 'character', id: 'kid', value: char('kid', { father: 'ghost' }) }]
     })
     expect(withProblem.boards[0].problems.length).toBeGreaterThan(0)
 
     // Fixing the ref clears the problem.
     const fixed = applyProjectPatch(snap, {
-      ops: [{ target: 'character', boardId: 'main', id: 'kid', value: char('kid') }]
+      ops: [{ target: 'character', id: 'kid', value: char('kid') }]
     })
     expect(fixed.boards[0].problems).toEqual([])
   })
@@ -220,12 +232,13 @@ describe('applyProjectPatch keeps the loader’s order', () => {
       ops: [
         { target: 'note', boardId: 'main', id: 'b', value: note('b') },
         { target: 'note', boardId: 'main', id: 'd', value: note('d') },
-        { target: 'character', boardId: 'main', id: 'a', value: char('a') },
-        { target: 'character', boardId: 'main', id: 'c', value: char('c') }
+        { target: 'character', id: 'a', value: char('a') },
+        { target: 'character', id: 'c', value: char('c') }
       ]
     })
     expect(next.boards[0].notes.map((n) => n.id)).toEqual(['a', 'b', 'c', 'd'])
     expect(next.boards[0].characters.map((c) => c.id)).toEqual(['a', 'b', 'c', 'd'])
+    expect(next.characters.map((c) => c.id)).toEqual(['a', 'b', 'c', 'd'])
   })
 
   it('orders ids by code unit, as the loader’s sort() does', () => {
@@ -240,29 +253,32 @@ describe('applyProjectPatch keeps the loader’s order', () => {
     expect(next.boards[0].timeline.map((u) => u.id)).toEqual(['a', 'z'])
   })
 
-  it('lists views in board.views order, then the rest by id', () => {
+  // Schema 5 (Zyx Plot #86): trees are the project's, in project.views order.
+  it('lists trees in project.views order, then the rest by id', () => {
     const view = (id: string) => defaultView(id, id)
-    const snap = snapshot([boardData('main', { board: { ...board('main'), views: ['y', 'x'] }, views: [view('y'), view('x')] })])
+    const snap = snapshot([boardData('main', { views: [view('y'), view('x')] })], { views: ['y', 'x'] })
     const added = applyProjectPatch(snap, {
       ops: [
-        { target: 'view', boardId: 'main', id: 'b', value: view('b') },
-        { target: 'view', boardId: 'main', id: 'a', value: view('a') }
+        { target: 'view', id: 'b', value: view('b') },
+        { target: 'view', id: 'a', value: view('a') }
       ]
     })
+    expect(added.views.map((v) => v.id)).toEqual(['y', 'x', 'a', 'b'])
     expect(added.boards[0].views.map((v) => v.id)).toEqual(['y', 'x', 'a', 'b'])
 
-    // A re-read board.json can reorder the views it lists.
+    // A re-read project.json can reorder the trees it lists.
     const reordered = applyProjectPatch(added, {
-      ops: [{ target: 'board', boardId: 'main', board: { ...board('main'), views: ['a', 'x', 'y'] } }]
+      ops: [{ target: 'project', project: { ...added.project, views: ['a', 'x', 'y'] } }]
     })
     expect(reordered.boards[0].views.map((v) => v.id)).toEqual(['a', 'x', 'y', 'b'])
   })
 
-  it('keeps the views array when a board edit leaves their order alone', () => {
+  it('keeps the trees array when a project edit leaves their order alone', () => {
     const view = (id: string) => defaultView(id, id)
-    const snap = snapshot([boardData('main', { board: { ...board('main'), views: ['x'] }, views: [view('x')] })])
-    const next = applyProjectPatch(snap, { ops: [{ target: 'board', boardId: 'main', board: { ...board('main'), views: ['x'], zoom: 2 } }] })
+    const snap = snapshot([boardData('main', { views: [view('x')] })], { views: ['x'] })
+    const next = applyProjectPatch(snap, { ops: [{ target: 'project', project: { ...snap.project, name: 'New' } }] })
     expect(next.boards[0].views).toBe(snap.boards[0].views)
+    expect(next.views).toBe(snap.views)
   })
 })
 
@@ -294,5 +310,44 @@ describe('applyProjectPatch — boards project.json leaves out', () => {
     const snap = snapshot([boardData('a'), boardData('b'), boardData('c')])
     const next = applyProjectPatch(snap, { ops: [{ target: 'project', project: { ...snap.project, boards: ['c', 'a'] } }] })
     expect(next.boards.map((bd) => bd.board.id)).toEqual(['c', 'a', 'b'])
+  })
+})
+
+// Schema 5 (Zyx Plot #83, #85): one pool of characters, shown on every board with
+// that board's groups.
+describe('applyProjectPatch — the project’s character pool', () => {
+  it('puts a changed character on every board', () => {
+    const snap = snapshot([boardData('main', { characters: [char('a')] }), boardData('b2')])
+    const next = applyProjectPatch(snap, { ops: [{ target: 'character', id: 'a', value: char('a', { name: 'Ana' }) }] })
+    expect(next.characters[0].name).toBe('Ana')
+    expect(next.boards.map((bd) => bd.characters[0].name)).toEqual(['Ana', 'Ana'])
+  })
+
+  it('removes a deleted character from every board', () => {
+    const snap = snapshot([boardData('main', { characters: [char('a'), char('b')] }), boardData('b2')])
+    const next = applyProjectPatch(snap, { ops: [{ target: 'character', id: 'a', value: null }] })
+    expect(next.boards.map((bd) => bd.characters.map((c) => c.id))).toEqual([['b'], ['b']])
+  })
+
+  it('gives each board its own groups, and regroups when board.json changes', () => {
+    const snap = snapshot([boardData('main', { characters: [char('a')] }), boardData('b2')])
+    const next = applyProjectPatch(snap, {
+      ops: [
+        { target: 'board', boardId: 'main', board: { ...board('main'), rowGroups: { a: 'Hunters' } } },
+        { target: 'board', boardId: 'b2', board: { ...board('b2'), rowGroups: { a: 'Family' } } }
+      ]
+    })
+    expect(next.boards.map((bd) => bd.characters[0].group)).toEqual(['Hunters', 'Family'])
+    // The pool itself never carries a group.
+    expect(next.characters[0].group).toBeUndefined()
+  })
+
+  it('keeps a board’s group when the character is re-read', () => {
+    const grouped = { ...board('main'), rowGroups: { a: 'Hunters' } }
+    const snap = applyProjectPatch(snapshot([boardData('main', { characters: [char('a')] })]), {
+      ops: [{ target: 'board', boardId: 'main', board: grouped }]
+    })
+    const next = applyProjectPatch(snap, { ops: [{ target: 'character', id: 'a', value: char('a', { age: 30 }) }] })
+    expect(next.boards[0].characters[0]).toMatchObject({ group: 'Hunters', age: 30 })
   })
 })

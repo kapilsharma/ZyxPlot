@@ -20,10 +20,5 @@
   "collapsedRowGroups": [],
   "collapsedColGroups": [],
   "zoom": 1,
-  "views": [
-    "everyone",
-    "ashvale-side",
-    "renmoor-side",
-    "rowan-ancestors"
-  ]
+  "views": []
 }

@@ -66,7 +66,7 @@ beforeEach(async () => {
     body: 'A statement of difference between two states.'
   })
 
-  await writeCharacter(root, 'adm', {
+  await writeCharacter(root, {
     id: 'preliminary',
     type: 'character',
     name: 'Preliminary Phase',

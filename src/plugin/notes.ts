@@ -16,9 +16,13 @@ import { CardDateModal } from './views/cardDate'
 import { cardSpan, spanLines, storedDateProblems } from '../core/dates'
 import { noteDateNotices } from '../core/boardDates'
 
-/** Vault path of a note or entity file inside a project. */
+/**
+ * Vault path of a note or entity file inside a project. Characters are the
+ * project's since schema 5 (#83): `boardId` is not part of their path.
+ */
 export function entityPath(root: string, boardId: string, kind: 'note' | EntityBodyKind, id: string): string {
-  const folder = kind === 'note' ? 'notes' : kind === 'character' ? 'characters' : kind === 'timeline' ? 'timeline' : 'colgroups'
+  if (kind === 'character') return normalizePath(join(root, 'characters', `${id}.md`))
+  const folder = kind === 'note' ? 'notes' : kind === 'timeline' ? 'timeline' : 'colgroups'
   return normalizePath(join(root, 'boards', boardId, folder, `${id}.md`))
 }
 
@@ -362,7 +366,7 @@ class NotePopup extends Modal {
     }))
 
     if (note.image) {
-      const url = this.app.vault.adapter.getResourcePath(normalizePath(join(store.root, 'boards', boardId, note.image)))
+      const url = this.app.vault.adapter.getResourcePath(normalizePath(join(store.root, note.image)))
       contentEl.createEl('img', { cls: 'zyx-note-image', attr: { src: url, alt: '' } })
     }
     if (note.tags?.length) {
@@ -492,8 +496,8 @@ class EntityPopup extends Modal {
 }
 
 /**
- * Choose a card's image (StoryLine #218): one of the board's images, or a new
- * one uploaded into the board's `assets/` folder. Opened from the note popup
+ * Choose a card's image (StoryLine #218): one of the project's images, or a new
+ * one uploaded into the project's `assets/` folder (one folder since schema 5, #87). Opened from the note popup
  * and from the card's right-click menu (StoryLine #235). The wording follows
  * StoryLine's ("image", not "picture") so the two apps match.
  */
@@ -514,12 +518,12 @@ export class ImagePicker extends Modal {
     const { contentEl, store, boardId } = this
     const images = await api.listImageAssets(store.root, boardId)
     const grid = contentEl.createDiv({ cls: 'zyx-image-grid' })
-    if (images.length === 0) grid.createEl('p', { cls: 'muted', text: 'This board has no images yet.' })
+    if (images.length === 0) grid.createEl('p', { cls: 'muted', text: 'This project has no images yet.' })
     for (const name of images) {
       const ref = `assets/${name}`
       const btn = grid.createEl('button', { cls: ['zyx-image-thumb', ref === this.current ? 'current' : ''].join(' '), attr: { title: name } })
       btn.createEl('img', {
-        attr: { src: this.app.vault.adapter.getResourcePath(normalizePath(join(store.root, 'boards', boardId, ref))), alt: name }
+        attr: { src: this.app.vault.adapter.getResourcePath(normalizePath(join(store.root, ref))), alt: name }
       })
       btn.addEventListener('click', () => {
         this.close()

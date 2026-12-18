@@ -5,7 +5,6 @@ name: Lucy Westenra
 colour: '#D4649B'
 role: Mina's closest friend
 age: 19
-group: Whitby
 family: Westenra
 gender: female
 birthday: '1874'

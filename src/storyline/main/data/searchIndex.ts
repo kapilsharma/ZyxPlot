@@ -11,7 +11,7 @@
  * external edit. Both hooks live in `src/main/ipc.ts`.
  */
 import { SEARCH_KINDS, searchEntries, type SearchEntry, type SearchHit, type SearchScope } from '@shared/search'
-import { listBoardIds, listCharacters, listNotes, listTimeline, readEntityBody } from './repository'
+import { listBoardIds, listCharacters, listNotes, listTimeline, readBoard, readEntityBody } from './repository'
 import { normalizeEntityBody } from '@shared/entityBody'
 
 const cache = new Map<string, SearchEntry[]>()
@@ -28,12 +28,27 @@ async function entriesFor(root: string): Promise<SearchEntry[]> {
   if (cached) return cached
 
   const entries: SearchEntry[] = []
-  for (const boardId of await listBoardIds(root)) {
-    const [notes, characters, timeline] = await Promise.all([
-      listNotes(root, boardId),
-      listCharacters(root, boardId),
-      listTimeline(root, boardId)
-    ])
+  const boardIds = await listBoardIds(root)
+  // Schema 5 (Zyx Plot #83): characters are the project's. Each is listed once,
+  // under the first board it is a row on (or the first board, if none), so a hit
+  // still opens somewhere.
+  const boards = await Promise.all(boardIds.map(async (id) => (await readBoard(root, id)).value))
+  const homeOf = (id: string): string =>
+    boards.find((b) => b.members === null || b.members.includes(id))?.id ?? boardIds[0] ?? ''
+  for (const character of await listCharacters(root)) {
+    const raw = await readEntityBody(root, '', 'character', character.id)
+    entries.push({
+      boardId: homeOf(character.id),
+      kind: 'character',
+      id: character.id,
+      title: character.name,
+      tags: character.tags ?? [],
+      body: normalizeEntityBody(raw)
+    })
+  }
+
+  for (const boardId of boardIds) {
+    const [notes, timeline] = await Promise.all([listNotes(root, boardId), listTimeline(root, boardId)])
 
     for (const note of notes) {
       entries.push({
@@ -46,19 +61,8 @@ async function entriesFor(root: string): Promise<SearchEntry[]> {
       })
     }
 
-    // A character's markdown body *is* its note (#33), and a timeline unit keeps
-    // its seed template — so both are searchable alongside notes.
-    for (const character of characters) {
-      const raw = await readEntityBody(root, boardId, 'character', character.id)
-      entries.push({
-        boardId,
-        kind: 'character',
-        id: character.id,
-        title: character.name,
-        tags: character.tags ?? [],
-        body: normalizeEntityBody(raw)
-      })
-    }
+    // A timeline unit keeps its seed template, so it is searchable alongside notes
+    // (as is a character's body, its note — #33 — above).
     for (const unit of timeline) {
       const raw = await readEntityBody(root, boardId, 'timeline', unit.id)
       entries.push({

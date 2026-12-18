@@ -138,24 +138,27 @@ export function dropIndex(): void {
 function changePath(root: string, change: ProjectChange): string {
   const { kind, id, boardId } = change
   if (kind === 'project') return join(root, 'project.json')
+  // The pool and the trees are the project's (schema 5).
+  if (kind === 'character') return join(root, 'characters', `${id}.md`)
+  if (kind === 'view') return join(root, 'views', `${id}.json`)
   const board = join(root, 'boards', boardId ?? '')
   if (kind === 'board') return join(board, 'board.json')
-  const folder = { character: 'characters', timeline: 'timeline', colgroup: 'colgroups', note: 'notes', view: 'views' }[kind]
-  return join(board, folder, `${id}${kind === 'view' ? '.json' : '.md'}`)
+  const folder = { timeline: 'timeline', colgroup: 'colgroups', note: 'notes' }[kind]
+  return join(board, folder, `${id}.md`)
 }
 
 /** Is this entity already in the snapshot? */
 function held(snapshot: ProjectSnapshot, change: ProjectChange): boolean {
   if (change.kind === 'project') return true
+  if (change.kind === 'character') return snapshot.characters.some((c) => c.id === change.id)
+  if (change.kind === 'view') return snapshot.views.some((v) => v.id === change.id)
   const bd = snapshot.boards.find((b) => b.board.id === change.boardId)
   if (!bd) return false
   const list = {
     board: [bd.board],
-    character: bd.characters,
     timeline: bd.timeline,
     colgroup: bd.colGroups,
-    note: bd.notes,
-    view: bd.views
+    note: bd.notes
   }[change.kind]
   return list.some((x) => x.id === change.id)
 }

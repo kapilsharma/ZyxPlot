@@ -11,16 +11,22 @@ export interface BoardOf {
   boardId: string
 }
 
-const BOARD_FILE = /^(?:(.+)\/)?boards\/([^/]+)\/(?:notes|characters|timeline|colgroups)\/[^/]+\.md$/
+const BOARD_FILE = /^(?:(.+)\/)?boards\/([^/]+)\/(?:notes|timeline|colgroups)\/[^/]+\.md$/
+/** A character file: the project's since schema 5 (#83), so it has no board. */
+const CHARACTER_FILE = /^(?:(.+)\/)?characters\/[^/]+\.md$/
 
 /**
  * The board a note sits in, from its vault path, or null when the path is not
- * a board's note, character, column or column group. The caller still checks
- * that `<root>/project.json` exists.
+ * a board's note, column or column group, or a project character. A character
+ * has no board, so its `boardId` is ''. The caller still checks that
+ * `<root>/project.json` exists. Pasted files go to the project's `assets/`
+ * folder either way (#87).
  */
 export function boardOfPath(path: string): BoardOf | null {
   const m = BOARD_FILE.exec(path)
-  return m ? { root: m[1] ?? '', boardId: m[2] } : null
+  if (m) return { root: m[1] ?? '', boardId: m[2] }
+  const c = CHARACTER_FILE.exec(path)
+  return c ? { root: c[1] ?? '', boardId: '' } : null
 }
 
 /**

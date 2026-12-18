@@ -234,8 +234,8 @@ describe('external edits (#189)', () => {
   })
 
   it('a removal drops the entity', async () => {
-    await fs.rm(join(root, 'boards', BOARD, 'characters', 'tessa-ashvale.md'))
-    await invoke('project:reloadChanges', root, [{ kind: 'character', id: 'tessa-ashvale', boardId: BOARD, type: 'unlink' }])
+    await fs.rm(join(root, 'characters', 'tessa-ashvale.md'))
+    await invoke('project:reloadChanges', root, [{ kind: 'character', id: 'tessa-ashvale', type: 'unlink' }])
     expect(board(await indexSnapshot(root)).characters.some((c) => c.id === 'tessa-ashvale')).toBe(false)
   })
 

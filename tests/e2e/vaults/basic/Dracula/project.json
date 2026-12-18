@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "name": "Dracula — Bram Stoker (1897)",
   "timelineLabel": "Chapter",
   "timelineLevelLabels": [
@@ -14,5 +14,8 @@
   "families": {
     "Harker": "#3B6FD4",
     "Westenra": "#C2413B"
-  }
+  },
+  "views": [
+    "the-two-families"
+  ]
 }

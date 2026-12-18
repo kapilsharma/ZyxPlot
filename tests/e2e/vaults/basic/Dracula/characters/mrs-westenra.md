@@ -4,7 +4,6 @@ type: character
 name: Mrs Westenra
 colour: '#A6788F'
 role: Lucy's mother
-group: Whitby
 family: Westenra
 gender: female
 died: '1893-09-17'

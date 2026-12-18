@@ -6,10 +6,16 @@ describe('boardOfPath (Issue #4)', () => {
     expect(boardOfPath('Stories/dracula/boards/main/notes/lucy-dies.md')).toEqual({ root: 'Stories/dracula', boardId: 'main' })
   })
 
-  it('works for characters, columns and column groups too', () => {
-    for (const folder of ['characters', 'timeline', 'colgroups']) {
+  it('works for columns and column groups too', () => {
+    for (const folder of ['timeline', 'colgroups']) {
       expect(boardOfPath(`P/boards/b1/${folder}/x.md`)).toEqual({ root: 'P', boardId: 'b1' })
     }
+  })
+
+  // Schema 5 (Zyx Plot #83): a character is the project's, so it has no board.
+  it('finds the project of a character, with no board', () => {
+    expect(boardOfPath('P/characters/mina.md')).toEqual({ root: 'P', boardId: '' })
+    expect(boardOfPath('characters/mina.md')).toEqual({ root: '', boardId: '' })
   })
 
   it('handles a project at the vault root', () => {

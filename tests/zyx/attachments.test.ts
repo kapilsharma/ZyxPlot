@@ -58,7 +58,7 @@ async function settle(ed: { inserted: string[] }, count = 1): Promise<void> {
 }
 
 describe('pasting into a project note (Issue #4)', () => {
-  it('saves a pasted screenshot in the board assets and links it the StoryLine way', async () => {
+  it('saves a pasted screenshot in the project’s assets and links it the StoryLine way', async () => {
     const ed = editor()
     const evt = new Event('paste', { cancelable: true }) as ClipboardEvent
     handleEditorFiles(app, evt, files(png('image.png')), ed, info(`${root}/boards/${BOARD}/notes/a.md`), true)
@@ -68,13 +68,13 @@ describe('pasting into a project note (Issue #4)', () => {
     expect(ed.inserted).toHaveLength(1)
     const m = /^!\[\]\(assets\/(pasted-image-\d{14}\.png)\)$/.exec(ed.inserted[0])
     expect(m).not.toBeNull()
-    expect(readFileSync(join(root, 'boards', BOARD, 'assets', m![1]))).toEqual(Buffer.from([137, 80, 78, 71]))
+    expect(readFileSync(join(root, 'assets', m![1]))).toEqual(Buffer.from([137, 80, 78, 71]))
   })
 
   it('keeps a dropped file’s name (slugified) and links a PDF instead of embedding it', async () => {
     const ed = editor()
     const pdf = file('Old Letters.pdf', [37, 80, 68, 70])
-    handleEditorFiles(app, new Event('drop', { cancelable: true }) as DragEvent, files(png('Castle Map.png'), pdf), ed, info(`${root}/boards/${BOARD}/characters/mina.md`), false)
+    handleEditorFiles(app, new Event('drop', { cancelable: true }) as DragEvent, files(png('Castle Map.png'), pdf), ed, info(`${root}/characters/mina.md`), false)
     await settle(ed)
     expect(ed.inserted).toEqual(['![](assets/castle-map.png)\n[old-letters.pdf](assets/old-letters.pdf)'])
   })
@@ -107,6 +107,6 @@ describe('pasting into a project note (Issue #4)', () => {
     const evt = new Event('paste', { cancelable: true }) as ClipboardEvent
     evt.preventDefault()
     handleEditorFiles(app, evt, files(png('image.png')), ed, info(`${root}/boards/${BOARD}/notes/a.md`), true)
-    expect(existsSync(join(root, 'boards', BOARD, 'assets'))).toBe(false)
+    expect(existsSync(join(root, 'assets'))).toBe(false)
   })
 })

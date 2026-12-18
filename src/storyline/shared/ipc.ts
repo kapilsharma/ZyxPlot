@@ -45,6 +45,11 @@ export type EntityBodyKind = 'character' | 'timeline' | 'colgroup'
  */
 export interface BoardData {
   board: Board
+  /**
+   * Every character in the project (schema 5: one pool, Zyx Plot #83), each with
+   * `group` taken from this board's `rowGroups`. Which of them are rows here is
+   * `board.members`.
+   */
   characters: Character[]
   timeline: TimelineUnit[]
   /**
@@ -54,8 +59,8 @@ export interface BoardData {
   colGroups: ColumnGroup[]
   notes: Note[]
   /**
-   * Saved family trees over this board's cast (v0.6.0). A board with no
-   * `views/` folder simply has none — the Family tab offers to create the first.
+   * The project's family trees (schema 5: `<project>/views/`, Zyx Plot #86) —
+   * the same list on every board. None yet: the Family tab offers to create one.
    */
   views: View[]
   /**
@@ -70,6 +75,18 @@ export interface BoardData {
 export interface ProjectSnapshot {
   root: string
   project: Project
+  /**
+   * Every character in the project, as stored in `<project>/characters/`
+   * (Zyx Plot #83, schema 5), in id order and without `group`. Each board's
+   * `characters` is this list with that board's `rowGroups` applied
+   * (see `boardCast` in `@shared/pool`).
+   */
+  characters: Character[]
+  /**
+   * The project's family trees (Zyx Plot #86), in `project.views` order. Each
+   * board's `views` is this same list.
+   */
+  views: View[]
   boards: BoardData[]
 }
 
@@ -148,6 +165,8 @@ export interface AppApi {
    */
   addCharacters(root: string, boardId: string, characters: Character[]): Promise<SnapshotReply>
   deleteCharacter(root: string, boardId: string, id: string): Promise<SnapshotReply>
+  /** Zyx Plot #88: fold `dropId` into `keepId` on every board and tree, then delete `dropId`. */
+  mergeCharacters(root: string, keepId: string, dropId: string): Promise<SnapshotReply>
   /**
    * Renames the character's *file* and retargets every relation pointing at the
    * old id in one batch. Ids are otherwise frozen at creation.

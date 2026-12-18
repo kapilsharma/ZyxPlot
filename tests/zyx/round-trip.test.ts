@@ -7,7 +7,7 @@ import { SCHEMA_VERSION } from '@shared/types'
 import type { ProjectSnapshot } from '@shared/ipc'
 import * as zyxRepo from '@main/data/repository'
 import { describeProject, openProject } from '../../src/core/project'
-import { STORYLINE_DIR, exampleProjects, hasStoryLine, walk } from './storyline-examples'
+import { STORYLINE_DIR, exampleProjects, hasStoryLine, storyLineSchema, walk } from './storyline-examples'
 
 /**
  * Compatibility, both ways (guiding decision 1). StoryLine's own code is
@@ -41,15 +41,16 @@ async function saveEverything(root: string, snap: ProjectSnapshot, repo: Repo = 
   const { readNote, writeBoard, writeCharacter, writeColumnGroup, writeNote, writeProject, writeTimelineUnit, writeView } =
     repo
   await writeProject(root, snap.project)
+  // Schema 5 (Zyx Plot #66): the character pool and the trees are the project's.
+  for (const c of snap.characters) await writeCharacter(root, stripDerived(c))
+  for (const v of snap.views) await writeView(root, v)
   for (const b of snap.boards) {
     const id = b.board.id
     await writeBoard(root, b.board)
-    for (const c of b.characters) await writeCharacter(root, id, stripDerived(c))
     for (const u of b.timeline) await writeTimelineUnit(root, id, stripDerived(u))
     for (const g of b.colGroups) await writeColumnGroup(root, id, stripDerived(g))
     // Snapshot notes are metadata only; save the full note, as the editor would.
     for (const n of b.notes) await writeNote(root, id, (await readNote(root, id, n.id)).value)
-    for (const v of b.views) await writeView(root, id, v)
   }
 }
 
@@ -59,7 +60,14 @@ function stripDerived<T extends { hasNote?: boolean }>(entity: T): T {
   return rest as T
 }
 
-describe.skipIf(!hasStoryLine)('round-trip with StoryLine example projects', { timeout: 120_000 }, () => {
+/**
+ * Only meaningful when the StoryLine checkout reads the same schema. Zyx Plot
+ * 2.0 writes schema 5; StoryLine reads it from 3.0 (StoryLine#253). Until then
+ * this is skipped rather than failing on a difference that is expected.
+ */
+const sameSchema = hasStoryLine && storyLineSchema() === SCHEMA_VERSION
+
+describe.skipIf(!sameSchema)('round-trip with StoryLine example projects', { timeout: 120_000 }, () => {
   for (const example of exampleProjects()) {
     const name = example.split(/[\\/]/).pop()
 
@@ -95,6 +103,8 @@ describe.skipIf(!hasStoryLine)('round-trip with StoryLine example projects', { t
       const theirs = await storyLine.loadSnapshot(root)
       const ours = (await openProject(root)).snapshot
       expect(theirs.project).toEqual(ours.project)
+      expect(theirs.characters).toEqual(ours.characters)
+      expect(theirs.views).toEqual(ours.views)
       expect(theirs.boards).toEqual(ours.boards)
     })
   }

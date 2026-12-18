@@ -9,6 +9,9 @@
  */
 import { ipcMain, documentSink } from 'electron'
 import type { Card, Character, ColumnGroup, Note, TimelineUnit, View } from '@shared/types'
+import { withRowGroup } from '@shared/pool'
+import { boardNames, mergeInView, mergeOnBoard, mergeReferences, mergedCharacter, mergedNote, viewNames } from '@shared/merge'
+import { isEmptyEntityBody } from '@shared/entityBody'
 import { defaultView } from '@shared/types'
 import { isManuscriptCard } from '@shared/manuscript'
 import type { DocExportOptions, EntityBodyKind, NewCardInput, SnapshotReply } from '@shared/ipc'
@@ -51,6 +54,7 @@ import {
   noteExists,
   listNotes,
   listTimeline,
+  listViewIds,
   listViews,
   readBoard,
   withDescription,
@@ -90,30 +94,31 @@ export function noteExternalChange(): void {
   invalidateSearchIndex()
 }
 
-// ── Cascade helpers (per board) ────────────────────────────────────────────────
+// ── Cascade helpers ─────────────────────────────────────────────────────────────
 
-/** Remove a deleted character's cards/refs from its board. */
+/** Remove a deleted character's cards/refs from one board. */
 async function purgeCharacterFromBoard(root: string, boardId: string, id: string): Promise<void> {
   const { value: board } = await readBoard(root, boardId)
+  if (!boardNames(board, id)) return
   await writeBoard(root, {
-    ...board,
+    ...withRowGroup(board, id, undefined),
     members: board.members ? board.members.filter((m) => m !== id) : null,
     cards: board.cards.filter((c) => c.rowId !== id),
     rowOrder: board.rowOrder.filter((r) => r !== id),
     rowGroupOrder: board.rowGroupOrder.filter((k) => k !== id),
-    hiddenRows: board.hiddenRows.filter((r) => r !== id)
+    hiddenRows: board.hiddenRows.filter((r) => r !== id),
+    presets: board.presets.map((p) => ({ ...p, hiddenRows: p.hiddenRows.filter((r) => r !== id) }))
   })
 }
 
 /**
- * Drop a deleted character from every tree on the board — membership, stored
+ * Drop a deleted character from every tree in the project — membership, stored
  * position and hidden list. `layoutTree` would ignore the stale ids anyway, but
  * leaving them means the view file slowly fills with references to people who no
  * longer exist, and "+ Add person" counts would drift.
  */
-async function purgeCharacterFromViews(root: string, boardId: string, id: string): Promise<void> {
-  const { value: board } = await readBoard(root, boardId)
-  for (const view of await listViews(root, boardId, board.views)) {
+async function purgeCharacterFromViews(root: string, id: string): Promise<void> {
+  for (const view of await listViews(root)) {
     const inMembers = view.members?.includes(id) ?? false
     const inOverrides = id in (view.overrides ?? {})
     const inHidden = view.hidden.includes(id)
@@ -121,7 +126,7 @@ async function purgeCharacterFromViews(root: string, boardId: string, id: string
 
     const overrides = { ...view.overrides }
     delete overrides[id]
-    await writeView(root, boardId, {
+    await writeView(root, {
       ...view,
       members: view.members ? view.members.filter((m) => m !== id) : null,
       hidden: view.hidden.filter((h) => h !== id),
@@ -130,15 +135,9 @@ async function purgeCharacterFromViews(root: string, boardId: string, id: string
   }
 }
 
-/** Point every tree on the board at a renamed character id. */
-async function retargetCharacterInViews(
-  root: string,
-  boardId: string,
-  oldId: string,
-  newId: string
-): Promise<void> {
-  const { value: board } = await readBoard(root, boardId)
-  for (const view of await listViews(root, boardId, board.views)) {
+/** Point every tree in the project at a renamed character id. */
+async function retargetCharacterInViews(root: string, oldId: string, newId: string): Promise<void> {
+  for (const view of await listViews(root)) {
     const touches =
       view.root === oldId ||
       (view.members?.includes(oldId) ?? false) ||
@@ -153,7 +152,7 @@ async function retargetCharacterInViews(
       delete overrides[oldId]
     }
     const swap = (list: string[]): string[] => list.map((x) => (x === oldId ? newId : x))
-    await writeView(root, boardId, {
+    await writeView(root, {
       ...view,
       root: view.root === oldId ? newId : view.root,
       members: view.members ? swap(view.members) : null,
@@ -225,9 +224,9 @@ async function purgeCardsByNoteUid(root: string, boardId: string, uid: string): 
 }
 
 /**
- * Point the board's own character references at a renamed id. The board file
- * keys rows by character id in four places, and missing any of them silently
- * drops the row's cards and its position in the order.
+ * Point a board's own character references at a renamed id. The board file
+ * keys rows by character id in five places, and missing any of them silently
+ * drops the row's cards, its position in the order, or its group.
  */
 async function retargetCharacterOnBoard(
   root: string,
@@ -236,22 +235,25 @@ async function retargetCharacterOnBoard(
   newId: string
 ): Promise<void> {
   const { value: board } = await readBoard(root, boardId)
+  if (!boardNames(board, oldId)) return
   const swap = (id: string): string => (id === oldId ? newId : id)
+  const group = board.rowGroups?.[oldId]
   await writeBoard(root, {
-    ...board,
+    ...withRowGroup(withRowGroup(board, oldId, undefined), newId, group),
     members: board.members ? board.members.map(swap) : null,
     cards: board.cards.map((c) => (c.rowId === oldId ? { ...c, rowId: newId } : c)),
     rowOrder: board.rowOrder.map(swap),
     rowGroupOrder: board.rowGroupOrder.map(swap),
-    hiddenRows: board.hiddenRows.map(swap)
+    hiddenRows: board.hiddenRows.map(swap),
+    presets: board.presets.map((p) => ({ ...p, hiddenRows: p.hiddenRows.map(swap) }))
   })
 }
 
 // ── Family-tree helpers ───────────────────────────────────────────────────────
 
 /** Write a batch of characters. Used by the relation-fixup helpers. */
-async function writeAll(root: string, boardId: string, characters: Character[]): Promise<void> {
-  for (const c of characters) await writeCharacter(root, boardId, c)
+async function writeAll(root: string, characters: Character[]): Promise<void> {
+  for (const c of characters) await writeCharacter(root, c)
 }
 
 /**
@@ -267,10 +269,10 @@ async function persistFamilyColours(root: string, characters: Character[]): Prom
   if (changed) await writeProject(root, { ...project, families }, mtimeMs)
 }
 
-/** Persist a board's view order (the view tab strip). */
-async function writeViewOrder(root: string, boardId: string, views: string[]): Promise<void> {
-  const { value: board, mtimeMs } = await readBoard(root, boardId)
-  await writeBoard(root, { ...board, views }, mtimeMs)
+/** Persist the trees' tab order: the project's since schema 5 (Zyx Plot #86). */
+async function writeViewOrder(root: string, views: string[]): Promise<void> {
+  const { value: project, mtimeMs } = await readProject(root)
+  await writeProject(root, { ...project, views }, mtimeMs)
 }
 
 // Zyx Plot: the window argument is unused (kept so StoryLine's tests call it unchanged).
@@ -343,11 +345,14 @@ export function registerIpc(_window?: unknown): void {
     return snap(root)
   })
 
-  // ── Characters (per board) ──
+  // ── Characters (the project's pool, schema 5 — Zyx Plot #83) ──
+  //
+  // Every handler still takes the board it was called from: a character's group
+  // (#85) and whether it is a row are that board's. The file itself is the pool's.
   ipcMain.handle(
     'character:save',
     async (_e, root: string, boardId: string, character: Character, addToBoard = false) => {
-      const all = await listCharacters(root, boardId)
+      const all = await listCharacters(root)
       let toSave = character
       if (!character.id) {
         toSave = { ...character, id: uniqueSlug(character.name || 'character', all.map((c) => c.id)) }
@@ -355,18 +360,21 @@ export function registerIpc(_window?: unknown): void {
       // `spouse` is symmetric with no natural owner, so saving one side writes the
       // other. Parents need no such fixup — they live on the child.
       const partners = syncSpouses(all, toSave)
-      await writeCharacter(root, boardId, toSave)
-      await writeAll(root, boardId, partners)
+      await writeCharacter(root, toSave)
+      await writeAll(root, partners)
       await persistFamilyColours(root, [...all.filter((c) => c.id !== toSave.id), toSave])
 
-      // Creating a character does *not* put them on the board — that is the whole
-      // point of opt-in membership. The board's own "+ Row" passes addToBoard,
-      // because a character created there was created to be a row.
-      if (addToBoard && !character.id) {
+      // The group is this board's (#85). Creating a character does *not* put them
+      // on the board — that is the whole point of opt-in membership. The board's
+      // own "+ Row" passes addToBoard, because a character created there was
+      // created to be a row.
+      if (boardId) {
         const { value: board, mtimeMs } = await readBoard(root, boardId)
-        if (board.members && !board.members.includes(toSave.id)) {
-          await writeBoard(root, { ...board, members: [...board.members, toSave.id] }, mtimeMs)
+        let next = withRowGroup(board, toSave.id, character.group)
+        if (addToBoard && !character.id && next.members && !next.members.includes(toSave.id)) {
+          next = { ...next, members: [...next.members, toSave.id] }
         }
+        if (JSON.stringify(next) !== JSON.stringify(board)) await writeBoard(root, next, mtimeMs)
       }
       return snap(root)
     }
@@ -374,13 +382,13 @@ export function registerIpc(_window?: unknown): void {
 
   // "Add multiple characters" (Issue #175): rows already validated by
   // parseCharacterCsv. Family links between them arrive as newRef(i) and get
-  // their real ids here. All of them join the board as rows.
+  // their real ids here. All of them join the pool, and the board as rows.
   ipcMain.handle(
     'character:addMany',
     async (_e, root: string, boardId: string, incoming: Character[]) => {
-      const all = await listCharacters(root, boardId)
+      const all = await listCharacters(root)
       // Re-checked here: the list may have changed since the dialog validated it,
-      // and the rule is all-or-nothing.
+      // and the rule is all-or-nothing. Names are unique across the whole project.
       const names = new Set(all.map((c) => c.name.trim().toLowerCase()))
       for (const c of incoming) {
         if (!c.name.trim()) throw new Error('Every character needs a name.')
@@ -406,67 +414,101 @@ export function registerIpc(_window?: unknown): void {
         return out
       })
 
-      await writeAll(root, boardId, created)
+      await writeAll(root, created)
       // A new character married to an existing one: the existing side gains them too.
       const current = new Map([...all, ...created].map((c) => [c.id, c]))
       for (const c of created) {
         // Compared against a list without `c`, so every spouse it names counts as new.
         const others = [...current.values()].filter((o) => o.id !== c.id)
         const partners = syncSpouses(others, current.get(c.id)!)
-        await writeAll(root, boardId, partners)
+        await writeAll(root, partners)
         for (const p of partners) current.set(p.id, p)
       }
       await persistFamilyColours(root, [...current.values()])
 
       const { value: board, mtimeMs } = await readBoard(root, boardId)
-      if (board.members) {
-        const add = created.map((c) => c.id).filter((id) => !board.members!.includes(id))
-        if (add.length) await writeBoard(root, { ...board, members: [...board.members, ...add] }, mtimeMs)
+      let next = board
+      for (const c of created) if (c.group) next = withRowGroup(next, c.id, c.group)
+      if (next.members) {
+        const add = created.map((c) => c.id).filter((id) => !next.members!.includes(id))
+        if (add.length) next = { ...next, members: [...next.members, ...add] }
       }
+      if (next !== board) await writeBoard(root, next, mtimeMs)
       return snap(root)
     }
   )
 
-  ipcMain.handle('character:delete', async (_e, root: string, boardId: string, id: string) => {
-    const all = await listCharacters(root, boardId)
-    await deleteCharacter(root, boardId, id)
-    await purgeCharacterFromBoard(root, boardId, id)
-    await purgeCharacterFromViews(root, boardId, id)
+  // Delete everywhere (Zyx Plot #84): the file, and the character's cards, rows
+  // and groups on every board, and their place on every tree.
+  ipcMain.handle('character:delete', async (_e, root: string, _boardId: string, id: string) => {
+    const all = await listCharacters(root)
+    await deleteCharacter(root, id)
+    for (const boardId of await listBoardIds(root)) await purgeCharacterFromBoard(root, boardId, id)
+    await purgeCharacterFromViews(root, id)
     // An intentional delete should not leave a ghost node on the tree, so inbound
     // family references are cleared rather than left dangling.
-    await writeAll(root, boardId, clearReferencesTo(all, id))
+    await writeAll(root, clearReferencesTo(all, id))
     return snap(root)
   })
 
   ipcMain.handle(
     'character:rename',
-    async (_e, root: string, boardId: string, oldId: string, newName: string) => {
-      const all = await listCharacters(root, boardId)
+    async (_e, root: string, _boardId: string, oldId: string, newName: string) => {
+      const all = await listCharacters(root)
       const current = all.find((c) => c.id === oldId)
-      if (!current) throw new Error(`No character "${oldId}" on board "${boardId}"`)
+      if (!current) throw new Error(`No character "${oldId}" in this project`)
 
       const newId = uniqueSlug(newName, all.filter((c) => c.id !== oldId).map((c) => c.id))
       if (newId === oldId) {
-        await writeCharacter(root, boardId, { ...current, name: newName })
+        await writeCharacter(root, { ...current, name: newName })
         return snap(root)
       }
 
-      await renameCharacterFile(root, boardId, oldId, newId)
-      await writeCharacter(root, boardId, { ...current, id: newId, name: newName })
-      await writeAll(root, boardId, retargetReferences(all, oldId, newId))
-      await retargetCharacterOnBoard(root, boardId, oldId, newId)
-      await retargetCharacterInViews(root, boardId, oldId, newId)
+      await renameCharacterFile(root, oldId, newId)
+      await writeCharacter(root, { ...current, id: newId, name: newName })
+      await writeAll(root, retargetReferences(all, oldId, newId))
+      for (const boardId of await listBoardIds(root)) await retargetCharacterOnBoard(root, boardId, oldId, newId)
+      await retargetCharacterInViews(root, oldId, newId)
       return snap(root)
     }
   )
 
+  // Merge duplicates (Zyx Plot #88): `drop` folds into `keep` everywhere, then goes.
+  ipcMain.handle('character:merge', async (_e, root: string, keepId: string, dropId: string) => {
+    if (keepId === dropId) throw new Error('Pick two different characters to merge.')
+    const all = await listCharacters(root)
+    const keep = all.find((c) => c.id === keepId)
+    const drop = all.find((c) => c.id === dropId)
+    if (!keep || !drop) throw new Error('One of those characters is no longer in this project.')
+    const [keepBody, dropBody] = await Promise.all([
+      readEntityBody(root, '', 'character', keepId),
+      readEntityBody(root, '', 'character', dropId)
+    ])
+    const merged = mergedCharacter(keep, drop)
+    await writeCharacter(root, merged)
+    if (!isEmptyEntityBody(dropBody)) {
+      await writeEntityBody(root, '', 'character', keepId, mergedNote(keepBody, dropBody, drop.name))
+    }
+    await writeAll(root, mergeReferences(all, keepId, dropId))
+    for (const boardId of await listBoardIds(root)) {
+      const { value: board } = await readBoard(root, boardId)
+      if (boardNames(board, dropId)) await writeBoard(root, mergeOnBoard(board, keepId, dropId))
+    }
+    for (const view of await listViews(root)) {
+      if (viewNames(view, dropId)) await writeView(root, mergeInView(view, keepId, dropId))
+    }
+    await deleteCharacter(root, dropId)
+    await persistFamilyColours(root, [...all.filter((c) => c.id !== keepId && c.id !== dropId), merged])
+    return snap(root)
+  })
+
   ipcMain.handle(
     'character:setChildren',
-    async (_e, root: string, boardId: string, parentId: string, childIds: string[]) => {
-      const all = await listCharacters(root, boardId)
+    async (_e, root: string, _boardId: string, parentId: string, childIds: string[]) => {
+      const all = await listCharacters(root)
       const parent = all.find((c) => c.id === parentId)
-      if (!parent) throw new Error(`No character "${parentId}" on board "${boardId}"`)
-      await writeAll(root, boardId, applyChildren(all, parent, childIds))
+      if (!parent) throw new Error(`No character "${parentId}" in this project`)
+      await writeAll(root, applyChildren(all, parent, childIds))
       return snap(root)
     }
   )
@@ -732,9 +774,13 @@ export function registerIpc(_window?: unknown): void {
     return snap(root)
   })
 
-  // ── Family-tree views (per board) ──
-  ipcMain.handle('view:save', async (_e, root: string, boardId: string, view: View) => {
-    await writeView(root, boardId, view)
+  // ── Family trees (the project's, schema 5 — Zyx Plot #86) ──
+  //
+  // The handlers keep their board argument (the renderer passes the board it is
+  // on), but a tree belongs to the project, its file is `<project>/views/<id>.json`
+  // and its tab order is `project.views`.
+  ipcMain.handle('view:save', async (_e, root: string, _boardId: string, view: View) => {
+    await writeView(root, view)
     return snap(root)
   })
 
@@ -743,13 +789,14 @@ export function registerIpc(_window?: unknown): void {
     async (
       _e,
       root: string,
-      boardId: string,
+      _boardId: string,
       name: string,
       rootCharacterId: string | null,
       mode?: 'freeflow' | 'timeline'
     ) => {
-      const { value: board } = await readBoard(root, boardId)
-      const id = uniqueSlug(name || 'view', board.views)
+      const { value: project } = await readProject(root)
+      const order = project.views ?? []
+      const id = uniqueSlug(name || 'view', [...order, ...(await listViewIds(root))])
       const view: View = {
         ...defaultView(id, name),
         root: rootCharacterId ?? null,
@@ -758,10 +805,10 @@ export function registerIpc(_window?: unknown): void {
       // Seed membership from the filters, so a new tab opens with something on it
       // — but as a *stamped* list, so a character added later doesn't appear on
       // this tree uninvited. `defaultView` can't do this: it has no graph.
-      const graph = buildGraph(await listCharacters(root, boardId))
+      const graph = buildGraph(await listCharacters(root))
       view.members = filterSelection(graph, view)
-      await writeView(root, boardId, view)
-      await writeViewOrder(root, boardId, [...board.views, id])
+      await writeView(root, view)
+      await writeViewOrder(root, [...order, id])
       return snap(root)
     }
   )
@@ -771,18 +818,19 @@ export function registerIpc(_window?: unknown): void {
   // rather than inheriting a pan aimed at someone else's branch.
   ipcMain.handle(
     'view:duplicate',
-    async (_e, root: string, boardId: string, id: string, name: string) => {
-      const { value: board } = await readBoard(root, boardId)
-      const existing = await listViews(root, boardId, board.views)
+    async (_e, root: string, _boardId: string, id: string, name: string) => {
+      const { value: project } = await readProject(root)
+      const order = project.views ?? []
+      const existing = await listViews(root, order)
       const source = existing.find((v) => v.id === id)
-      if (!source) throw new Error(`No view "${id}" on board "${boardId}"`)
+      if (!source) throw new Error(`No family tree "${id}" in this project`)
 
-      const newId = uniqueSlug(name || `${source.name} copy`, board.views)
+      const newId = uniqueSlug(name || `${source.name} copy`, existing.map((v) => v.id))
       // Members come across too, not just the filters: duplicating a curated tree
       // should start from the same people. What is *not* copied is the camera and
       // the arrangement, so the copy opens fitted to itself.
-      const graph = buildGraph(await listCharacters(root, boardId))
-      await writeView(root, boardId, {
+      const graph = buildGraph(await listCharacters(root))
+      await writeView(root, {
         ...defaultView(newId, name),
         members: source.members ? [...source.members] : filterSelection(graph, source),
         root: source.root,
@@ -792,36 +840,37 @@ export function registerIpc(_window?: unknown): void {
         hidden: [...source.hidden],
         showGhosts: source.showGhosts
       })
-      const views = [...board.views]
+      // The order the tabs show: the listed ones, then any others.
+      const views = existing.map((v) => v.id)
       const at = views.indexOf(id)
       views.splice(at === -1 ? views.length : at + 1, 0, newId)
-      await writeViewOrder(root, boardId, views)
+      await writeViewOrder(root, views)
       return snap(root)
     }
   )
 
-  ipcMain.handle('view:rename', async (_e, root: string, boardId: string, id: string, name: string) => {
+  ipcMain.handle('view:rename', async (_e, root: string, _boardId: string, id: string, name: string) => {
     // The file keeps its id; only the label changes. Ids are references.
-    const { value: view, mtimeMs } = await readView(root, boardId, id)
-    await writeView(root, boardId, { ...view, name }, mtimeMs)
+    const { value: view, mtimeMs } = await readView(root, id)
+    await writeView(root, { ...view, name }, mtimeMs)
     return snap(root)
   })
 
-  ipcMain.handle('view:delete', async (_e, root: string, boardId: string, id: string) => {
-    await deleteView(root, boardId, id)
-    const { value: board } = await readBoard(root, boardId)
-    await writeViewOrder(root, boardId, board.views.filter((v) => v !== id))
+  ipcMain.handle('view:delete', async (_e, root: string, _boardId: string, id: string) => {
+    await deleteView(root, id)
+    const { value: project } = await readProject(root)
+    await writeViewOrder(root, (project.views ?? []).filter((v) => v !== id))
     return snap(root)
   })
 
-  ipcMain.handle('view:reorder', async (_e, root: string, boardId: string, orderedIds: string[]) => {
-    const { value: board } = await readBoard(root, boardId)
-    const known = new Set(board.views)
-    // Keep only real view ids in the requested order, then append any the caller
-    // omitted so no view is ever dropped from the strip.
-    const next = orderedIds.filter((v) => known.has(v))
-    for (const v of board.views) if (!next.includes(v)) next.push(v)
-    await writeViewOrder(root, boardId, next)
+  ipcMain.handle('view:reorder', async (_e, root: string, _boardId: string, orderedIds: string[]) => {
+    const { value: project } = await readProject(root)
+    const known = (await listViews(root, project.views ?? [])).map((v) => v.id)
+    // Keep only real tree ids in the requested order, then append any the caller
+    // omitted so no tree is ever dropped from the strip.
+    const next = orderedIds.filter((v) => known.includes(v))
+    for (const v of known) if (!next.includes(v)) next.push(v)
+    await writeViewOrder(root, next)
     return snap(root)
   })
 
@@ -893,8 +942,9 @@ export function registerIpc(_window?: unknown): void {
     return ref
   })
 
-  ipcMain.handle('asset:listImages', async (_e, root: string, boardId: string) =>
-    (await listAssets(root, boardId)).filter(isImageAsset)
+  // One assets folder for the whole project since schema 5 (Zyx Plot #87).
+  ipcMain.handle('asset:listImages', async (_e, root: string, _boardId: string) =>
+    (await listAssets(root)).filter(isImageAsset)
   )
 
   // Zyx Plot: `asset:pick` (an OS file dialog) and `static:export` are not

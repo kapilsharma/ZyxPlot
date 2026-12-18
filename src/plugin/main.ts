@@ -3,6 +3,8 @@ import type { ChangeType } from '@shared/changes'
 import { setIo } from '@main/data/io'
 import { setYaml } from '@main/data/frontmatter'
 import { createProject } from '@main/projectService'
+import { migrateIfNeeded } from '@main/data/migrate'
+import { askUpgrade, UpgradeReportModal } from './upgrade'
 import { isProject } from '@main/data/repository'
 import { classify, hidden } from '@main/data/watcher'
 import { basename, dirname, normalize } from '@main/data/paths'
@@ -157,6 +159,14 @@ export default class ZyxPlotPlugin extends Plugin {
       try {
         if (!(await isProject(root))) throw new Error(`"${rootLabel(root)}" is not a Zyx Plot project (no project.json).`)
         const version = await readSchemaVersion(root)
+        // An older format is upgraded only when the author says so (#82): after it,
+        // Zyx Plot 1.x opens the project read-only.
+        if (version < SCHEMA_VERSION) {
+          if (!(await askUpgrade(this.app, root, version))) return null
+          const report = await migrateIfNeeded(root)
+          if (report && report.renames.length > 0) new UpgradeReportModal(this.app, root, report).open()
+          else new Notice(`Upgraded "${rootLabel(root)}" to the Zyx Plot 2 format.`)
+        }
         const store = new ProjectStore(root, version > SCHEMA_VERSION)
         await store.open()
         this.calendarNotice(await store.loadCalendars())
@@ -495,6 +505,12 @@ export default class ZyxPlotPlugin extends Plugin {
       }
       // A folder under boards/ changing can add or remove many entities at once:
       // report it as its board going away, so the store reloads in full (StoryLine's folderBoard rule).
+      // So does the project's characters or trees folder as a whole (schema 5).
+      if (rel === 'characters' || rel === 'views') {
+        noteExternalChange()
+        store.externalChange({ kind: 'board', id: '*', boardId: '*', type: 'unlink' })
+        return
+      }
       const parts = rel.split('/')
       if (parts[0] === 'boards' && parts.length >= 2 && parts.length <= 3 && !parts[1].startsWith('.')) {
         noteExternalChange()
