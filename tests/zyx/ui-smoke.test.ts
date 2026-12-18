@@ -21,6 +21,7 @@ import { BoardView } from '../../src/plugin/board/boardView'
 import { installDomHelpers } from './obsidian-stub'
 import { loadSettings } from '../../src/plugin/settings'
 import { groupDates } from '../../src/core/columnDates'
+import { words } from '../../src/plugin/words'
 import { Menu } from 'obsidian'
 import { EXAMPLES_DIR, hasStoryLine } from './storyline-examples'
 
@@ -50,6 +51,7 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
     settings: () => DEFAULT_SETTINGS,
     statuses: () => cardStatuses(store.snapshot!.project),
     manuscriptLevel: () => manuscriptLevel(store.snapshot!.project),
+    words: () => words(store.snapshot!.project),
     saveBoard: (b) => void store.mutate((r) => api.saveBoard(r, b)),
     createCard: (input) => store.mutate((r) => api.createCard(r, input)),
     updateCard: (boardId, card) => void store.mutate((r) => api.updateCard(r, boardId, card)),

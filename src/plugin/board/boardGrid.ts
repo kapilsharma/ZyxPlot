@@ -44,6 +44,7 @@ import { withCalendarRowsHidden } from '../../core/calendarLayout'
 import { positionedBar, resizedBar, snapPercent } from '../../core/barInsets'
 import { dependsLines, resolveDependsOn, type DependsLine } from '../../core/dependsOn'
 import { anyColumnDated, columnSpans, groupDates, unitDates, type ColumnSpan } from '../../core/columnDates'
+import { lower, type Words } from '../words'
 
 /**
  * The plot grid: a port of StoryLine's BoardGrid.tsx to plain TypeScript.
@@ -96,6 +97,8 @@ export interface GridHost {
   settings(): AppSettings & { progressBarHeight?: number }
   statuses(): CardStatus[]
   manuscriptLevel(): number | null
+  /** What the project calls rows and columns (#94). */
+  words(): Words
   saveBoard(board: Board): void
   createCard(input: NewCardInput): Promise<void>
   updateCard(boardId: string, card: Card): void
@@ -559,9 +562,10 @@ export class BoardGrid {
     if (cols.slots.length === 0 || rows.lines.length === 0) {
       scroll.empty()
       this.gridEl = null
+      const w = this.host.words()
       scroll.createEl('p', {
         cls: 'muted placeholder',
-        text: 'Add at least one column (timeline unit) and one row (character) to start plotting.'
+        text: `Add at least one column (${lower(w.col)}) and one row (${lower(w.row)}) to start plotting.`
       })
       return
     }

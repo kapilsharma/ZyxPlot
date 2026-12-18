@@ -336,7 +336,7 @@ export default class ZyxPlotPlugin extends Plugin {
     })
     this.addCommand({ id: 'copy-project-link', name: 'Copy link to the open project', callback: withProject((root) => void this.links.copyUri(root)) })
     this.addCommand({ id: 'show-board', name: 'Show board', callback: withProject((root) => void this.openView(BOARD_VIEW, root)) })
-    this.addCommand({ id: 'show-characters', name: 'Show characters', callback: withProject((root) => void this.openView(CHARACTERS_VIEW, root)) })
+    this.addCommand({ id: 'show-characters', name: 'Show rows (characters)', callback: withProject((root) => void this.openView(CHARACTERS_VIEW, root)) })
     this.addCommand({ id: 'show-timeline', name: 'Show timeline (columns)', callback: withProject((root) => void this.openView(TIMELINE_VIEW, root)) })
     this.addCommand({ id: 'show-family', name: 'Show family tree', callback: withProject((root) => void this.openView(FAMILY_VIEW, root)) })
     // New tab, popup or side tab, without going to Settings (#9, #47). No default
@@ -391,7 +391,7 @@ export default class ZyxPlotPlugin extends Plugin {
       const c = this.context()
       if (c) this.forms.timeline(c.store, c.boardId, null)
     })
-    board('add-characters', 'Add multiple characters (paste)…', () => {
+    board('add-characters', 'Add multiple rows (paste)…', () => {
       const c = this.context()
       if (c) this.forms.addCharacters(c.store, c.boardId)
     })

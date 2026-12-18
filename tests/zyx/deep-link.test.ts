@@ -172,7 +172,7 @@ describe('finding what a link names (#36)', () => {
       missing: 'No card "Nope" on board "Act One".'
     })
     expect(resolveLink(boards, link('Act One', { kind: null, name: 'Nope' })).missing).toBe(
-      'No card, chapter or character "Nope" on board "Act One".'
+      'No card, column or row "Nope" on board "Act One".'
     )
   })
 })

@@ -49,6 +49,8 @@ export interface ShowContext {
    * or character rows useful. Hiding plot rows leaves calendar rows be.
    */
   hasPlotRows: boolean
+  /** The project's Row label (#94), naming the non-plot rows; "Character" when absent. */
+  rowWord?: string
   readOnly: boolean
 }
 
@@ -66,7 +68,7 @@ export function showSections(ctx: ShowContext): ShowSection[] {
   if (ctx.hasManuscript) rows.push({ key: 'manuscriptRow', label: 'Manuscript row', shown: !board.hideManuscriptRow, disabled: readOnly })
   if (ctx.hasPlotRows) {
     rows.push({ key: 'plotRows', label: 'Plot rows', shown: !board.hidePlotRows, disabled: readOnly })
-    rows.push({ key: 'characterRows', label: 'Character rows', shown: !board.hideCharacterRows, disabled: readOnly })
+    rows.push({ key: 'characterRows', label: `${ctx.rowWord ?? 'Character'} rows`, shown: !board.hideCharacterRows, disabled: readOnly })
   }
   return [
     { label: 'Timeline band', items: band },

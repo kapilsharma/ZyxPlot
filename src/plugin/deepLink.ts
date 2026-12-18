@@ -182,7 +182,7 @@ export function resolveLink(boards: readonly BoardData[], link: DeepLink): Resol
     const item = FINDERS[k](data, name)
     if (item) return { boardId, item, heading: link.heading, missing: null }
   }
-  const what = kind ?? 'card, chapter or character'
+  const what = kind ?? 'card, column or row'
   return { boardId, item: null, heading: '', missing: `No ${what} "${name}" on board "${data.board.name}".` }
 }
 

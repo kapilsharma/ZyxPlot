@@ -18,12 +18,13 @@ import { ProjectView } from './projectView'
 import { addLinkItems } from '../ui/linkMenu'
 import { addBoardMember, removeBoardMember } from '@renderer/components/board/grid-utils'
 import { deleteEverywhereMessage, isMember, removeBlocked } from '../membership'
+import { lower, words, type Words } from '../words'
 
 export const CHARACTERS_VIEW = 'zyx-plot-characters'
 
 type Where = 'all' | 'board' | 'tree' | 'reference'
-const FILTERS: { key: Where; label: string; hint: string }[] = [
-  { key: 'all', label: 'Whole project', hint: 'Every character in the project' },
+const whereFilters = (w: Words): { key: Where; label: string; hint: string }[] => [
+  { key: 'all', label: 'Whole project', hint: `Every ${lower(w.row)} in the project` },
   { key: 'board', label: 'On this board', hint: 'Rows on this board' },
   { key: 'tree', label: 'On a tree', hint: 'On at least one family tree' },
   { key: 'reference', label: 'Reference', hint: 'Neither on the board nor on a tree' }
@@ -31,9 +32,9 @@ const FILTERS: { key: Where; label: string; hint: string }[] = [
 
 /** #60: which kind of row: people, planning threads, or calendar rows (periods). */
 type Kind = 'any' | 'character' | 'plot' | 'calendar'
-const KINDS: { key: Kind; label: string; hint: string }[] = [
-  { key: 'any', label: 'Every kind', hint: 'Characters, plot rows and calendar rows' },
-  { key: 'character', label: 'Characters', hint: 'Rows that are people' },
+const kindFilters = (w: Words): { key: Kind; label: string; hint: string }[] => [
+  { key: 'any', label: 'Every kind', hint: `${w.rows}, plot rows and calendar rows` },
+  { key: 'character', label: w.rows, hint: 'Rows that aren’t plot or calendar rows' },
   { key: 'plot', label: 'Plot', hint: 'Planning threads' },
   { key: 'calendar', label: 'Calendar', hint: 'Calendar rows: eras, books, wars' }
 ]
@@ -46,8 +47,14 @@ const kindOf = (c: Character): Exclude<Kind, 'any'> => (isCalendarRow(c) ? 'cale
  * the right, beside this one.
  */
 export class CharactersView extends ProjectView {
-  protected readonly title = 'characters'
+  /** The tab's name: the project's Row label, plural (#94). */
+  protected get title(): string {
+    return lower(this.words().rows)
+  }
   protected readonly navTab = 'characters' as const
+  private words(): Words {
+    return words(this.store?.snapshot?.project)
+  }
   private query = ''
   private where: Where = 'all'
   private kind: Kind = 'any'
@@ -117,7 +124,7 @@ export class CharactersView extends ProjectView {
     const editing = this.creating || selected !== null
     if (!editing) {
       this.form = null
-      formCol.createEl('p', { cls: 'muted', text: 'Select a character or add a new one.' })
+      formCol.createEl('p', { cls: 'muted', text: `Select a ${lower(this.words().row)} or add a new one.` })
     } else {
       const key = `${data.board.id}:${this.creating ? 'new' : selected!.id}`
       if (this.form?.key !== key) {
@@ -146,6 +153,7 @@ export class CharactersView extends ProjectView {
     const characters = data.characters
     const ro = store.readOnly
     const word = store.snapshot ? rowLabel(store.snapshot.project) : 'Character'
+    const w = words(store.snapshot?.project)
     const onBoard = new Set(boardMembers(data.board, characters).map((c) => c.id))
     const onTree = new Set<string>()
     const graph = buildGraph(characters)
@@ -172,7 +180,7 @@ export class CharactersView extends ProjectView {
     const search = list.createEl('input', { cls: 'search', attr: { type: 'search', placeholder: `Search ${pluralize(word).toLowerCase()}…` } })
     search.value = this.query
     const chips = list.createDiv({ cls: 'tag-filter' })
-    for (const f of FILTERS) {
+    for (const f of whereFilters(words(store.snapshot?.project))) {
       chips.append(
         el('button', {
           cls: ['tag-chip', this.where === f.key && 'is-active'],
@@ -192,7 +200,7 @@ export class CharactersView extends ProjectView {
     if (mixed) {
       const kinds = list.createDiv({ cls: 'tag-filter' })
       const kindCount = (k: Kind): number => (k === 'any' ? characters.length : characters.filter((c) => kindOf(c) === k).length)
-      for (const k of KINDS) {
+      for (const k of kindFilters(words(store.snapshot?.project))) {
         kinds.append(
           el('button', {
             cls: ['tag-chip', this.kind === k.key && 'is-active'],
@@ -226,7 +234,7 @@ export class CharactersView extends ProjectView {
         ul.append(
           el('p', {
             cls: 'muted',
-            text: characters.length === 0 ? 'No characters yet.' : this.where === 'reference' ? 'Every character is on the board or a tree.' : 'No character matches this filter.'
+            text: characters.length === 0 ? `No ${lower(w.rows)} yet.` : this.where === 'reference' ? `Every ${lower(w.row)} is on the board or a tree.` : `No ${lower(w.row)} matches this filter.`
           })
         )
         return
@@ -315,7 +323,7 @@ export class CharactersView extends ProjectView {
     if (others.length === 0) return
     new PickCharacterModal(this.app, others, `Merge ${drop.name} into…`, (keep) => {
       void confirmAction(this.app, {
-        title: 'Merge characters',
+        title: `Merge ${lower(this.words().rows)}`,
         message:
           `Merge “${drop.name}” into “${keep.name}”?\n\n` +
           `${keep.name} keeps their id and fields; a field they leave empty is filled from ${drop.name}. ` +

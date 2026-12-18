@@ -5,6 +5,7 @@ import { PROGRESS_STEPS } from '@shared/cardProgress'
 import { FILTER_NONE, boardMembers } from '@renderer/components/board/grid-utils'
 import { el } from '../ui/dom'
 import type { BoardUi } from './boardUi'
+import { words as wordsOf, type Words } from '../words'
 
 /**
  * The filter bar below the board tabs (StoryLine #140, #182): checkbox
@@ -136,7 +137,7 @@ function multiSelect(
   return root
 }
 
-export function renderFilterBar(parent: HTMLElement, data: BoardData, statuses: CardStatus[], ui: BoardUi): void {
+export function renderFilterBar(parent: HTMLElement, data: BoardData, statuses: CardStatus[], ui: BoardUi, words: Words = wordsOf(null)): void {
   const bar = parent.createDiv({ cls: 'board-filter-bar' })
   bar.createSpan({ cls: 'muted', text: 'Show:' })
 
@@ -167,8 +168,8 @@ export function renderFilterBar(parent: HTMLElement, data: BoardData, statuses: 
   const statusIds = [...statuses.map((st) => st.id), FILTER_NONE]
   const hasCards = data.board.cards.length > 0
 
-  if (charIds.length > 0) bar.append(multiSelect(ui, 'Characters', charSections, charIds, ui.rowFilter, (n) => (ui.rowFilter = n)))
-  if (colIds.length > 0) bar.append(multiSelect(ui, 'Scenes', colSections, colIds, ui.colFilter, (n) => (ui.colFilter = n)))
+  if (charIds.length > 0) bar.append(multiSelect(ui, words.rows, charSections, charIds, ui.rowFilter, (n) => (ui.rowFilter = n)))
+  if (colIds.length > 0) bar.append(multiSelect(ui, words.cols, colSections, colIds, ui.colFilter, (n) => (ui.colFilter = n)))
   if (hasCards) {
     bar.append(multiSelect(ui, 'Status', statusSections, statusIds, ui.statusFilter, (n) => (ui.statusFilter = n)))
     bar.append(multiSelect(ui, '% complete', PROGRESS_SECTIONS, PROGRESS_IDS, ui.progressFilter, (n) => (ui.progressFilter = n)))
