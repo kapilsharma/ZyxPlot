@@ -1,9 +1,9 @@
-import { App, Modal, Setting } from 'obsidian'
+import { App, Modal, Notice, Setting, setIcon } from 'obsidian'
 import { convertAll, parseYear, storeGregorian, type Calendar } from '../../core/calendars'
 
 /**
  * "Convert a date" (#58): type a year in Gregorian or any of the project's
- * calendars, see it in all of them. Nothing is saved.
+ * calendars, see it in all of them, and copy any of them (#91). Nothing is saved.
  */
 export class ConvertDateModal extends Modal {
   constructor(
@@ -51,6 +51,8 @@ export class ConvertDateModal extends Modal {
       const tr = table.createEl('tr')
       tr.createEl('th', { text: row.name })
       tr.createEl('td', { text: row.text ?? 'before its year 1' })
+      const copyCell = tr.createEl('td', { cls: 'zyx-convert-copy' })
+      if (row.text !== null) copyButton(copyCell, row.text)
     }
     el.createDiv({ cls: 'zyx-convert-note', text: `Saved in a note as: ${storeGregorian(astro, approx)}` })
     if (rounded) el.createDiv({ cls: 'zyx-convert-note', text: 'That falls between two Earth years, so it was rounded to the nearest one.' })
@@ -59,4 +61,16 @@ export class ConvertDateModal extends Modal {
   override onClose(): void {
     this.contentEl.empty()
   }
+}
+
+/** A small button that copies `text`, the year as its row shows it (#91). */
+function copyButton(parent: HTMLElement, text: string): void {
+  const button = parent.createEl('button', { cls: 'clickable-icon', attr: { 'aria-label': `Copy ${text}` } })
+  setIcon(button, 'copy')
+  button.addEventListener('click', () => {
+    navigator.clipboard.writeText(text).then(
+      () => new Notice(`Copied ${text}.`),
+      () => new Notice('Could not copy the year.')
+    )
+  })
 }
