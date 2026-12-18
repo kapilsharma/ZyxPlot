@@ -44,6 +44,7 @@ Keep the board short and high level, and put the details in the note. Because ca
 
 - Edit a character's properties in a form, and add your own properties.
 - Keep notes about the character next to the form.
+- Characters belong to the project, so one character can be a row on several boards (books of a series, say) without being typed twice. Each board picks its own rows: **Add to this board** and **Remove from this board** (allowed once the row has no cards there). A row's group is set per board. **Delete everywhere** removes a character from the whole project, and **Merge into…** folds a duplicate into the character you keep.
 
 ### Family tree
 
@@ -73,7 +74,7 @@ Each project has its own settings (above): column levels, row labels, card statu
 
 ## Status
 
-**Early but working (version 1).** Boards, cards, filters, presets, revision mode, the Manuscript and plot rows, Characters, Chapters, family trees, Markdown export and spreadsheet export (Excel and CSV) all work. It has not yet had much real-world use, so keep a backup of projects you care about.
+**Early but working (version 2).** Boards, cards, filters, presets, revision mode, the Manuscript and plot rows, Characters, Chapters, family trees, Markdown export and spreadsheet export (Excel and CSV) all work. It has not yet had much real-world use, so keep a backup of projects you care about.
 
 ### Good to know
 - **Notes are ordinary Obsidian notes:** search, backlinks, graph and other plugins work on them.
@@ -87,9 +88,16 @@ Each project has its own settings (above): column levels, row labels, card statu
   editor, Markdown rendering and popups.
 - **Newer projects open read-only.** A project saved by a newer version of the file format opens
   read-only until you update Zyx Plot.
+- **Upgrading from Zyx Plot 1.x.** Zyx Plot 2 keeps characters, family trees and pictures at
+  project level instead of in each board. The first time you open a project made with 1.x, it asks
+  before upgrading it and saves a backup first (`.zn-story-line-backup-v4` in the project folder).
+  If two boards had a character with the same name, the later one is renamed (nothing is merged):
+  check the list it shows, and use **Merge into…** in the Characters tab for real duplicates.
+  After the upgrade, Zyx Plot 1.x opens the project read-only, so update Zyx Plot on every
+  device that syncs the vault.
 - **Vault files:** Zyx Plot lists the vault's files only to find project folders (folders with a
   `project.json`) for **Open project**, and folders for **Create project**. It reads and writes
-  only inside project folders (pictures pasted into a project note go to the board's `assets`
+  only inside project folders (pictures pasted into a project note go to the project's `assets`
   folder there), plus two kinds of file beside a project folder:
   - its `.zyxp` link file;
   - exports you ask for (Markdown and Excel).
@@ -99,7 +107,7 @@ Each project has its own settings (above): column levels, row labels, card statu
   - **Copy path**;
   - **Copy web link**.
 
-  It reads only pictures you paste into a project note, to save them in the board's assets folder.
+  It reads only pictures you paste into a project note, to save them in the project's assets folder.
   It never reads the clipboard on its own.
 - **Known limits:** not yet tested on very large projects.
 

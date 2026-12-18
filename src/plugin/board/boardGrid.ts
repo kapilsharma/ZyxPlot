@@ -33,6 +33,7 @@ import { hideCardHoverTip, showCardHoverTip } from '../ui/hoverTip'
 import type { BoardUi } from './boardUi'
 import { offsets, slotSizes, swapStyle } from './swap'
 import { movedCard, movedRow } from './moves'
+import { removeBlocked } from '../membership'
 import { CARD_COLOR_NAMES, normalizeCardColor, parseCardColor, solidColors, textOn } from '../cardColor'
 import { colorTitle } from '../ui/colorSwatch'
 import type { LinkTarget } from '../deepLink'
@@ -1794,17 +1795,12 @@ export class BoardGrid {
         .setTitle('Remove from this board')
         .setIcon('user-minus')
         .setWarning(true)
-        .onClick(async () => {
-          const hasCards = this.board.cards.some((c) => c.rowId === char.id)
-          const ok =
-            !hasCards ||
-            (await this.host.confirm({
-              title: 'Remove from this board',
-              message: `Take ${char.name} off this board? They stay in the project and on the family tree, but their cards on this board are removed.`,
-              cta: 'Remove',
-              danger: true
-            }))
-          if (ok) this.save(removeBoardMember(this.board, this.data!.characters, char.id))
+        .onClick(() => {
+          // #84: a row with cards is not taken off; the author moves or deletes them
+          // first, so no scene goes by accident. The character stays in the project.
+          const blocked = removeBlocked(this.board, char)
+          if (blocked) new Notice(blocked, 8000)
+          else this.save(removeBoardMember(this.board, this.data!.characters, char.id))
         })
     )
     menu.showAtMouseEvent(e)

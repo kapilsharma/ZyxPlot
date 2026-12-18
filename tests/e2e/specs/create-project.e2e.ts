@@ -21,7 +21,7 @@ describe('Create project', function () {
       timeoutMsg: 'project.json was not written'
     })
     const project = JSON.parse((await readVaultFile('New Story/project.json'))!)
-    expect(project.schemaVersion).toBe(4)
+    expect(project.schemaVersion).toBe(5)
   })
 
   it('opens the new project on its board', async function () {

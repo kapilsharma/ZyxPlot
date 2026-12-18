@@ -142,13 +142,13 @@ describe('Swapping rows and columns', function () {
   })
 
   it('makes a chapter row tall enough for an image card, and shows the image (#43)', async function () {
-    // A small picture in the board's assets, set on the first chapter's card.
+    // A small picture in the project's assets (one folder since schema 5), set on the first chapter's card.
     await browser.executeObsidian(async ({ app }) => {
       const png = Uint8Array.from(
         atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='),
         (c) => c.charCodeAt(0)
       )
-      const dir = 'Dracula/boards/dracula/assets'
+      const dir = 'Dracula/assets'
       if (!(await app.vault.adapter.exists(dir))) await app.vault.createFolder(dir)
       await app.vault.createBinary(`${dir}/e2e.png`, png.buffer)
       const note = app.vault.getFileByPath('Dracula/boards/dracula/notes/leaves-the-west-behind.md')!

@@ -4,7 +4,6 @@ type: character
 name: Arthur Holmwood
 colour: '#C79A2E'
 role: Lord Godalming after his father dies
-group: The Hunters
 gender: male
 ---
 

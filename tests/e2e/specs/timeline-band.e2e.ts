@@ -82,7 +82,7 @@ const bandState = (): Promise<{ bandRows: number[]; otherRows: number[]; msRow: 
 describe('Timeline band', function () {
   before(async function () {
     await freshStart()
-    await addLines(`${BOARD}/characters/the-three-women.md`, 'rowKind: plot\ncalendarRow: true')
+    await addLines(`${PROJECT}/characters/the-three-women.md`, 'rowKind: plot\ncalendarRow: true')
     await openBoard()
   })
 

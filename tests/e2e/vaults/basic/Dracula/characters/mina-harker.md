@@ -4,7 +4,6 @@ type: character
 name: Mina Harker
 colour: '#1F9D8F'
 role: Assistant schoolmistress
-group: The Hunters
 family: Harker
 maidenName: Murray
 gender: female

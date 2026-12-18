@@ -5,6 +5,9 @@ import { basename, join } from './paths'
 import { parseFrontmatter, serializeFrontmatter } from './frontmatter'
 import { uniqueNoteUid } from './uid'
 import { uniqueSlug } from './slug'
+import { finishV5Cleanup, migrateV4toV5, type MigrationReport } from './migrateV5'
+
+export type { MigrationReport, MigrationRename } from './migrateV5'
 
 /**
  * Schema migrations over the on-disk project. Runs on open when the stamped
@@ -61,13 +64,17 @@ export async function needsMigration(root: string): Promise<boolean> {
   return version < SCHEMA_VERSION
 }
 
-export async function migrateIfNeeded(root: string): Promise<void> {
+/**
+ * Bring the project on disk up to {@link SCHEMA_VERSION}. Returns what the
+ * schema 5 step renamed (Zyx Plot #82), or null when nothing was migrated.
+ */
+export async function migrateIfNeeded(root: string): Promise<MigrationReport | null> {
   const projectPath = join(root, 'project.json')
   let project: Record<string, unknown>
   try {
     project = await readJson(projectPath)
   } catch {
-    return // not a readable project — loadSnapshot will surface the error
+    return null // not a readable project — loadSnapshot will surface the error
   }
   // Zyx Plot: no `as number`, as above.
   let version = typeof project.schemaVersion === 'number' ? project.schemaVersion : 1
@@ -84,7 +91,15 @@ export async function migrateIfNeeded(root: string): Promise<void> {
   }
   if (version < 4) {
     await migrateV3toV4(root, project)
+    project = await readJson(projectPath)
+    version = 4
   }
+  if (version < 5) {
+    return migrateV4toV5(root, project)
+  }
+  // A schema 5 run that stopped before removing the old board folders.
+  await finishV5Cleanup(root)
+  return null
 }
 
 /**

@@ -6,8 +6,11 @@ import type { BoardData, ProjectSnapshot } from '@shared/ipc'
 import type { ProjectChange } from '@shared/changes'
 import type { PatchOp, ProjectPatch } from '@shared/patch'
 import { buildGraph } from '@shared/graph'
+import { boardCast } from '@shared/pool'
+import type { Character, View } from '@shared/types'
 import {
   ensureBoardDirs,
+  ensureProjectDirs,
   isProject,
   listBoardIds,
   listCharacters,
@@ -81,6 +84,7 @@ export async function createProject(dir: string): Promise<ProjectSnapshot> {
   }
 
   await ensureBoardDirs(dir, 'main')
+  await ensureProjectDirs(dir)
   await writeBoard(dir, defaultBoard())
 
   const project: Project = {
@@ -97,21 +101,24 @@ export async function createProject(dir: string): Promise<ProjectSnapshot> {
   return loadSnapshot(dir)
 }
 
-/** Read a single board plus the entities it owns. */
-async function loadBoardData(root: string, boardId: string): Promise<BoardData> {
-  const [{ value: board }, characters, timeline, colGroups, notes] = await Promise.all([
+/**
+ * Read a single board plus the entities it owns. The characters and trees are
+ * the project's (schema 5): the pool comes in with this board's groups applied.
+ */
+async function loadBoardData(
+  root: string,
+  boardId: string,
+  pool: Character[],
+  views: View[],
+  problems: BoardData['problems']
+): Promise<BoardData> {
+  const [{ value: board }, timeline, colGroups, notes] = await Promise.all([
     readBoard(root, boardId),
-    listCharacters(root, boardId),
     listTimeline(root, boardId),
     listColumnGroups(root, boardId),
     listNoteMetas(root, boardId)
   ])
-  const views = await listViews(root, boardId, board.views)
-  // Family-graph problems (dangling parents, cycles, one-sided spouses) are
-  // computed here rather than in the renderer so the same list is available to a
-  // static export, which never runs the loader.
-  const { problems } = buildGraph(characters)
-  return { board, characters, timeline, colGroups, notes, views, problems }
+  return { board, characters: boardCast(pool, board), timeline, colGroups, notes, views, problems }
 }
 
 /**
@@ -134,7 +141,12 @@ export async function loadSnapshot(root: string, stampLastOpened = false): Promi
   const ordered = project.boards.filter((id) => onDisk.includes(id))
   const extra = onDisk.filter((id) => !ordered.includes(id))
   const boardIds = [...ordered, ...extra]
-  const boards = await Promise.all(boardIds.map((id) => loadBoardData(root, id)))
+  const [characters, views] = await Promise.all([listCharacters(root), listViews(root, project.views ?? [])])
+  // Family-graph problems (dangling parents, cycles, one-sided spouses) are
+  // computed here rather than in the renderer so the same list is available to a
+  // static export, which never runs the loader. One pool, so one list for all boards.
+  const { problems } = buildGraph(characters)
+  const boards = await Promise.all(boardIds.map((id) => loadBoardData(root, id, characters, views, problems)))
 
   openRoot = root
 
@@ -147,7 +159,7 @@ export async function loadSnapshot(root: string, stampLastOpened = false): Promi
     }
   }
 
-  return { root, project, boards }
+  return { root, project, characters, views, boards }
 }
 
 /** True for a "the file is simply gone" error — the file was read after a delete. */
@@ -172,6 +184,19 @@ async function loadOp(root: string, change: ProjectChange): Promise<PatchOp | nu
       throw err
     }
   }
+  // The pool and the trees are the project's (schema 5): no board.
+  if (kind === 'character' || kind === 'view') {
+    if (type === 'unlink') return { target: kind, id, value: null }
+    try {
+      return kind === 'character'
+        ? { target: 'character', id, value: (await readCharacter(root, id)).value }
+        : { target: 'view', id, value: (await readView(root, id)).value }
+    } catch (err) {
+      if (isMissing(err)) return { target: kind, id, value: null }
+      throw err
+    }
+  }
+
   if (!boardId) return null
 
   if (kind === 'board') {
@@ -188,16 +213,12 @@ async function loadOp(root: string, change: ProjectChange): Promise<PatchOp | nu
 
   try {
     switch (kind) {
-      case 'character':
-        return { target: 'character', boardId, id, value: (await readCharacter(root, boardId, id)).value }
       case 'timeline':
         return { target: 'timeline', boardId, id, value: (await readTimelineUnit(root, boardId, id)).value }
       case 'colgroup':
         return { target: 'colgroup', boardId, id, value: (await readColumnGroup(root, boardId, id)).value }
       case 'note':
         return { target: 'note', boardId, id, value: await readNoteMeta(root, boardId, id) }
-      case 'view':
-        return { target: 'view', boardId, id, value: (await readView(root, boardId, id)).value }
     }
   } catch (err) {
     // Added/changed then gone (a quick create-delete) — drop it, same as unlink.

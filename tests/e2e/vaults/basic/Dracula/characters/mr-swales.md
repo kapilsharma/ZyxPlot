@@ -5,7 +5,6 @@ name: Mr Swales
 colour: '#7A7A6E'
 role: Whitby fisherman
 age: 100
-group: Whitby
 gender: male
 died: '1893-08-11'
 ---

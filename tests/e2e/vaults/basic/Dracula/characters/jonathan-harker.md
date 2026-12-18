@@ -4,7 +4,6 @@ type: character
 name: Jonathan Harker
 colour: '#2F6FB5'
 role: Solicitor
-group: The Hunters
 family: Harker
 gender: male
 spouse:

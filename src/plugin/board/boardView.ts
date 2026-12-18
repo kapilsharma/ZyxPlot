@@ -860,7 +860,8 @@ export class BoardView extends ItemView {
         })
       },
       copyLink: (boardId, target, how) => this.store && void this.plugin.links.copyLink(this.store.root, boardId, target, how),
-      resolveAsset: (boardId, src) => this.app.vault.adapter.getResourcePath(join(this.root ?? '', 'boards', boardId, src)),
+      // `assets/<file>` is the project's assets folder since schema 5 (#87).
+      resolveAsset: (_boardId, src) => this.app.vault.adapter.getResourcePath(join(this.root ?? '', src)),
       askText: (opts) => askText(this.app, opts),
       confirm: (opts) => confirmAction(this.app, opts)
     }

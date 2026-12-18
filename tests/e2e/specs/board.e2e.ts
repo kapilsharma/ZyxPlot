@@ -71,7 +71,7 @@ describe('Board', function () {
     await browser.executeObsidian(async ({ app }, path) => {
       const file = app.vault.getFileByPath(path)!
       await app.vault.process(file, (text) => text.replace('name: Jonathan Harker', 'name: Jonathan Harker Renamed'))
-    }, `${PROJECT}/boards/dracula/characters/jonathan-harker.md`)
+    }, `${PROJECT}/characters/jonathan-harker.md`)
     await waitForText('.row-head', 'Jonathan Harker Renamed')
   })
 

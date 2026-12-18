@@ -53,6 +53,7 @@ export const api: AppApi = {
   addCharacters: (root, boardId, characters) =>
     ipcRenderer.invoke('character:addMany', root, boardId, characters),
   deleteCharacter: (root, boardId, id) => ipcRenderer.invoke('character:delete', root, boardId, id),
+  mergeCharacters: (root, keepId, dropId) => ipcRenderer.invoke('character:merge', root, keepId, dropId),
   renameCharacter: (root, boardId, oldId, newName) =>
     ipcRenderer.invoke('character:rename', root, boardId, oldId, newName),
   setChildren: (root, boardId, parentId, childIds) =>

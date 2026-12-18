@@ -50,9 +50,18 @@ Add or update tests for the behaviour you change: unit tests in `tests/zyx/` for
 
 Zyx Plot writes the same project files as the ZN Story Line desktop app, which still reads them to publish novels as websites. Changing how projects are stored (files, folders, frontmatter keys, JSON shape, `schemaVersion`) needs a matching StoryLine change, so please say so in the issue first. [ORIGIN.md](ORIGIN.md) explains the rule and where the code under `src/storyline/` came from.
 
-> **Important rule**:
+> **Important rule: schema changes**
 >
-> Zyx Plot strictly follow semantic versioning and version 1.x.x must work with schemaVersion 4. If we need a new schemaVersion, we will move to breaking 2.x.x version
+> Zyx Plot follows semantic versioning, and each major version has one `schemaVersion`:
+>
+> | Zyx Plot | StoryLine | schemaVersion |
+> |---|---|---|
+> | 1.x | 2.x | 4 |
+> | 2.x | 3.x | 5 |
+>
+> - Within a major version, only add optional keys or files that older versions of the same major can ignore.
+> - A new `schemaVersion` is rare and always means a new major version of both Zyx Plot and StoryLine.
+> - Every schema change comes with an automatic migration, a prompt before it runs, and a backup (`.zn-story-line-backup-v<old>/`). An older Zyx Plot opens a newer project read-only.
 
 ## Code style
 

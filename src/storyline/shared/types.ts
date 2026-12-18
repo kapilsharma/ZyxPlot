@@ -26,7 +26,13 @@ export interface Character {
   age?: number
   species?: string
   tags?: string[]
-  /** Optional group label; rows sharing a value are grouped on the board. */
+  /**
+   * Optional group label; rows sharing a value are grouped on the board.
+   *
+   * Schema 5 (Zyx Plot #85): not stored in the character file. Each board keeps
+   * its own in `board.rowGroups`, and the loader fills this in per board, so a
+   * character can be in different groups on different boards.
+   */
   group?: string
   /**
    * What sort of row this is on the board (Issue #119). `plot` marks a
@@ -367,10 +373,18 @@ export interface Board {
   /** Persisted zoom level for this board. */
   zoom: number
   /**
-   * Family-tree view ids in tab order (files under `boards/<id>/views/`).
-   * Added in v0.6.0; absent on older boards and defaulted to `[]`.
+   * Family-tree view ids in tab order. Since schema 5 (Zyx Plot #86) trees
+   * belong to the project and their order is `project.views`; this is kept
+   * only so older board files still parse, and is no longer read.
    */
   views: string[]
+  /**
+   * The group each row is drawn under on this board (Zyx Plot #85, schema 5):
+   * character id → group label. Absent or missing an id = no group. Lives on
+   * the board, not the character, because the same character can belong to
+   * different groups in different books.
+   */
+  rowGroups?: Record<string, string>
   /**
    * Width in px of the sticky row-header column, as the user dragged it (#80).
    *
@@ -489,7 +503,7 @@ export interface View {
  * migration step). Additive/optional changes do NOT bump this — they're handled
  * by lenient parsing + the `normalize*` defaults.
  */
-export const SCHEMA_VERSION = 4
+export const SCHEMA_VERSION = 5
 
 /**
  * What sort of project this is (Issue #63).
@@ -556,6 +570,11 @@ export interface Project {
    * changes what the row means.
    */
   manuscriptLevel?: number
+  /**
+   * Family-tree ids in tab order (Zyx Plot #86, schema 5): the files under
+   * `<project>/views/`. Absent = `[]`; a tree file not listed comes after.
+   */
+  views?: string[]
 }
 
 /**

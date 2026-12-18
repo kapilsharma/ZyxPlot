@@ -3,6 +3,7 @@ import { timelineLevelLabels } from '@shared/project'
 import { isCalendarRow, isPlotRow } from '@shared/types'
 import { buildColumnTree, orderedLeaves } from '@shared/columns'
 import { normalizeProgress } from '@shared/cardProgress'
+import { withRowGroup } from '@shared/pool'
 import {
   MANUSCRIPT_ROW_ID,
   cellKey,
@@ -245,7 +246,8 @@ export function addBoardMember(board: Board, characters: Character[], id: string
  * the order and any stale hidden/row entries.
  */
 export function removeBoardMember(board: Board, characters: Character[], id: string): Board {
-  const next = withMaterializedMembers(board, characters)
+  // Zyx Plot #85: the row's group on this board goes too.
+  const next = withRowGroup(withMaterializedMembers(board, characters), id, undefined)
   return {
     ...next,
     members: next.members!.filter((m) => m !== id),

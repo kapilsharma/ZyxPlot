@@ -4,7 +4,6 @@ type: character
 name: Count Dracula
 colour: '#8B1A1A'
 role: The Count
-group: The Un-Dead
 gender: male
 ---
 

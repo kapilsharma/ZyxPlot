@@ -61,8 +61,8 @@ const lines = (): Promise<{ late: boolean; from: string; to: string }[]> =>
 describe('Depends-on lines', function () {
   before(async function () {
     await freshStart()
-    await addLines(`${BOARD}/characters/the-three-women.md`, 'rowKind: plot\ncalendarRow: true')
-    await addLines(`${BOARD}/characters/count-dracula.md`, 'rowKind: plot\ncalendarRow: true')
+    await addLines(`${PROJECT}/characters/the-three-women.md`, 'rowKind: plot\ncalendarRow: true')
+    await addLines(`${PROJECT}/characters/count-dracula.md`, 'rowKind: plot\ncalendarRow: true')
     await openBoard()
   })
 

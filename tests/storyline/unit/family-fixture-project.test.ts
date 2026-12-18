@@ -35,10 +35,11 @@ const BID = 'family'
  *  test measures the arrangement rather than the layout engine's output. */
 const computed = (v: View): View => ({ ...v, arranged: false, overrides: {}, edgeRoutes: {} })
 
-const cast = () => listCharacters(root, BID)
+// Schema 5 (Zyx Plot #83, #86): the cast and the trees are the project's.
+const cast = () => listCharacters(root)
 const viewsOf = async (): Promise<View[]> => {
-  const { value: board } = await readBoard(root, BID)
-  return listViews(root, BID, board.views)
+  const { value: project } = await readProject(root)
+  return listViews(root, project.views ?? [])
 }
 const viewNamed = async (id: string): Promise<View> => {
   const v = (await viewsOf()).find((x) => x.id === id)
@@ -47,14 +48,14 @@ const viewNamed = async (id: string): Promise<View> => {
 }
 
 describe('the family fixture project', () => {
-  it('opens as a normal Story Line project, with trees under the board', async () => {
+  it('opens as a normal project, with the trees at project level', async () => {
     const snapshot = await loadSnapshot(root)
     const board = snapshot.boards.find((b) => b.board.id === BID)
     expect(board).toBeDefined()
     expect(board!.characters.length).toBeGreaterThanOrEqual(15)
     expect(board!.views.length).toBeGreaterThanOrEqual(2)
-    // View order comes from board.json, and every listed view must exist.
-    expect(board!.views.map((v) => v.id)).toEqual(board!.board.views)
+    // Tree order comes from project.json, and every listed tree must exist.
+    expect(board!.views.map((v) => v.id)).toEqual(snapshot.project.views)
   })
 
   it('demonstrates the split it exists to demonstrate: small board, large trees', async () => {

@@ -5,7 +5,6 @@ name: R. M. Renfield
 colour: '#5F6B7A'
 role: Patient at Seward's asylum
 age: 59
-group: Carfax Asylum
 gender: male
 died: '1893-10-03'
 ---

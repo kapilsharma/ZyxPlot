@@ -53,23 +53,25 @@ row** to get each character's arc.
 
 ```
 <project>/
-  project.json                     ← project settings, list of boards
+  project.json                     ← project settings, list of boards, tree order
+  characters/<characterId>.md      ← every row of every board (frontmatter + note body)
+  views/<viewId>.json              ← family-tree layouts (rarely plot-relevant)
+  assets/                          ← images referenced from any Markdown file
   boards/
     <boardId>/
-      board.json                   ← the grid: cards, rows, presets, view state
-      characters/<characterId>.md  ← one per row (frontmatter + note body)
+      board.json                   ← the grid: cards, which characters are rows, groups, view state
       timeline/<unitId>.md         ← one per column that cards sit on (leaf)
       colgroups/<groupId>.md       ← one per column group: Part, Act, Novel…
       notes/<noteId>.md            ← card content (frontmatter + body)
-      views/<viewId>.json          ← family-tree layouts (rarely plot-relevant)
-      assets/                      ← images referenced from Markdown
   .zn-story-line-backup-v*/        ← automatic backups — ignore, never edit
 ```
 
 - The **filename stem is the id**: `characters/mina-harker.md` has id
   `mina-harker`. Ids are lowercase-kebab slugs.
-- Every board is **fully independent**: it has its own characters, columns and
-  notes. The same person on two boards is two separate files.
+- **Characters belong to the project**, not to a board: one file per person,
+  shared by every board. A board picks the characters that are rows on it with
+  `members` (§4). Columns, column groups and notes still belong to one board.
+- Family trees (`views/`) and images (`assets/`) belong to the project too.
 - Any folder may be missing (e.g. no `colgroups/` on a flat board) — treat a
   missing folder as empty.
 - Markdown files are **YAML frontmatter between `---` lines, then a Markdown
@@ -79,7 +81,7 @@ row** to get each character's arc.
 
 ```json
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "name": "Dracula — Bram Stoker (1897)",
   "timelineLabel": "Chapter",
   "timelineLevelLabels": ["Part", "Chapter"],
@@ -95,7 +97,7 @@ row** to get each character's arc.
 
 | Field | Meaning |
 |---|---|
-| `schemaVersion` | Format version. **This document describes version 4.** If it is lower, ask the author to open the project in the app once — it upgrades the files automatically (with a backup). |
+| `schemaVersion` | Format version. **This document describes version 5** (Zyx Plot 2.x). If it is 4, read [`v4/ai-reading-project-instructions.md`](v4/ai-reading-project-instructions.md) instead; if it is lower, ask the author to open the project in Zyx Plot once — it offers to upgrade the files (with a backup). |
 | `name` | Project title. |
 | `timelineLevelLabels` | What each column depth is called, outermost first: `["Novel","Part","Chapter","Scene"]`. A column at depth `d` is a `timelineLevelLabels[d]`. Absent = one flat level named `timelineLabel`. |
 | `timelineLabel` | Name of the deepest column level ("Chapter", "Scene"). Mirrors the last level label. |
@@ -104,6 +106,7 @@ row** to get each character's arc.
 | `boards` | Board ids in display (tab) order. A board folder on disk that is missing here still exists — it comes after the listed ones. |
 | `families` | Family name → colour for the family tree. Not plot. |
 | `cardStatuses` | The status list for cards (see §8). **Absent = the five built-in statuses.** `[]` = statuses turned off. |
+| `views` | Family-tree tab order: the ids of the files in `views/`. A tree file not listed comes after. |
 | `manuscriptLevel` | Turns on the **Manuscript row** (see §6, Card): the column depth its cells snap to — `0` = the top level (a Novel), `1` = the next (a Chapter)… A number, not a name, so renaming a level never changes it. **Absent = no Manuscript row.** |
 
 ## 4. `board.json`
@@ -130,22 +133,24 @@ row** to get each character's arc.
   "colOrder": [],
   "collapsedRowGroups": [],
   "collapsedColGroups": [],
+  "rowGroups": { "jonathan-harker": "The Hunters", "mina-harker": "The Hunters" },
   "zoom": 1,
-  "views": ["the-two-families"]
+  "views": []
 }
 ```
 
 | Field | Meaning |
 |---|---|
 | `cards[]` | Every card on the board. See §6. |
-| `members` | Character ids that are **rows** on this board. A character file can exist without being a row (e.g. a relative kept only for the family tree). **`null` means every character file is a row** (older boards). |
+| `members` | Character ids that are **rows** on this board. Most characters in `characters/` are rows on only some boards, and some on none (e.g. a relative kept only for the family tree). Always a list in version 5. |
+| `rowGroups` | The group each row is drawn under **on this board**: character id → group label. A character can be in different groups on different boards. Absent, or an id missing = no group. |
 | `rowOrder` | Row order. Members not listed come after, sorted by name. |
-| `rowGroupOrder` | Order of row *blocks*: a group label (see character `group`), or a character id for an ungrouped row. |
+| `rowGroupOrder` | Order of row *blocks*: a group label (from `rowGroups`), or a character id for an ungrouped row. |
 | `hiddenRows`, `hiddenCols`, `presets`, `collapsed*`, `zoom`, `rowHeaderWidth` | **View state only.** Hidden or collapsed things are still part of the story — never treat them as deleted. |
 | `hidePlotRows`, `hideCharacterRows` | **View state only** (booleans; absent = `false`). Hide a whole kind of row (`plot` vs character) at once — never treat the hidden rows as deleted. |
 | `hideManuscriptRow` | **View state only** (boolean; absent = `false`). Hides the Manuscript row on this board; its cards and prose are untouched. |
 | `colOrder` | Legacy, ignore it. Column order comes from the column tree (§5). |
-| `views` | Family-tree tab order. |
+| `views` | Legacy (version 4 kept the tree order here), ignore it. The order is `project.json` → `views`. |
 
 ## 5. Columns: `timeline/` and `colgroups/`
 
@@ -281,7 +286,7 @@ or a cut scene. Read it, but don't place it in the timeline.
 
 - `[[note-id]]` or `[[note-id|label]]` — wiki-link to another **note on the same
   board**, by filename stem.
-- `![caption](assets/map.png)` — an image in that board's `assets/` folder.
+- `![caption](assets/map.png)` — an image in the project's `assets/` folder.
 - Otherwise ordinary Markdown (headings, lists, tables, footnotes).
 
 ## 7. Characters (rows)
@@ -293,7 +298,6 @@ type: character
 name: Mina Harker
 colour: '#1F9D8F'
 role: Assistant schoolmistress
-group: The Hunters
 age: 24
 species: human
 tags:
@@ -313,15 +317,17 @@ Character note: who she is, her arc, voice, secrets…
 ```
 
 - Only `id`, `type`, `name`, `colour` are always there; everything else is optional.
-- `group` — rows with the same group are drawn together under that label.
+- The file is the same on every board. Which boards show the character as a
+  row is each board's `members`; the group they are drawn under is each
+  board's `rowGroups` (§4) — there is no `group` key in the file.
 - `rowKind` — `plot` marks a high-level **planning thread** (a transformation
   arc, the stakes, a beat) rather than a person. Plot rows always sit above the
   character rows and stay off the family tree. **Absent means a normal character
   row**, so most files never carry this key. A plot row usually has only
-  `id`/`type`/`name`/`colour` (plus maybe `group`/`tags`) — no family fields.
+  `id`/`type`/`name`/`colour` (plus maybe `tags`) — no family fields.
 - Family fields (`family`, `gender`, `birthday`, `died`, `maidenName`, `father`,
   `mother`, `spouse`) feed the family tree. `father`/`mother`/`spouse` hold
-  **character ids on the same board**. Dates are partial ISO strings:
+  **character ids** in the project's `characters/` folder. Dates are partial ISO strings:
   `"1870"`, `"1870-03"`, `"1870-03-12"`. No `died` = alive.
 - Any other frontmatter key is the author's custom field.
 - The body is the character's note. Empty, or only empty `## Notes` /
@@ -345,9 +351,9 @@ A `status` id that is not in the list is kept but shows no icon — treat it as
 "unknown status", not an error. Use statuses to answer *"what should I work on
 next?"* or *"how much is drafted?"*.
 
-## 9. Family-tree views (`views/*.json`)
+## 9. Family-tree views (`<project>/views/*.json`)
 
-Saved family-tree layouts: which characters are drawn, camera position, manual
+The project's saved family-tree layouts (shared by every board): which characters are drawn, camera position, manual
 node positions. **Not plot.** Read `name` and `members` if asked about family
 trees; otherwise skip.
 
@@ -356,22 +362,23 @@ trees; otherwise skip.
 ## 10. Recipe: understand the plot
 
 1. Read `project.json`: title, level names, board order, status list.
-2. For each board (in order), read `board.json`, then **every** file in
-   `characters/`, `timeline/`, `colgroups/` and `notes/`. Index notes by `uid`.
-3. Build the column sequence (§5) and the row list: `members` (or all
-   characters if `null`), ordered by `rowOrder`, then grouped by `group` in
+2. Read **every** file in the project's `characters/` once.
+3. For each board (in order), read `board.json`, then **every** file in its
+   `timeline/`, `colgroups/` and `notes/`. Index notes by `uid`.
+4. Build the column sequence (§5) and the row list: the board's `members`,
+   ordered by `rowOrder`, then grouped by the board's `rowGroups` in
    `rowGroupOrder`.
-4. For each card resolve: note (by `noteUid` → `uid`), character (by `rowId`),
+5. For each card resolve: note (by `noteUid` → `uid`), character (by `rowId`),
    and the span of units from `colStart` to `colEnd`.
-5. Produce the story **in column order**. For each column: its level path
+6. Produce the story **in column order**. For each column: its level path
    (e.g. *Part One › Chapter 3*), `label`, `summary`, column note, then each card
    in it, in row order: *character — card title (status)*, plus the note body.
    A spanning card belongs to every column it covers; mention it once, at its
    start, with "through <end column>".
-6. Then, per character: their note, and their cards in column order — that's
-   their arc. **Gaps** (columns with no card for a character) are often
+7. Then, per character: their note, and their cards in column order on every
+   board they are on — that's their arc, across books. **Gaps** (columns with no card for a character) are often
    deliberate; say so rather than "filling them in".
-7. List loose notes (no card) separately.
+8. List loose notes (no card) separately.
 
 A compact digest is a good thing to produce first and keep in your context, e.g.
 
@@ -418,15 +425,17 @@ to **not edit the same card in the app at the same time** — or close the app.
 | Rewrite a scene / card text | Note's body, and/or `title` (keep it one short line — it is the card). |
 | Set a scene's progress | Note's `status:` to an id from §8. Remove the line for "no status". |
 | Add a quick reminder to a card | Note's `hover:` — a sentence or two of plain text. Remove the line for none. |
-| Turn a card into an image card | Put the picture in `boards/<boardId>/assets/` and set the note's `image: assets/<file>`. Remove the line to make it a text card again. |
+| Turn a card into an image card | Put the picture in the project's `assets/` folder and set the note's `image: assets/<file>`. Remove the line to make it a text card again. |
 | Move a card | In `board.json`, change its `rowId` and/or `colStart`/`colEnd`. `colStart` must not come after `colEnd` in the column sequence; `rowId` must be in `members`. |
 | Delete a card | Remove it from `cards[]`. Leave the note file unless asked to delete it too. |
 | **Add a card** | (1) Create `notes/<slug-of-title>.md` (if the name is taken, add `-2`, `-3`…) with a **new** `uid` `n_` + 8 random lowercase hex digits, unique on the board, `title`, `boards: [<boardId>]`, `created: '<today>'`. (2) Append `{ "id": "card-<8 random hex>", "noteUid": "<that uid>", "rowId": …, "colStart": …, "colEnd": … }` to `cards[]`. |
 | Edit a chapter/scene note | Body of `timeline/<id>.md` or `colgroups/<id>.md`. |
 | Rename a chapter | Its `label` (keep the `id` and filename). |
 | Add a column | New `timeline/<slug>.md` with `id` (= filename stem), `label`, `order`, optional `parent`. To insert between siblings, renumber the siblings' `order` (1, 2, 3…). |
-| Add a character | New `characters/<slug>.md` with `id`, `type: character`, `name`, `colour: '#RRGGBB'`; then add the id to `members` and `rowOrder` in `board.json` (unless `members` is `null`). |
+| Add a character | New `<project>/characters/<slug>.md` (unique across the whole project) with `id`, `type: character`, `name`, `colour: '#RRGGBB'`; then add the id to `members` and `rowOrder` in the `board.json` of each board it should be a row on. |
+| Put an existing character on another board | Add its id to that board's `members` and `rowOrder`. Don't copy the file. |
+| Set a row's group | That board's `rowGroups`: `"<characterId>": "<label>"`; add the label to `rowGroupOrder` if it is new. |
 
 After any edit, re-check: every card's `noteUid` matches exactly one note `uid`;
-every `rowId` is a character in `members` (or any character if `members` is
-`null`); every `colStart`/`colEnd` is a timeline unit id on the same board.
+every `rowId` is a character in that board's `members`; every
+`colStart`/`colEnd` is a timeline unit id on the same board.

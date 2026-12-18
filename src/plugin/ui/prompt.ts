@@ -196,7 +196,8 @@ export function confirmAction(
     const modal = new (class extends Modal {
       override onOpen(): void {
         this.setTitle(opts.title)
-        this.contentEl.createEl('p', { text: opts.message })
+        // Line breaks in the message are kept: some list what an action touches.
+        this.contentEl.createEl('p', { cls: 'zyx-confirm-message', text: opts.message })
         new Setting(this.contentEl)
           .addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
           .addButton((b) => {

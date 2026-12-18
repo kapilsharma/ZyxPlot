@@ -37,14 +37,18 @@ column), then write the files.
 ```
 <project>/
   project.json
+  characters/<characterId>.md       ← one per row, shared by every board
   boards/
     <boardId>/
       board.json
-      characters/<characterId>.md   ← one per row
       timeline/<unitId>.md          ← one per leaf column
       colgroups/<groupId>.md        ← one per column group (omit folder if none)
       notes/<noteId>.md             ← one per card
 ```
+
+This is **schema 5** (Zyx Plot 2.x). Characters belong to the project, not a
+board; a board says which of them are its rows. (For a schema 4 project, see
+[`v4/ai-creating-project-instructions.md`](v4/ai-creating-project-instructions.md).)
 
 **Ids** are lowercase-kebab slugs (`a-z`, `0-9`, `-`) made from the name/title:
 `"Part One: The Job"` → `part-one-the-job`. On a clash within the same folder,
@@ -54,7 +58,7 @@ add `-2`, `-3`… **The filename stem must equal the id.**
 
 ```json
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "name": "The Glass Vault",
   "timelineLabel": "Chapter",
   "timelineLevelLabels": ["Act", "Chapter"],
@@ -65,7 +69,7 @@ add `-2`, `-3`… **The filename stem must equal the id.**
 }
 ```
 
-- `schemaVersion` — **must be `4`**.
+- `schemaVersion` — **must be `5`**.
 - `timelineLevelLabels` — names of the column levels, outermost first. Its
   **last entry must equal `timelineLabel`**. For a flat board (no groups), omit
   `timelineLevelLabels` and just set `timelineLabel`.
@@ -105,6 +109,7 @@ Write **all** of these keys:
   "members": ["nadia-voss", "eli-marsh"],
   "rowOrder": ["nadia-voss", "eli-marsh"],
   "rowGroupOrder": ["The Crew", "The Law"],
+  "rowGroups": { "nadia-voss": "The Crew", "eli-marsh": "The Law" },
   "colOrder": [],
   "collapsedRowGroups": [],
   "collapsedColGroups": [],
@@ -114,12 +119,15 @@ Write **all** of these keys:
 ```
 
 - `id` — same as the folder name.
-- `members` — **every character id that should appear as a row.** A character
-  file not listed here exists but is not on the grid. An empty list = an empty
-  board.
+- `members` — **every character id that should appear as a row on this board.**
+  A character file not listed here exists in the project but is not on this
+  grid. An empty list = an empty board.
 - `rowOrder` — the same ids, top to bottom.
-- `rowGroupOrder` — order of row blocks: each character `group` label used, plus
-  the id of any character that has no `group`. May be `[]`.
+- `rowGroups` — optional: character id → the group it is drawn under **on this
+  board** (rows sharing a group are drawn together). Omit the key when no row
+  has a group.
+- `rowGroupOrder` — order of row blocks: each group label used in `rowGroups`,
+  plus the id of any member that has no group. May be `[]`.
 - `cards` — see §7. Leave the other keys exactly as shown.
 
 ## 5. Columns
@@ -166,7 +174,7 @@ What this act has to achieve.
   `["Book","Part","Chapter"]`, books are top-level groups, parts are groups whose
   `parent` is a book, and chapters are leaf units whose `parent` is a part.
 
-## 6. Rows — `characters/<characterId>.md`
+## 6. Rows — `<project>/characters/<characterId>.md`
 
 ```markdown
 ---
@@ -175,7 +183,6 @@ type: character
 name: Nadia Voss
 colour: '#3B6FD4'
 role: Safecracker
-group: The Crew
 ---
 
 Who she is, what she wants, what she hides, how she changes.
@@ -184,12 +191,12 @@ Who she is, what she wants, what she hides, how she changes.
 - Required: `id`, `type: character`, `name`, `colour` (hex, **quoted**).
 - Give each row a distinct colour. A palette that reads well:
   `#E24B4A #3B6FD4 #1F9D8F #D98E04 #8E5BD9 #C2413B #2E9E4F #D4589A #5A7184 #B07A3B`.
-- Optional: `role`, `group` (rows sharing a group are drawn together),
-  `age` (number), `species`, `tags` (list).
+- Optional: `role`, `age` (number), `species`, `tags` (list). A row's group is
+  not in this file: it is per board, in `board.json` → `rowGroups` (§4).
 - `rowKind: plot` turns a row into a high-level **planning thread** (e.g. a
   transformation arc, the stakes) instead of a person. Plot rows always sort
   above the character rows and stay off the family tree — give them only
-  `id`/`type`/`name`/`colour` (and maybe `group`/`tags`), no family fields. Omit
+  `id`/`type`/`name`/`colour` (and maybe `tags`), no family fields. Omit
   the key for an ordinary character.
 - Family (story projects only; all optional): `family` (surname), `gender`
   (`male` / `female` / `other` / `unknown`), `birthday` / `died` (quoted partial
@@ -231,7 +238,7 @@ The beat in detail: what happens, why it matters, what changes.
   `hover` (plain text, a sentence or two — shown as a tooltip when the mouse rests
   on the card; good for a one-line reminder of what the scene is for),
   `image` (`assets/<file>` — makes it an image card showing that picture from the
-  board's `assets/` folder; only use it when you have actually put the file there).
+  project's `assets/` folder; only use it when you have actually put the file there).
 - Body — the detail. `[[other-note-id]]` links to another note on the same board.
 - **Use the keys above** for anything the app should show. Other keys are kept
   when the app saves the note, but it does nothing with them.
@@ -273,21 +280,23 @@ and last unit under it. Name the note `manuscript-<slug-of-title>.md`. Don't add
 ## 9. Multiple boards
 
 Use a second board for a separate storyline, a prequel, or a different book.
-Each board is **fully independent**: its own `characters/`, `timeline/`,
-`colgroups/`, `notes/`. A character on two boards needs a file on each. Add
-every board id to `project.json` → `boards`.
+Each board has its own `timeline/`, `colgroups/` and `notes/`. **Characters are
+shared:** a character on two boards is **one** file in `<project>/characters/`,
+listed in both boards' `members` (and `rowOrder`). Ids are unique across the
+whole project. Add every board id to `project.json` → `boards`.
 
 ## 10. Final checklist
 
 Before you finish, verify:
 
-- [ ] `project.json` has `schemaVersion: 4`, and `boards` lists every folder under `boards/`.
+- [ ] `project.json` has `schemaVersion: 5`, and `boards` lists every folder under `boards/`.
+- [ ] Every character file is in `<project>/characters/`, never under a board, and its id is unique in the project.
 - [ ] Each board folder has `board.json` with `id` equal to the folder name and every key from §4.
 - [ ] Every filename stem equals the `id` in its frontmatter.
 - [ ] Every `parent` names an existing `colgroups/` file on the same board.
 - [ ] Sibling `order`s are 1, 2, 3… under each parent.
 - [ ] `timelineLevelLabels` has one entry per nesting depth, and its last entry equals `timelineLabel`.
-- [ ] Every row character is in `members` and `rowOrder`.
+- [ ] Every row character is in its board's `members` and `rowOrder`; every `rowGroups` key is in that board's `members`.
 - [ ] Every card: `noteUid` matches exactly one note `uid`; `rowId` is in `members` (or is `@manuscript`, with a `cell`); `colStart`/`colEnd` are timeline unit ids.
 - [ ] Every note has a card (unless deliberately loose), and all `uid`s and card ids are unique.
 - [ ] Colours and dates are quoted in YAML.
@@ -303,7 +312,7 @@ A one-act, two-chapter, two-character project in `./demo`:
 
 ```json
 {
-  "schemaVersion": 4,
+  "schemaVersion": 5,
   "name": "Demo",
   "timelineLabel": "Chapter",
   "timelineLevelLabels": ["Act", "Chapter"],
@@ -362,7 +371,7 @@ parent: act-one
 Ana finds the letter.
 ```
 
-`demo/boards/main/characters/ana.md` (and `ben.md` alike)
+`demo/characters/ana.md` (and `ben.md` alike)
 
 ```markdown
 ---

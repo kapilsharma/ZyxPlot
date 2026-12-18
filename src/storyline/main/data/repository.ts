@@ -29,14 +29,17 @@ import {
   normalizeView,
   timelineUnitToFrontmatter
 } from './mappers'
+import { withoutGroup } from '@shared/pool'
 
 /**
  * High-level read/write over a project folder.
  *
- * Since schema v2, characters, timeline units and notes are **per board** and
- * live under `boards/<boardId>/{characters,timeline,notes}/`; the board file is
- * `boards/<boardId>/board.json`. Markdown entities round-trip frontmatter while
- * preserving the body; boards and project metadata are plain JSON.
+ * Since schema v2, timeline units, column groups and notes are **per board** and
+ * live under `boards/<boardId>/{timeline,colgroups,notes}/`; the board file is
+ * `boards/<boardId>/board.json`. Since schema 5 (Zyx Plot #66) characters,
+ * family trees and assets belong to the **project**: `<project>/characters/`,
+ * `<project>/views/`, `<project>/assets/`. Markdown entities round-trip
+ * frontmatter while preserving the body; boards and project metadata are plain JSON.
  */
 
 /** A value loaded from disk together with its mtime (for guarded writes). */
@@ -54,25 +57,26 @@ const projectFile = (root: string): string => join(root, 'project.json')
 const boardsDir = (root: string): string => join(root, 'boards')
 const boardDir = (root: string, boardId: string): string => join(boardsDir(root), boardId)
 const boardFile = (root: string, boardId: string): string => join(boardDir(root, boardId), 'board.json')
-const charsDir = (root: string, boardId: string): string => join(boardDir(root, boardId), 'characters')
+/** The project's one pool of characters (schema 5, Zyx Plot #83). */
+const charsDir = (root: string): string => join(root, 'characters')
 const timelineDir = (root: string, boardId: string): string => join(boardDir(root, boardId), 'timeline')
 /** The groups the columns hang under — Parts, Novels… (Issue #104). */
 const colGroupsDir = (root: string, boardId: string): string => join(boardDir(root, boardId), 'colgroups')
 const notesDir = (root: string, boardId: string): string => join(boardDir(root, boardId), 'notes')
 /**
- * Family-tree views live *under the board*, because a tree is drawn over one
- * board's cast — boards have been fully independent since v0.2.0 and a tree
- * spanning two of them would have no shared characters to draw.
+ * Family trees belong to the project (schema 5, Zyx Plot #86): a tree is about a
+ * family, not one book, and every character is in the one pool.
  */
-const viewsDir = (root: string, boardId: string): string => join(boardDir(root, boardId), 'views')
-/** Images and other files referenced from this board's markdown (Issue #61). */
-export const assetsDir = (root: string, boardId: string): string =>
-  join(boardDir(root, boardId), ASSETS_DIR)
+const viewsDir = (root: string): string => join(root, 'views')
+/**
+ * Images and other files referenced from the project's markdown (Issue #61).
+ * One folder for the whole project since schema 5 (Zyx Plot #87), so a
+ * character note and every board can use the same picture.
+ */
+export const assetsDir = (root: string): string => join(root, ASSETS_DIR)
 
-const charPath = (root: string, boardId: string, id: string): string =>
-  join(charsDir(root, boardId), `${id}.md`)
-const viewPath = (root: string, boardId: string, id: string): string =>
-  join(viewsDir(root, boardId), `${id}.json`)
+const charPath = (root: string, id: string): string => join(charsDir(root), `${id}.md`)
+const viewPath = (root: string, id: string): string => join(viewsDir(root), `${id}.json`)
 const timelinePath = (root: string, boardId: string, id: string): string =>
   join(timelineDir(root, boardId), `${id}.md`)
 const colGroupPath = (root: string, boardId: string, id: string): string =>
@@ -116,12 +120,15 @@ async function listStems(dir: string, ext: string): Promise<string[]> {
 /** Create the folder structure for a board (idempotent). */
 export async function ensureBoardDirs(root: string, boardId: string): Promise<void> {
   await Promise.all([
-    io().mkdirp(charsDir(root, boardId)),
     io().mkdirp(timelineDir(root, boardId)),
     io().mkdirp(colGroupsDir(root, boardId)),
-    io().mkdirp(notesDir(root, boardId)),
-    io().mkdirp(viewsDir(root, boardId))
+    io().mkdirp(notesDir(root, boardId))
   ])
+}
+
+/** Create the project-level folders (schema 5): the character pool and the trees. */
+export async function ensureProjectDirs(root: string): Promise<void> {
+  await Promise.all([io().mkdirp(charsDir(root)), io().mkdirp(viewsDir(root))])
 }
 
 // ── Project ──────────────────────────────────────────────────────────────────
@@ -151,7 +158,9 @@ function normalizeProject(raw: Partial<Project>): Project {
       ? { cardStatuses: normalizeCardStatuses(raw.cardStatuses) }
       : {}),
     // Additive (#204): absent — or anything but a whole number ≥ 0 — means no Manuscript row.
-    ...withManuscriptLevel(manuscriptLevel(raw))
+    ...withManuscriptLevel(manuscriptLevel(raw)),
+    // Schema 5 (Zyx Plot #86): the trees' tab order. Absent = none listed.
+    ...(Array.isArray(raw.views) ? { views: raw.views.filter((v): v is string => typeof v === 'string') } : {})
   }
 }
 
@@ -177,61 +186,66 @@ export async function isProject(root: string): Promise<boolean> {
   return exists(projectFile(root))
 }
 
-// ── Characters (per board) ─────────────────────────────────────────────────────
+// ── Characters (the project's pool, schema 5) ──────────────────────────────────
 
-export function listCharacterIds(root: string, boardId: string): Promise<string[]> {
-  return listStems(charsDir(root, boardId), '.md')
+export function listCharacterIds(root: string): Promise<string[]> {
+  return listStems(charsDir(root), '.md')
 }
 
-export async function readCharacter(root: string, boardId: string, id: string): Promise<Loaded<Character>> {
-  const path = charPath(root, boardId, id)
+/**
+ * One character from the pool. `group` is per board (`board.rowGroups`, #85),
+ * so a `group:` key in the file — typed by hand, say — is not read.
+ */
+export async function readCharacter(root: string, id: string): Promise<Loaded<Character>> {
+  const path = charPath(root, id)
   const { text, mtimeMs } = await readText(path)
   const { data, body } = parseFrontmatter(text)
-  const value = frontmatterToCharacter(data, id)
+  const value = withoutGroup(frontmatterToCharacter(data, id))
   // The file is read whole anyway, so "does this character have a note?" is free
   // here — and the board (issue #41) needs it for every row at once.
   if (!isEmptyEntityBody(body)) value.hasNote = true
   return { value, mtimeMs, path }
 }
 
-export async function listCharacters(root: string, boardId: string): Promise<Character[]> {
-  const ids = await listCharacterIds(root, boardId)
-  return Promise.all(ids.map(async (id) => (await readCharacter(root, boardId, id)).value))
+/** Every character in the project, in id order. */
+export async function listCharacters(root: string): Promise<Character[]> {
+  const ids = await listCharacterIds(root)
+  return Promise.all(ids.map(async (id) => (await readCharacter(root, id)).value))
 }
 
-export async function writeCharacter(
-  root: string,
-  boardId: string,
-  char: Character,
-  expectedMtimeMs?: number
-): Promise<number> {
-  const path = charPath(root, boardId, char.id)
+/** Write a character to the pool. Its `group`, if any, is the caller's to put on a board. */
+export async function writeCharacter(root: string, char: Character, expectedMtimeMs?: number): Promise<number> {
+  const path = charPath(root, char.id)
   // New characters start with no body at all, and a file still carrying the old
   // empty skeleton sheds it here — the one place a character file is rewritten.
   let body = ''
   if (await exists(path)) {
     body = normalizeEntityBody(parseFrontmatter((await readText(path)).text).body)
   }
-  await io().mkdirp(charsDir(root, boardId))
-  return writeTextGuarded(path, serializeFrontmatter(characterToFrontmatter(char), body), expectedMtimeMs)
+  await io().mkdirp(charsDir(root))
+  return writeTextGuarded(
+    path,
+    serializeFrontmatter(characterToFrontmatter(withoutGroup(char)), body),
+    expectedMtimeMs
+  )
 }
 
-export function deleteCharacter(root: string, boardId: string, id: string): Promise<void> {
-  return removeFile(charPath(root, boardId, id))
+export function deleteCharacter(root: string, id: string): Promise<void> {
+  return removeFile(charPath(root, id))
+}
+
+/** True when a character file with this id exists in the pool. */
+export function characterExists(root: string, id: string): Promise<boolean> {
+  return exists(charPath(root, id))
 }
 
 /**
  * Move a character's file to a new id. Only the explicit "rename file" action
  * does this — ids are otherwise frozen at creation, because every relation
- * (`father`, `mother`, `spouse`, and the board's `rowOrder`/cards) points at one.
+ * (`father`, `mother`, `spouse`, and every board's `rowOrder`/cards) points at one.
  */
-export async function renameCharacterFile(
-  root: string,
-  boardId: string,
-  oldId: string,
-  newId: string
-): Promise<void> {
-  await moveFile(charPath(root, boardId, oldId), charPath(root, boardId, newId))
+export async function renameCharacterFile(root: string, oldId: string, newId: string): Promise<void> {
+  await moveFile(charPath(root, oldId), charPath(root, newId))
 }
 
 // ── Timeline units (per board) ──────────────────────────────────────────────────
@@ -365,9 +379,10 @@ export function deleteColumnGroup(root: string, boardId: string, id: string): Pr
 // ── Entity body (character / timeline / colgroup markdown body, for the editor) ──
 
 type BodyKind = 'character' | 'timeline' | 'colgroup'
+/** A character is in the project's pool whatever board asks; columns and groups are the board's. */
 const entityPath = (root: string, boardId: string, kind: BodyKind, id: string): string =>
   kind === 'character'
-    ? charPath(root, boardId, id)
+    ? charPath(root, id)
     : kind === 'timeline'
       ? timelinePath(root, boardId, id)
       : colGroupPath(root, boardId, id)
@@ -527,8 +542,20 @@ function normalizeBoard(raw: Partial<Board> & { id: string; name: string }): Boa
     ...(raw.hideManuscriptRow ? { hideManuscriptRow: true } : {}),
     zoom: raw.zoom ?? 1,
     views: raw.views ?? [],
-    rowHeaderWidth: normalizeRowHeaderWidth(raw.rowHeaderWidth)
+    rowHeaderWidth: normalizeRowHeaderWidth(raw.rowHeaderWidth),
+    // Schema 5 (Zyx Plot #85): left out when no row has a group.
+    ...withRowGroups(raw.rowGroups)
   }
+}
+
+/** A board's `rowGroups`, as a key to spread in: only string labels, none when empty. */
+function withRowGroups(raw: unknown): { rowGroups?: Record<string, string> } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const groups: Record<string, string> = {}
+  for (const [id, label] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof label === 'string' && label.trim()) groups[id] = label
+  }
+  return Object.keys(groups).length > 0 ? { rowGroups: groups } : {}
 }
 
 export async function readBoard(root: string, boardId: string): Promise<Loaded<Board>> {
@@ -559,54 +586,45 @@ export async function deleteBoard(root: string, boardId: string): Promise<void> 
   recordTouch(boardFile(root, boardId), 'unlink')
 }
 
-// ── Family-tree views (per board) ────────────────────────────────────────────
+// ── Family-tree views (the project's, schema 5) ─────────────────────────────────
 
-export function listViewIds(root: string, boardId: string): Promise<string[]> {
-  return listStems(viewsDir(root, boardId), '.json')
+export function listViewIds(root: string): Promise<string[]> {
+  return listStems(viewsDir(root), '.json')
 }
 
-export async function readView(root: string, boardId: string, id: string): Promise<Loaded<View>> {
-  const path = viewPath(root, boardId, id)
+export async function readView(root: string, id: string): Promise<Loaded<View>> {
+  const path = viewPath(root, id)
   const { text, mtimeMs } = await readText(path)
   return { value: normalizeView(JSON.parse(text) as Partial<View>, id), mtimeMs, path }
 }
 
 /**
- * Every view on a board, in `board.views` order. A view file not listed there
- * (added externally) is appended rather than hidden, mirroring how `loadSnapshot`
- * treats board folders missing from `project.boards`.
+ * Every tree in the project, in `order` (`project.views`). A tree file not
+ * listed there (added externally) is appended rather than hidden, mirroring how
+ * `loadSnapshot` treats board folders missing from `project.boards`.
  */
-export async function listViews(root: string, boardId: string, order: string[] = []): Promise<View[]> {
-  const onDisk = await listViewIds(root, boardId)
+export async function listViews(root: string, order: string[] = []): Promise<View[]> {
+  const onDisk = await listViewIds(root)
   const ordered = order.filter((id) => onDisk.includes(id))
   const extra = onDisk.filter((id) => !ordered.includes(id))
-  return Promise.all([...ordered, ...extra].map(async (id) => (await readView(root, boardId, id)).value))
+  return Promise.all([...ordered, ...extra].map(async (id) => (await readView(root, id)).value))
 }
 
-export async function writeView(
-  root: string,
-  boardId: string,
-  view: View,
-  expectedMtimeMs?: number
-): Promise<number> {
-  await io().mkdirp(viewsDir(root, boardId))
-  return writeTextGuarded(
-    viewPath(root, boardId, view.id),
-    JSON.stringify(view, null, 2) + '\n',
-    expectedMtimeMs
-  )
+export async function writeView(root: string, view: View, expectedMtimeMs?: number): Promise<number> {
+  await io().mkdirp(viewsDir(root))
+  return writeTextGuarded(viewPath(root, view.id), JSON.stringify(view, null, 2) + '\n', expectedMtimeMs)
 }
 
-export function deleteView(root: string, boardId: string, id: string): Promise<void> {
-  return removeFile(viewPath(root, boardId, id))
+export function deleteView(root: string, id: string): Promise<void> {
+  return removeFile(viewPath(root, id))
 }
 
-// ── Assets (per board, Issue #61) ────────────────────────────────────────────
+// ── Assets (the project's, Issue #61; one folder since schema 5, Zyx Plot #87) ──
 
-/** Filenames present in a board's assets folder. Empty when there is none. */
-export async function listAssets(root: string, boardId: string): Promise<string[]> {
+/** Filenames present in the project's assets folder. Empty when there is none. */
+export async function listAssets(root: string): Promise<string[]> {
   try {
-    const names = (await io().list(assetsDir(root, boardId))).files
+    const names = (await io().list(assetsDir(root))).files
     return names.filter((n) => !n.startsWith('.')).sort()
   } catch {
     return []
@@ -614,12 +632,13 @@ export async function listAssets(root: string, boardId: string): Promise<string[
 }
 
 /** Absolute path of one asset. Callers must have validated `file` is a bare name. */
-export function assetPath(root: string, boardId: string, file: string): string {
-  return join(assetsDir(root, boardId), file)
+export function assetPath(root: string, file: string): string {
+  return join(assetsDir(root), file)
 }
 
 /**
- * Write an imported file into the board's assets folder.
+ * Write an imported file into the project's assets folder. `boardId` is the
+ * board the import came from; it is only echoed back in the reply.
  *
  * The name is slugified (keeping its extension) and de-duplicated against what
  * is already there, so importing `Screen Shot 2026.png` twice yields
@@ -647,12 +666,12 @@ export async function writeAsset(
   const dot = file.name.lastIndexOf('.')
   const stem = dot > 0 ? file.name.slice(0, dot) : file.name
   const ext = dot > 0 ? file.name.slice(dot).toLowerCase() : ''
-  const taken = (await listAssets(root, boardId)).map((n) =>
+  const taken = (await listAssets(root)).map((n) =>
     n.toLowerCase().endsWith(ext) ? n.slice(0, n.length - ext.length) : n
   )
   const name = uniqueSlug(stem, taken) + ext
 
-  await io().writeBinary(assetPath(root, boardId, name), bytes)
+  await io().writeBinary(assetPath(root, name), bytes)
 
   return {
     boardId,

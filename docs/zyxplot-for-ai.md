@@ -7,13 +7,19 @@
 
 ## 1. The file format
 
-A Zyx Plot project is a plain folder of JSON and Markdown (schema version 4).
-Everything about the files is described in two guides:
+A Zyx Plot project is a plain folder of JSON and Markdown (schema version 5 from
+Zyx Plot 2.0; check `schemaVersion` in its `project.json`). Everything about the
+files is described in two guides:
 
 - **Reading a project and making small edits:**
   https://raw.githubusercontent.com/kapilsharma/ZyxPlot/main/docs/ai-reading-project-instructions.md
 - **Creating a new project:**
   https://raw.githubusercontent.com/kapilsharma/ZyxPlot/main/docs/ai-creating-project-instructions.md
+
+For a project still at `"schemaVersion": 4` (made with Zyx Plot 1.x and not yet
+upgraded), use the schema 4 guides instead:
+https://raw.githubusercontent.com/kapilsharma/ZyxPlot/main/docs/v4/ai-reading-project-instructions.md
+and https://raw.githubusercontent.com/kapilsharma/ZyxPlot/main/docs/v4/ai-creating-project-instructions.md
 
 Read the reading guide before answering questions about a project. Where it says
 "the app", it means Zyx Plot. This page only adds what is specific to Obsidian.
@@ -30,7 +36,7 @@ Read the reading guide before answering questions about a project. Where it says
 - **Card hover text and tags** are edited in Obsidian's Properties panel: `hover:` and `tags:` in the note's frontmatter.
 - **Edits on disk show up live.** Zyx Plot listens to vault changes and reloads the board, so your file edits appear while Obsidian is open. The author should not edit the same card in Obsidian at the same time.
 - **Plugin settings are not part of the project.** They live in `.obsidian/plugins/zyx-plot/data.json` (card size, image cards, progress colours, family-tree sizes). Don't edit them unless asked. Per-project settings are in `project.json`.
-- **Read-only projects.** A project saved by a newer version (a higher `schemaVersion` than 4) opens read-only. Never change `schemaVersion`.
+- **Read-only projects.** A project saved by a newer version (a higher `schemaVersion` than 5) opens read-only. Never change `schemaVersion`: an older project is upgraded only by Zyx Plot itself, which asks the author first.
 
 ## 4. Frontmatter Obsidian users add
 

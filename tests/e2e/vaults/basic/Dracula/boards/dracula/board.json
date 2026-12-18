@@ -918,7 +918,19 @@
   "collapsedRowGroups": [],
   "collapsedColGroups": [],
   "zoom": 1,
-  "views": [
-    "the-two-families"
-  ]
+  "views": [],
+  "rowGroups": {
+    "abraham-van-helsing": "The Hunters",
+    "arthur-holmwood": "The Hunters",
+    "count-dracula": "The Un-Dead",
+    "john-seward": "The Hunters",
+    "jonathan-harker": "The Hunters",
+    "lucy-westenra": "Whitby",
+    "mina-harker": "The Hunters",
+    "mr-swales": "Whitby",
+    "mrs-westenra": "Whitby",
+    "quincey-morris": "The Hunters",
+    "renfield": "Carfax Asylum",
+    "the-three-women": "The Un-Dead"
+  }
 }

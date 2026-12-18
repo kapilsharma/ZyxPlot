@@ -3,8 +3,7 @@ id: abraham-van-helsing
 type: character
 name: Abraham Van Helsing
 colour: '#7B5EA7'
-role: Doctor, lawyer, philosopher
-group: The Hunters
+role: 'Doctor, lawyer, philosopher'
 gender: male
 ---
 

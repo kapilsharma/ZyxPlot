@@ -35,10 +35,15 @@ describe('loadChanges (focused reload loader, #131)', () => {
     expect(op.value?.body).toBe('') // body dropped, like listNoteMetas
   })
 
-  it('reads a changed character with its hasNote flag', async () => {
-    await writeCharacter(root, 'main', { id: 'wolf', type: 'character', name: 'Wolf', colour: '#E24B4A' })
-    const { ops } = await loadChanges(root, [c({ kind: 'character', id: 'wolf', boardId: 'main' })])
-    expect(ops[0]).toMatchObject({ target: 'character', id: 'wolf', value: { name: 'Wolf' } })
+  it('reads a changed character from the project pool (schema 5), with no board', async () => {
+    await writeCharacter(root, { id: 'wolf', type: 'character', name: 'Wolf', colour: '#E24B4A' })
+    const { ops } = await loadChanges(root, [c({ kind: 'character', id: 'wolf' })])
+    expect(ops).toEqual([{ target: 'character', id: 'wolf', value: expect.objectContaining({ name: 'Wolf' }) }])
+  })
+
+  it('turns a character unlink into a project-level removal', async () => {
+    const { ops } = await loadChanges(root, [c({ kind: 'character', id: 'gone', type: 'unlink' })])
+    expect(ops).toEqual([{ target: 'character', id: 'gone', value: null }])
   })
 
   it('turns an unlink into a null-value removal op without reading', async () => {
