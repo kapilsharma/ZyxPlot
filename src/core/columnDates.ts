@@ -13,7 +13,7 @@
  */
 import type { ColumnGroup, TimelineUnit } from '@shared/types'
 import type { Calendar } from './calendars'
-import { cardSpan, type Span } from './dates'
+import { cardSpan, joinSpans, type Span } from './dates'
 
 export interface ColumnDates {
   date?: string
@@ -84,14 +84,7 @@ export function columnSpans(timeline: readonly TimelineUnit[], colGroups: readon
     else {
       const spans = (children.get(id) ?? []).map(resolve).filter((s): s is ColumnSpan => !!s)
       if (spans.length)
-        result = {
-          span: {
-            start: Math.min(...spans.map((s) => s.span.start)),
-            end: Math.max(...spans.map((s) => s.span.end)),
-            approx: spans.some((s) => s.span.approx)
-          },
-          derived: true
-        }
+        result = { span: joinSpans(spans.map((s) => s.span)), derived: true }
     }
     visiting.delete(id)
     if (result) out.set(id, result)

@@ -12,7 +12,7 @@ import { pluralize } from '@renderer/lib/text'
 import { api } from '../storyline/preload'
 import type { ProjectStore } from './store'
 import { parseYear, storeGregorian, type Calendar } from '../core/calendars'
-import { readStoredYear, spanLines } from '../core/dates'
+import { cardSpan, spanLines } from '../core/dates'
 import { characterLifeNotice } from '../core/boardDates'
 import { lower, words } from './words'
 
@@ -663,9 +663,10 @@ function lifeDateInput(text: string, calendars: readonly Calendar[]): { ok: true
 
 /** What a Born / Died value is in every calendar, under the field (#59). */
 function lifeDateDesc(value: string, calendars: readonly Calendar[]): string {
-  const y = readStoredYear(value, calendars)
-  if (y.kind !== 'ok' && y.kind !== 'calendar') return ''
-  const lines = spanLines({ start: y.astro, end: y.astro, approx: y.approx }, calendars)
+  // A date with its month or day shows them (#104); other calendars show the year.
+  const span = cardSpan({ date: value }, calendars)
+  if (!span) return ''
+  const lines = spanLines(span, calendars)
   // Nothing to add for a plain date in a project with no calendars.
   if (lines.length < 2 && /^\d{4}(-\d{2}){0,2}$/.test(value)) return ''
   return `Saved as ${value}: ${lines.map((l) => l.text).join(' · ')}`

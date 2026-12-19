@@ -13,8 +13,8 @@ import { isCalendarRow, isPlotRow } from '@shared/types'
 import { isManuscriptCard } from '@shared/manuscript'
 import { buildRowLayout, noteForCard, type RowLine } from '@renderer/components/board/grid-utils'
 import type { Calendar } from './calendars'
-import { cardSpan, lifeOf, type Span } from './dates'
-import { buildScale, fitPpy, packLanes, type Breaks, type Interval, type TimeScale } from './timeScale'
+import { afterOf, atOf, cardSpan, compareAt, coarser, isPointSpan, lifeOf, precisionOf, spanEndExcl, type DatePoint, type Span } from './dates'
+import { BREAK_PX, buildScale, fitPpy, packLanes, type Breaks, type Interval, type TimeScale } from './timeScale'
 
 /** A card on the calendar. */
 export interface CalItem {
@@ -89,13 +89,19 @@ export function calendarLayout(
     if (l.kind !== 'row' || isPlotRow(l.char)) continue
     const life = lifeOf(l.char, calendars)
     if (life.born === null && life.died === null) continue
-    lives.set(l.index, { start: life.born ?? life.died!, end: life.died ?? life.born! })
+    // #103: from the day of birth, when it is known, to the end of the day of death.
+    const first = life.born ?? life.died!
+    const last = life.died ?? life.born!
+    lives.set(l.index, { start: atOf(first), end: atOf(last), endExcl: afterOf(last) })
   }
 
-  const spans = placed.filter((p) => p.span).map((p) => ({ start: p.span!.start, end: p.span!.end }))
+  const spans = placed.filter((p) => p.span).map((p) => ({ start: p.span!.start, end: p.span!.end, endExcl: spanEndExcl(p.span!) }))
   const axisItems = [...spans, ...lives.values()]
-  const ppy = opts.ppy ?? fitPpy(axisItems, opts.breaks, opts.fitWidth)
-  const scale = buildScale(axisItems, ppy, opts.breaks)
+  // #105: a card dated to the month or day makes the axis fine. Only cards: a birthday
+  // alone (often a full date) leaves a board of year dates exactly as it was.
+  const fine = placed.some((p) => p.span && (p.span.from || p.span.to))
+  const ppy = opts.ppy ?? fitPpy(axisItems, opts.breaks, opts.fitWidth, BREAK_PX, fine)
+  const scale = buildScale(axisItems, ppy, opts.breaks, BREAK_PX, fine)
 
   const lines: CalLine[] = rows.lines.map((line) => {
     const pinned = line.kind === 'row' && isCalendarRow(line.char)
@@ -104,8 +110,8 @@ export function calendarLayout(
       .filter((p) => p.line === line.index && p.span)
       .map((p) => {
         const t = scale.x(p.span!.start)
-        const len = Math.max(0, scale.x(p.span!.end + 1) - t)
-        return { ...p, span: p.span!, t, len, point: p.span!.start === p.span!.end }
+        const len = Math.max(0, scale.x(spanEndExcl(p.span!)) - t)
+        return { ...p, span: p.span!, t, len, point: isPointSpan(p.span!) }
       })
       .sort((a, b) => a.t - b.t || b.len - a.len)
     const lanesOf = packLanes(mine.map((m) => ({ x0: m.t, x1: m.t + Math.max(m.point ? 12 : m.len, labelRoom(m.title, opts.swapped)) })))
@@ -127,7 +133,7 @@ export function calendarLayout(
       pinned,
       items,
       lanes: Math.max(1, ...lanesOf.map((l) => l + 1)),
-      life: life ? { t: scale.x(life.start), len: scale.x(life.end + 1) - scale.x(life.start) } : null
+      life: life ? { t: scale.x(life.start), len: scale.x(life.endExcl!) - scale.x(life.start) } : null
     }
   })
   // Pinned first, keeping their order; the rest after, keeping theirs.
@@ -147,7 +153,16 @@ export function lineCharacter(line: RowLine): Character | null {
   return line.kind === 'row' ? line.char : null
 }
 
-/** Whole years between a birth and a year, for "Age 18" in the hover tip; null without a birth. */
-export function ageAt(born: number | null, year: number): number | null {
-  return born === null ? null : year - born
+/**
+ * Whole years between a birth and a date, for "Age 18" in the hover tip; null
+ * without a birth. Rounded down, at the coarser precision of the two (#103): a
+ * card dated `2002` for someone born `1984-06-12` is 18, as it was before.
+ */
+export function ageAt(born: DatePoint | null, at: DatePoint): number | null {
+  if (born === null) return null
+  const years = at.year - born.year
+  const p = coarser(precisionOf(born), precisionOf(at))
+  if (p === 'year') return years
+  // Before the birthday in that year: a year less.
+  return compareAt({ ...at, year: born.year }, born, p) < 0 ? years - 1 : years
 }
