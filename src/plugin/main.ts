@@ -31,6 +31,8 @@ import { handleEditorFiles } from './attachments'
 import { ProjectLinks } from './projectLinks'
 import { isLinkPath } from './projectLink'
 import { movedSwapValues, movedSwaps } from './board/swap'
+import { EXAMPLE_NAME, exampleRoot, writeExample } from './example/example'
+import { linkPathFor } from './projectLink'
 
 /** A board name as part of a file name: letters, digits, `.`, `-` and `_` only. */
 const safeFileName = (name: string): string => name.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'export'
@@ -204,7 +206,7 @@ export default class ZyxPlotPlugin extends Plugin {
   private pickAndOpen(): void {
     const roots = findProjectRoots(this.app)
     if (roots.length === 0) {
-      new Notice('No Zyx Plot projects in this vault yet. Use "Zyx Plot: Create project…" to start one.')
+      new Notice('No Zyx Plot projects in this vault yet. Use "Zyx Plot: Create project…" to start one, or "Zyx Plot: Create example project…" to try one.')
       return
     }
     if (roots.length === 1) {
@@ -236,6 +238,38 @@ export default class ZyxPlotPlugin extends Plugin {
       await this.open(root)
     } catch (err) {
       this.fail('Could not create the project', err)
+    }
+  }
+
+  /** Ask for a folder, then start a project in it: the same as right-clicking the folder. */
+  pickCreate(): void {
+    new FolderPickerModal(this.app, (folder) => this.promptCreate(folder), 'Create the project inside…').open()
+  }
+
+  /** Ask for a folder, then write the example project into it (#80). */
+  pickCreateExample(): void {
+    new FolderPickerModal(this.app, (folder) => void this.createExample(folder.isRoot() ? '' : folder.path), `Create the example project "${EXAMPLE_NAME}" inside…`).open()
+  }
+
+  /**
+   * Write the built-in example project (#80) into `parent` and open it. Never
+   * overwrites: when "Zyx Stories" or its link file is there, it becomes
+   * "Zyx Stories (2)", and so on.
+   */
+  async createExample(parent: string): Promise<string | null> {
+    const vaultName = this.app.vault.getName()
+    const taken = (root: string): boolean =>
+      this.app.vault.getAbstractFileByPath(root) !== null || this.app.vault.getAbstractFileByPath(linkPathFor(root, vaultName)) !== null
+    const root = exampleRoot(parent, taken)
+    try {
+      await writeExample(root, new Date().toISOString().slice(0, 10))
+      await this.links.ensure(root, false)
+      new Notice(`Created the example project "${rootLabel(root)}".`)
+      await this.open(root)
+      return root
+    } catch (err) {
+      this.fail('Could not create the example project', err)
+      return null
     }
   }
 
@@ -331,8 +365,9 @@ export default class ZyxPlotPlugin extends Plugin {
     this.addCommand({
       id: 'create-project',
       name: 'Create project…',
-      callback: () => new FolderPickerModal(this.app, (folder) => this.promptCreate(folder), 'Create the project inside…').open()
+      callback: () => this.pickCreate()
     })
+    this.addCommand({ id: 'create-example-project', name: 'Create example project…', callback: () => this.pickCreateExample() })
     const withProject = (fn: (root: string) => void) => () => {
       if (!this.store) {
         this.pickAndOpen()

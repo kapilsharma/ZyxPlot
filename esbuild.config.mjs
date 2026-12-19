@@ -11,6 +11,7 @@ import esbuild from 'esbuild'
 import { builtinModules } from 'node:module'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { exampleEsbuild } from './scripts/example-module.mjs'
 
 const production = process.argv[2] === 'production'
 const pluginDir = findPluginDir()
@@ -71,7 +72,8 @@ const context = await esbuild.context({
   treeShaking: true,
   minify: production,
   outfile: 'main.js',
-  plugins: [copyToVault]
+  // The built-in example project (#80) as `virtual:zyx-example`.
+  plugins: [exampleEsbuild, copyToVault]
 })
 
 if (production) {
