@@ -22,7 +22,7 @@ import {
 import { api } from '../../storyline/preload'
 import type ZyxPlotPlugin from '../main'
 import type { ProjectStore } from '../store'
-import { askBoard, askCardPlace, askDependsOn, askHoverText, askPosition, askText, confirmAction } from '../ui/prompt'
+import { askBoard, askCardPlace, askDependsOn, askHoverText, askPosition, askText, chooseAction, confirmAction } from '../ui/prompt'
 import { movedBoard } from './moves'
 import { el } from '../ui/dom'
 import { BoardGrid, type GridHost, type GridTarget } from './boardGrid'
@@ -826,6 +826,7 @@ export class BoardView extends ItemView {
       },
       updateCard: (boardId: string, card: Card) => void this.store?.mutate((root) => api.updateCard(root, boardId, card)),
       deleteCard: (boardId: string, cardId: string) => void this.store?.mutate((root) => api.deleteCard(root, boardId, cardId)),
+      deleteCardAndNote: (boardId: string, noteId: string) => void this.store?.mutate((root) => api.deleteNote(root, boardId, noteId)),
       openNote: (boardId, noteId) => this.store && this.plugin.notes.openNote(this.store, boardId, noteId),
       saveNote: (boardId, noteId, patch) => this.saveNote(boardId, noteId, patch),
       chooseImage: (boardId, noteId, current) => {
@@ -872,7 +873,8 @@ export class BoardView extends ItemView {
       // `assets/<file>` is the project's assets folder since schema 5 (#87).
       resolveAsset: (_boardId, src) => this.app.vault.adapter.getResourcePath(join(this.root ?? '', src)),
       askText: (opts) => askText(this.app, opts),
-      confirm: (opts) => confirmAction(this.app, opts)
+      confirm: (opts) => confirmAction(this.app, opts),
+      choose: (opts) => chooseAction(this.app, opts)
     }
   }
 }

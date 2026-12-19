@@ -218,6 +218,54 @@ export function confirmAction(
   })
 }
 
+/** One button of {@link chooseAction}. */
+export interface ActionChoice<T extends string = string> {
+  id: T
+  label: string
+  danger?: boolean
+}
+
+/**
+ * A confirm with more than one way to go ahead (#97): Cancel, then a button
+ * per choice; the last one is the highlighted one. Resolves the chosen id, or
+ * null on Cancel or close.
+ */
+export function chooseAction<T extends string>(
+  app: App,
+  opts: { title: string; message: string; actions: ActionChoice<T>[] }
+): Promise<T | null> {
+  return new Promise((resolve) => {
+    let done = false
+    const finish = (v: T | null): void => {
+      if (done) return
+      done = true
+      resolve(v)
+    }
+    const modal = new (class extends Modal {
+      override onOpen(): void {
+        this.setTitle(opts.title)
+        this.contentEl.createEl('p', { cls: 'zyx-confirm-message', text: opts.message })
+        const row = new Setting(this.contentEl).addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
+        opts.actions.forEach((action, i) =>
+          row.addButton((b) => {
+            b.setButtonText(action.label).onClick(() => {
+              finish(action.id)
+              this.close()
+            })
+            if (action.danger) b.setDestructive()
+            if (i === opts.actions.length - 1) b.setCta()
+          })
+        )
+      }
+      override onClose(): void {
+        finish(null)
+        this.contentEl.empty()
+      }
+    })(app)
+    modal.open()
+  })
+}
+
 /**
  * Where to move a card (#48): a row and the column it starts at, picked from
  * lists, for screens where it can't be dragged. Resolves null on Cancel.

@@ -38,6 +38,8 @@ import { CARD_COLOR_NAMES, normalizeCardColor, parseCardColor, solidColors, text
 import { colorTitle } from '../ui/colorSwatch'
 import type { LinkTarget } from '../deepLink'
 import { addLinkItems, type CopyHow } from '../ui/linkMenu'
+import type { ActionChoice } from '../ui/prompt'
+import { deleteCardPrompt } from '../../core/deleteCard'
 import type { Calendar } from '../../core/calendars'
 import { GREGORIAN, cardDateLine, cardSpan, spanLines, storedDateProblems } from '../../core/dates'
 import { withCalendarRowsHidden } from '../../core/calendarLayout'
@@ -103,6 +105,8 @@ export interface GridHost {
   createCard(input: NewCardInput): Promise<void>
   updateCard(boardId: string, card: Card): void
   deleteCard(boardId: string, cardId: string): void
+  /** #97: move the card's note to the trash; the card goes with it. */
+  deleteCardAndNote(boardId: string, noteId: string): void
   openNote(boardId: string, noteId: string): void
   /** Save a change to a card's note, from the card menu (StoryLine #234). */
   saveNote(boardId: string, noteId: string, patch: CardMenuPatch): Promise<void>
@@ -145,6 +149,8 @@ export interface GridHost {
   resolveAsset(boardId: string, src: string): string
   askText(opts: { title: string; placeholder?: string; value?: string; cta?: string }): Promise<string | null>
   confirm(opts: { title: string; message: string; cta?: string; danger?: boolean }): Promise<boolean>
+  /** A confirm with more than one way to go ahead (#97). The chosen id, or null on Cancel. */
+  choose<T extends string>(opts: { title: string; message: string; actions: ActionChoice<T>[] }): Promise<T | null>
 }
 
 type Win = { first: number; last: number }
@@ -1731,18 +1737,22 @@ export class BoardGrid {
           .setTitle('Delete card')
           .setIcon('trash')
           .setWarning(true)
-          .onClick(async () => {
-            const ok = await this.host.confirm({
-              title: 'Delete card',
-              message: 'Delete this card? The note file is kept.',
-              cta: 'Delete',
-              danger: true
-            })
-            if (ok) this.host.deleteCard(this.board.id, card.id)
-          })
+          .onClick(() => void this.deleteCardByMenu(card, note))
       )
     }
     menu.showAtMouseEvent(e)
+  }
+
+  /**
+   * Delete a card, or the card and its note (#97). A note without its card
+   * can't be seen in Zyx Plot, so the author may want it gone too; it goes to
+   * the trash. A manuscript card's note is the prose itself, so that warning
+   * says so plainly.
+   */
+  private async deleteCardByMenu(card: Card, note: Note | undefined): Promise<void> {
+    const choice = await this.host.choose(deleteCardPrompt(isManuscriptCard(card), note?.title))
+    if (choice === 'card') this.host.deleteCard(this.board.id, card.id)
+    else if (choice === 'cardAndNote' && note) this.host.deleteCardAndNote(this.board.id, note.id)
   }
 
   /** "Copy path" and friends (#37), after a separator. */
