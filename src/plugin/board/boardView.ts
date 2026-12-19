@@ -35,7 +35,7 @@ import { renderFilterBar } from './filterBar'
 import { boardForExport, buildBoardLayout, toCsv, toHtmlTable, toTsv, type SheetLayout } from './spreadsheet'
 import { toXlsx } from './xlsx'
 import { join, normalize } from '@main/data/paths'
-import { detachedNotice } from '../views/projectView'
+import { detachedNotice, noProjectNotice } from '../views/projectView'
 import { renderProjectNav } from '../views/projectNav'
 import { ImagePicker } from '../notes'
 import { CardDateModal, NewDatedCardModal, type DatePatch } from '../views/cardDate'
@@ -88,7 +88,8 @@ export class BoardView extends ItemView {
   }
   getDisplayText(): string {
     const name = this.store?.snapshot?.project.name
-    return name ? `${name} — board` : 'Zyx Plot board'
+    if (name) return `${name} — board`
+    return this.root === null ? 'Zyx Plot' : 'Zyx Plot board'
   }
   override getIcon(): string {
     return 'layout-grid'
@@ -191,7 +192,8 @@ export class BoardView extends ItemView {
         detachedNotice(this.headerEl, this.root, () => void this.attach(this.root!))
         return
       }
-      this.headerEl.createEl('p', { cls: 'muted placeholder', text: this.root === null ? 'No project open.' : 'Loading…' })
+      if (this.root === null) noProjectNotice(this.headerEl, this.plugin)
+      else this.headerEl.createEl('p', { cls: 'muted placeholder', text: 'Loading…' })
       return
     }
     const data = store.board(this.boardId)

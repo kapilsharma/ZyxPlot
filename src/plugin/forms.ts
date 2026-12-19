@@ -2,7 +2,7 @@ import { App, Modal, Notice, Setting } from 'obsidian'
 import type { Character, ColumnGroup, Gender, TimelineUnit } from '@shared/types'
 import { GENDERS } from '@shared/types'
 import { isPartialDate, toPartialDate } from '@shared/dates'
-import { displayName, familiesIn, familyOf } from '@shared/families'
+import { displayName, familiesIn } from '@shared/families'
 import { hasFamilyFeatures, levelLabel, timelineLevelLabels } from '@shared/project'
 import { buildGraph } from '@shared/graph'
 import { buildColumnTree, canMoveUnder, type ColumnRef } from '@shared/columns'
@@ -228,15 +228,35 @@ export function renderCharacterForm(
 
       if (showFamily) {
         new Setting(body).setName('Family tree').setHeading()
-        new Setting(body).setName('Family').setDesc('Colours the family tree. Blank: taken from the surname.').addText((t) => {
-          t.setPlaceholder(familyOf({ ...c, name: c.name || c.id }) || 'e.g. Ashvale')
-            .setValue(c.family ?? '')
-            .onChange((v) => (c.family = v.trim() || undefined))
-          const listId = `zyx-families-${Math.random().toString(36).slice(2)}`
-          const dl = body.createEl('datalist', { attr: { id: listId } })
-          for (const f of familiesIn(all)) dl.createEl('option', { attr: { value: f } })
-          t.inputEl.setAttr('list', listId)
-        })
+        // #108: picked from the project's families, or a new one typed in. Never
+        // taken from the name: a last word is not always a surname.
+        const NEW_FAMILY = '\u0000new'
+        const current = c.family?.trim()
+        const families = familiesIn(all)
+        if (current && !families.includes(current)) families.push(current)
+        families.sort((a, b) => a.localeCompare(b))
+        let newName: HTMLInputElement | null = null
+        new Setting(body)
+          .setName('Family')
+          .setDesc('Colours the family tree.')
+          .addDropdown((d) => {
+            d.addOption('', '— none —')
+            for (const f of families) d.addOption(f, f)
+            d.addOption(NEW_FAMILY, 'Add new…')
+            d.setValue(current ?? '').onChange((v) => {
+              const adding = v === NEW_FAMILY
+              if (newName) newName.hidden = !adding
+              if (adding) {
+                c.family = newName?.value.trim() || undefined
+                newName?.focus()
+              } else c.family = v || undefined
+            })
+          })
+          .addText((t) => {
+            newName = t.inputEl
+            t.setPlaceholder('New family, e.g. Ashvale').onChange((v) => (c.family = v.trim() || undefined))
+            t.inputEl.hidden = true
+          })
         new Setting(body).setName('Gender').addDropdown((d) => {
           d.addOption('', '— not set —')
           for (const g of GENDERS) d.addOption(g, g)

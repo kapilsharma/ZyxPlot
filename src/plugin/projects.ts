@@ -18,24 +18,30 @@ export function findProjectRoots(app: App): string[] {
 /** A label for a project root. */
 export const rootLabel = (root: string): string => root || '(vault root)'
 
-/** Pick one of the vault's projects. */
-export class ProjectPickerModal extends FuzzySuggestModal<string> {
+/** The picker's last entry: write the example project instead (#80). */
+const EXAMPLE_ITEM = { example: true } as const
+type PickerItem = string | typeof EXAMPLE_ITEM
+
+/** Pick one of the vault's projects, or (last) try the example project (#80). */
+export class ProjectPickerModal extends FuzzySuggestModal<PickerItem> {
   constructor(
     app: App,
     private readonly roots: string[],
-    private readonly onPick: (root: string) => void
+    private readonly onPick: (root: string) => void,
+    private readonly onExample?: () => void
   ) {
     super(app)
     this.setPlaceholder('Open a Zyx Plot project…')
   }
-  getItems(): string[] {
-    return this.roots
+  getItems(): PickerItem[] {
+    return this.onExample ? [...this.roots, EXAMPLE_ITEM] : this.roots
   }
-  getItemText(root: string): string {
-    return rootLabel(root)
+  getItemText(item: PickerItem): string {
+    return typeof item === 'string' ? rootLabel(item) : 'Try the example project…'
   }
-  onChooseItem(root: string): void {
-    this.onPick(root)
+  onChooseItem(item: PickerItem): void {
+    if (typeof item === 'string') this.onPick(item)
+    else this.onExample?.()
   }
 }
 

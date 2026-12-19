@@ -131,6 +131,8 @@ Zyx Plot needs **Obsidian 1.13 or later**. It runs on desktop (Windows, macOS an
 
 </details>
 
+**Try the example:** run **Zyx Plot: Create example project…** and pick a folder, or click the Zyx Plot ribbon icon: in a vault with no projects it opens a welcome tab with **Try the example project**, and with two or more projects the picker lists it last. It writes **Zyx Stories**, a small project with the Thettana short stories (Publishing on Wattpad), into your vault and opens it. Nothing is downloaded: the example comes with the plugin for you to try possibilities of ZyxPlot.
+
 **Getting started:** right-click a folder in the file explorer and choose **New Zyx Plot project here…**. To open an existing project folder, right-click it and choose **Open as Zyx Plot project**. Each project can have a link file beside its folder (`Thettana.zyxp` for `Thettana`): click it, or link to it with `[[Thettana.zyxp]]`, to open the project. Add `#` parts to go further: `[[Thettana.zyxp#Act One#card:The Arrival#Aftermath]]` opens the board **Act One**, outlines the card **The Arrival** and opens its note at the heading **Aftermath** (`chapter:` and `character:` work too). Right-click a card, chapter, character or board tab → **Copy path** to get such a link. **Copy Zyx Plot link** gives an `obsidian://` link that opens it from outside Obsidian. The command palette also has **Zyx Plot: Open project** and **Zyx Plot: Create project…**.
 
 Found a problem or have an idea? Open an [issue](https://github.com/kapilsharma/ZyxPlot/issues).
@@ -173,12 +175,18 @@ Code layout:
 1. Set the new version in four files: `version` in `manifest.json`, `package.json` and
    `package-lock.json` (two places, at the top), and a new line in `versions.json` with the
    minimum Obsidian version (`minAppVersion` in `manifest.json`).
-2. Commit, then tag with the same version (no `v`) and push the tag:
+2. If the example project changed in the public vault, run `npm run example:sync`. It copies
+   `ZyxPublicObsidian/Projects/ZyxPlot/Zyx Stories` (or the folder in `ZYXPLOT_EXAMPLE_DIR`) into
+   `examples/zyx-stories/`, text files only, which the build bundles into `main.js`. Check its
+   git diff. `npm run build` never runs it.
+3. Commit, then tag with the same version (no `v`) and push the tag:
    `git tag -a 1.2.1 -m "1.2.1"` and `git push origin 1.2.1`.
-3. The release workflow runs the tests, checks the tag matches `manifest.json`, builds, attests
+4. The release workflow runs the tests, checks the tag matches `manifest.json`, builds, attests
    the build and attaches `main.js`, `manifest.json` and `styles.css` to a draft GitHub release.
    Review and publish it.
 
 ## License
 
-MIT © Kapil Sharma
+The code is MIT © Kapil Sharma.
+
+The example project in `examples/` (Zyx Stories, the Thettana story), which the plugin can write into your vault, is © 2026 Kapil Sharma under a separate licence, [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/). See [examples/LICENSE.md](examples/LICENSE.md).

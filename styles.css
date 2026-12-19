@@ -1347,6 +1347,13 @@
   padding: 32px;
   text-align: center;
 }
+/* #80: no project open → create one or try the example. */
+.zyx-plot .zyx-no-project-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
 .zyx-plot .muted {
   color: var(--text-muted);
 }

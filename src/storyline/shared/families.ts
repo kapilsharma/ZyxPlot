@@ -1,4 +1,5 @@
 import type { Character } from './types'
+import { isPlotRow } from './types'
 
 /**
  * Families — the grouping that colours the tree.
@@ -38,20 +39,27 @@ export const FAMILY_PALETTE = [
 
 export const UNKNOWN_FAMILY_COLOUR = '#8A8A90'
 
-/** The last word of a name — the default family for a file that has none. */
+/**
+ * The last word of a name. Before Zyx Plot #108 this was the family of anyone
+ * without one; now it only seeds the one-time step that writes those families
+ * down (`src/plugin/familiesFromNames.ts`), so existing trees keep them.
+ */
 export function familyFromName(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
   return parts.length > 1 ? parts[parts.length - 1] : ''
 }
 
 /**
- * The family a character belongs to. Explicit `family` wins; otherwise it is
- * inferred from the surname, so existing files group correctly with no edit.
+ * The family a character belongs to: its `family`, or none.
+ *
+ * Zyx Plot #108: never taken from the name. A last word is not always a
+ * surname ("Olwen Drask" is one dragon's name), and someone who married into a
+ * family may keep their own surname. Plot and calendar rows ("Earth Calendar")
+ * are not people, so they never have a family.
  */
 export function familyOf(character: Character): string {
-  const explicit = character.family?.trim()
-  if (explicit) return explicit
-  return familyFromName(character.name)
+  if (isPlotRow(character)) return ''
+  return character.family?.trim() ?? ''
 }
 
 /**

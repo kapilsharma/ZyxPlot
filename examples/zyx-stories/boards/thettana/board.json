@@ -1,0 +1,327 @@
+{
+  "id": "thettana",
+  "name": "Thettana",
+  "cards": [
+    {
+      "id": "card-f98c0ad2",
+      "noteUid": "n_3d4128a5",
+      "rowId": "aeri",
+      "colStart": "the-last-calculation",
+      "colEnd": "the-last-calculation"
+    },
+    {
+      "id": "card-fa9c1872",
+      "noteUid": "n_7c03d990",
+      "rowId": "aeri",
+      "colStart": "status-report",
+      "colEnd": "status-report"
+    },
+    {
+      "id": "card-58a8b698",
+      "noteUid": "n_bf3745fa",
+      "rowId": "kenera",
+      "colStart": "the-last-calculation",
+      "colEnd": "the-last-calculation"
+    },
+    {
+      "id": "card-42108705",
+      "noteUid": "n_86f6d575",
+      "rowId": "aeri",
+      "colStart": "summon",
+      "colEnd": "summon"
+    },
+    {
+      "id": "card-152c1951",
+      "noteUid": "n_0004bd58",
+      "rowId": "senkor",
+      "colStart": "summon",
+      "colEnd": "summon"
+    },
+    {
+      "id": "card-ca622e38",
+      "noteUid": "n_8e9fc4f1",
+      "rowId": "kenera",
+      "colStart": "summon",
+      "colEnd": "summon"
+    },
+    {
+      "id": "card-e71d0844",
+      "noteUid": "n_07795769",
+      "rowId": "aeri",
+      "colStart": "promotion",
+      "colEnd": "promotion"
+    },
+    {
+      "id": "card-c18306db",
+      "noteUid": "n_da78c334",
+      "rowId": "senkor",
+      "colStart": "promotion",
+      "colEnd": "promotion"
+    },
+    {
+      "id": "card-b3d0235d",
+      "noteUid": "n_46048ca0",
+      "rowId": "aeri",
+      "colStart": "myth",
+      "colEnd": "myth"
+    },
+    {
+      "id": "card-54f40456",
+      "noteUid": "n_332c678b",
+      "rowId": "vaeli",
+      "colStart": "myth",
+      "colEnd": "myth"
+    },
+    {
+      "id": "card-a44391ed",
+      "noteUid": "n_6d977b1a",
+      "rowId": "kenera",
+      "colStart": "legacy-technology",
+      "colEnd": "legacy-technology"
+    },
+    {
+      "id": "card-4b7ec556",
+      "noteUid": "n_f289d355",
+      "rowId": "aeri",
+      "colStart": "warning",
+      "colEnd": "warning"
+    },
+    {
+      "id": "card-dd311b6f",
+      "noteUid": "n_8072aa8a",
+      "rowId": "@manuscript",
+      "colStart": "the-last-calculation",
+      "colEnd": "the-last-calculation",
+      "cell": {
+        "kind": "unit",
+        "id": "the-last-calculation"
+      }
+    },
+    {
+      "id": "card-b597b63e",
+      "noteUid": "n_babf83bd",
+      "rowId": "@manuscript",
+      "colStart": "status-report",
+      "colEnd": "status-report",
+      "cell": {
+        "kind": "unit",
+        "id": "status-report"
+      }
+    },
+    {
+      "id": "card-ce5e5ea5",
+      "noteUid": "n_cbb6347d",
+      "rowId": "@manuscript",
+      "colStart": "summon",
+      "colEnd": "summon",
+      "cell": {
+        "kind": "unit",
+        "id": "summon"
+      }
+    },
+    {
+      "id": "card-e7f5ccf6",
+      "noteUid": "n_07178896",
+      "rowId": "korvaan",
+      "colStart": "warning",
+      "colEnd": "warning"
+    },
+    {
+      "id": "card-ba55a4d5",
+      "noteUid": "n_8efd0994",
+      "rowId": "aeri",
+      "colStart": "the-leak",
+      "colEnd": "the-leak"
+    },
+    {
+      "id": "card-2e73fd68",
+      "noteUid": "n_9631c861",
+      "rowId": "aeri",
+      "colStart": "recovery",
+      "colEnd": "recovery"
+    },
+    {
+      "id": "card-8b080fb2",
+      "noteUid": "n_b767f189",
+      "rowId": "senkor",
+      "colStart": "recovery",
+      "colEnd": "recovery"
+    },
+    {
+      "id": "card-ee1469ca",
+      "noteUid": "n_13a430e8",
+      "rowId": "aeri",
+      "colStart": "independent-confirmation",
+      "colEnd": "the-article"
+    },
+    {
+      "id": "card-3c1eb2ec",
+      "noteUid": "n_731e7989",
+      "rowId": "vaeli",
+      "colStart": "independent-confirmation",
+      "colEnd": "independent-confirmation"
+    },
+    {
+      "id": "card-15b61d76",
+      "noteUid": "n_855c6e34",
+      "rowId": "vaeli",
+      "colStart": "the-article",
+      "colEnd": "the-article"
+    },
+    {
+      "id": "card-d3c1eb80",
+      "noteUid": "n_92cc5bbd",
+      "rowId": "aeri",
+      "colStart": "the-low",
+      "colEnd": "the-low"
+    },
+    {
+      "id": "card-4c4fe135",
+      "noteUid": "n_6a2033ef",
+      "rowId": "senkor",
+      "colStart": "the-low",
+      "colEnd": "the-low"
+    },
+    {
+      "id": "card-0dbd2437",
+      "noteUid": "n_c4ce5994",
+      "rowId": "vaeli",
+      "colStart": "the-low",
+      "colEnd": "the-low"
+    },
+    {
+      "id": "card-d70498d3",
+      "noteUid": "n_bb27c5af",
+      "rowId": "aeri",
+      "colStart": "preparation",
+      "colEnd": "preparation"
+    },
+    {
+      "id": "card-4b32c70b",
+      "noteUid": "n_17f9276e",
+      "rowId": "senkor",
+      "colStart": "preparation",
+      "colEnd": "preparation"
+    },
+    {
+      "id": "card-b8dcabba",
+      "noteUid": "n_243ba770",
+      "rowId": "aeri",
+      "colStart": "hearing",
+      "colEnd": "hearing"
+    },
+    {
+      "id": "card-d2ee9e4f",
+      "noteUid": "n_82fa329d",
+      "rowId": "aeri",
+      "colStart": "after",
+      "colEnd": "after"
+    },
+    {
+      "id": "card-a09ab201",
+      "noteUid": "n_da00967a",
+      "rowId": "olwen-drask",
+      "colStart": "the-article",
+      "colEnd": "the-article"
+    },
+    {
+      "id": "card-dfebd60f",
+      "noteUid": "n_51368ac5",
+      "rowId": "@manuscript",
+      "colStart": "promotion",
+      "colEnd": "promotion",
+      "cell": {
+        "kind": "unit",
+        "id": "promotion"
+      }
+    },
+    {
+      "id": "card-3f86c3f6",
+      "noteUid": "n_0a5ad316",
+      "rowId": "@manuscript",
+      "colStart": "myth",
+      "colEnd": "myth",
+      "cell": {
+        "kind": "unit",
+        "id": "myth"
+      }
+    },
+    {
+      "id": "card-cb7bd152",
+      "noteUid": "n_ba294f4d",
+      "rowId": "@manuscript",
+      "colStart": "legacy-technology",
+      "colEnd": "legacy-technology",
+      "cell": {
+        "kind": "unit",
+        "id": "legacy-technology"
+      }
+    },
+    {
+      "id": "card-3a8c097e",
+      "noteUid": "n_3c5349f6",
+      "rowId": "@manuscript",
+      "colStart": "warning",
+      "colEnd": "warning",
+      "cell": {
+        "kind": "unit",
+        "id": "warning"
+      }
+    },
+    {
+      "id": "card-fdd1b49d",
+      "noteUid": "n_c517399a",
+      "rowId": "@manuscript",
+      "colStart": "the-leak",
+      "colEnd": "the-leak",
+      "cell": {
+        "kind": "unit",
+        "id": "the-leak"
+      }
+    }
+  ],
+  "hiddenRows": [],
+  "hiddenCols": [],
+  "presets": [
+    {
+      "name": "Main Chars",
+      "hiddenRows": [
+        "olwen-drask",
+        "kenera"
+      ],
+      "hiddenCols": []
+    },
+    {
+      "name": "All visible",
+      "hiddenRows": [],
+      "hiddenCols": []
+    }
+  ],
+  "members": [
+    "aeri",
+    "kenera",
+    "senkor",
+    "vaeli",
+    "olwen-drask",
+    "korvaan"
+  ],
+  "rowOrder": [],
+  "rowGroupOrder": [
+    "aeri",
+    "Family",
+    "Researchers",
+    "Others"
+  ],
+  "colOrder": [],
+  "collapsedRowGroups": [],
+  "collapsedColGroups": [],
+  "zoom": 1,
+  "views": [],
+  "rowGroups": {
+    "kenera": "Family",
+    "senkor": "Researchers",
+    "vaeli": "Researchers",
+    "korvaan": "Others",
+    "olwen-drask": "Others"
+  }
+}

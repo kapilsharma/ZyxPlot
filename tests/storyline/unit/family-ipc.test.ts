@@ -96,11 +96,12 @@ describe('character:save — spouse symmetry and family colours', () => {
   })
 
   it('persists a colour per family in project.json, stable as people are added', async () => {
-    let snap = await add('Rowan Ashvale')
+    // #108: the family is the family field, not the name's last word.
+    let snap = await add('Rowan Ashvale', { family: 'Ashvale' })
     const ashvale = snap.project.families.Ashvale
     expect(ashvale).toMatch(/^#[0-9A-Fa-f]{6}$/)
 
-    snap = await add('Ines Calder')
+    snap = await add('Ines Calder', { family: 'Calder' })
     // The existing assignment must not move when a second family appears.
     expect(snap.project.families.Ashvale).toBe(ashvale)
     expect(snap.project.families.Calder).toBeDefined()

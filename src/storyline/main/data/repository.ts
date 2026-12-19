@@ -160,7 +160,9 @@ function normalizeProject(raw: Partial<Project>): Project {
     // Additive (#204): absent — or anything but a whole number ≥ 0 — means no Manuscript row.
     ...withManuscriptLevel(manuscriptLevel(raw)),
     // Schema 5 (Zyx Plot #86): the trees' tab order. Absent = none listed.
-    ...(Array.isArray(raw.views) ? { views: raw.views.filter((v): v is string => typeof v === 'string') } : {})
+    ...(Array.isArray(raw.views) ? { views: raw.views.filter((v): v is string => typeof v === 'string') } : {}),
+    // Zyx Plot #108: additive; absent = families not yet written down from names.
+    ...(raw.familiesFromNames === true ? { familiesFromNames: true } : {})
   }
 }
 

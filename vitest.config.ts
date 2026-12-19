@@ -1,8 +1,12 @@
 import { resolve } from 'node:path'
 import { defineConfig } from 'vitest/config'
+// @ts-expect-error: a plain .mjs build helper, no types
+import { exampleVite } from './scripts/example-module.mjs'
 
 // The aliases match StoryLine's, so its unit tests run here unchanged.
 export default defineConfig({
+  // The built-in example project (#80) as `virtual:zyx-example`, as esbuild bundles it.
+  plugins: [exampleVite],
   resolve: {
     alias: {
       '@shared': resolve('src/storyline/shared'),

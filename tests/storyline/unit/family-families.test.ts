@@ -21,8 +21,20 @@ describe('familyOf', () => {
     expect(familyOf(person('x', 'female', { name: 'Ines Calder', family: 'Ashvale' }))).toBe('Ashvale')
   })
 
-  it('falls back to the surname, so existing files group with no edit', () => {
-    expect(familyOf(person('x', 'male', { name: 'Rowan Ashvale' }))).toBe('Ashvale')
+  // Zyx Plot #108: a last word is not always a surname ("Olwen Drask" is one name).
+  it('never takes the family from the name', () => {
+    expect(familyOf(person('x', 'male', { name: 'Rowan Ashvale' }))).toBe('')
+    expect(familyOf(person('x', 'female', { name: 'Olwen Drask' }))).toBe('')
+  })
+
+  it('a plot or calendar row has no family, even one typed in', () => {
+    expect(familyOf(person('x', 'unknown', { name: 'Earth Calendar', rowKind: 'plot', calendarRow: true }))).toBe('')
+    expect(familyOf(person('x', 'unknown', { name: 'Main plot', rowKind: 'plot', family: 'Plot' }))).toBe('')
+  })
+
+  it('still gives the last word of a name, for the one-time step that writes it down', () => {
+    expect(familyFromName('Rowan Ashvale')).toBe('Ashvale')
+    expect(familyFromName('Rowan')).toBe('')
   })
 
   it('has no family for a single-word name', () => {
@@ -30,7 +42,7 @@ describe('familyOf', () => {
   })
 
   it('ignores a blank family field', () => {
-    expect(familyOf(person('x', 'male', { name: 'Rowan Ashvale', family: '   ' }))).toBe('Ashvale')
+    expect(familyOf(person('x', 'male', { name: 'Rowan Ashvale', family: '   ' }))).toBe('')
   })
 })
 
@@ -66,10 +78,12 @@ describe('displayName', () => {
 describe('familiesIn', () => {
   it('lists each family once, sorted, ignoring ghosts', () => {
     const all = [
-      person('a', 'male', { name: 'Rowan Ashvale' }),
+      person('a', 'male', { name: 'Rowan Ashvale', family: 'Ashvale' }),
       person('b', 'female', { name: 'Ines Calder', family: 'Ashvale' }),
-      person('c', 'male', { name: 'Mohan Calder' }),
-      { ...person('d', 'unknown', { name: 'Ghost Person' }), ghost: true }
+      person('c', 'male', { name: 'Mohan Calder', family: 'Calder' }),
+      // #108: no family field, no family, whatever the name.
+      person('e', 'male', { name: 'Olwen Drask' }),
+      { ...person('d', 'unknown', { name: 'Ghost Person', family: 'Ghost' }), ghost: true }
     ]
     expect(familiesIn(all)).toEqual(['Ashvale', 'Calder'])
   })

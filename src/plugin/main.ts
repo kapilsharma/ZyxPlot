@@ -31,6 +31,8 @@ import { handleEditorFiles } from './attachments'
 import { ProjectLinks } from './projectLinks'
 import { isLinkPath } from './projectLink'
 import { movedSwapValues, movedSwaps } from './board/swap'
+import { EXAMPLE_NAME, exampleRoot, writeExample } from './example/example'
+import { linkPathFor } from './projectLink'
 
 /** A board name as part of a file name: letters, digits, `.`, `-` and `_` only. */
 const safeFileName = (name: string): string => name.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'export'
@@ -204,14 +206,31 @@ export default class ZyxPlotPlugin extends Plugin {
   private pickAndOpen(): void {
     const roots = findProjectRoots(this.app)
     if (roots.length === 0) {
-      new Notice('No Zyx Plot projects in this vault yet. Use "Zyx Plot: Create project…" to start one.')
+      void this.openWelcome()
       return
     }
     if (roots.length === 1) {
       void this.open(roots[0])
       return
     }
-    new ProjectPickerModal(this.app, roots, (root) => void this.open(root)).open()
+    new ProjectPickerModal(this.app, roots, (root) => void this.open(root), () => this.pickCreateExample()).open()
+  }
+
+  /**
+   * No project in the vault yet: a Zyx Plot tab with no project, which offers
+   * "Create project…" and "Try the example project" (#80). The project made
+   * from it opens in the same tab.
+   */
+  async openWelcome(): Promise<void> {
+    const leaf = this.welcomeLeaf() ?? this.app.workspace.getLeaf('tab')
+    await leaf.setViewState({ type: BOARD_VIEW, active: true, state: {} })
+    await this.app.workspace.revealLeaf(leaf)
+  }
+
+  /** A board tab showing no project (the welcome tab), if one is open. */
+  private welcomeLeaf(): WorkspaceLeaf | null {
+    // Not a deferred tab (not loaded yet): it has no root until it loads, but it has a project.
+    return this.app.workspace.getLeavesOfType(BOARD_VIEW).find((l) => l.view instanceof BoardView && l.view.root === null) ?? null
   }
 
   private promptCreate(parent: TFolder): void {
@@ -236,6 +255,38 @@ export default class ZyxPlotPlugin extends Plugin {
       await this.open(root)
     } catch (err) {
       this.fail('Could not create the project', err)
+    }
+  }
+
+  /** Ask for a folder, then start a project in it: the same as right-clicking the folder. */
+  pickCreate(): void {
+    new FolderPickerModal(this.app, (folder) => this.promptCreate(folder), 'Create the project inside…').open()
+  }
+
+  /** Ask for a folder, then write the example project into it (#80). */
+  pickCreateExample(): void {
+    new FolderPickerModal(this.app, (folder) => void this.createExample(folder.isRoot() ? '' : folder.path), `Create the example project "${EXAMPLE_NAME}" inside…`).open()
+  }
+
+  /**
+   * Write the built-in example project (#80) into `parent` and open it. Never
+   * overwrites: when "Zyx Stories" or its link file is there, it becomes
+   * "Zyx Stories (2)", and so on.
+   */
+  async createExample(parent: string): Promise<string | null> {
+    const vaultName = this.app.vault.getName()
+    const taken = (root: string): boolean =>
+      this.app.vault.getAbstractFileByPath(root) !== null || this.app.vault.getAbstractFileByPath(linkPathFor(root, vaultName)) !== null
+    const root = exampleRoot(parent, taken)
+    try {
+      await writeExample(root, new Date().toISOString().slice(0, 10))
+      await this.links.ensure(root, false)
+      new Notice(`Created the example project "${rootLabel(root)}".`)
+      await this.open(root)
+      return root
+    } catch (err) {
+      this.fail('Could not create the example project', err)
+      return null
     }
   }
 
@@ -294,7 +345,8 @@ export default class ZyxPlotPlugin extends Plugin {
     const existing = this.app.workspace
       .getLeavesOfType(type)
       .find((l) => normalize((l.view as unknown as { root?: string | null }).root ?? '') === normalize(root))
-    const leaf = existing ?? this.app.workspace.getLeaf('tab')
+    // A new project from the welcome tab (#80) takes its place.
+    const leaf = existing ?? (type === BOARD_VIEW ? this.welcomeLeaf() : null) ?? this.app.workspace.getLeaf('tab')
     await leaf.setViewState({ type, active: true, state: { root, ...state } })
     await this.app.workspace.revealLeaf(leaf)
     return leaf
@@ -331,8 +383,9 @@ export default class ZyxPlotPlugin extends Plugin {
     this.addCommand({
       id: 'create-project',
       name: 'Create project…',
-      callback: () => new FolderPickerModal(this.app, (folder) => this.promptCreate(folder), 'Create the project inside…').open()
+      callback: () => this.pickCreate()
     })
+    this.addCommand({ id: 'create-example-project', name: 'Create example project…', callback: () => this.pickCreateExample() })
     const withProject = (fn: (root: string) => void) => () => {
       if (!this.store) {
         this.pickAndOpen()

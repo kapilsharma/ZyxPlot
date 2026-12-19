@@ -15,6 +15,7 @@ export default defineConfig([
     '.obsidian-cache',
     'tests/**',
     'esbuild.config.mjs',
+    'scripts/**',
     'vitest.config.ts',
     'wdio.conf.mts',
     'wdio.mobile.conf.mts'

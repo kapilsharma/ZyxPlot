@@ -5,6 +5,7 @@ import { api } from '../storyline/preload'
 import { io, isEnoent } from '@main/data/io'
 import { join } from '@main/data/paths'
 import { CALENDARS_FILE, parseCalendarsFile, serializeCalendars, type Calendar } from '../core/calendars'
+import { writeFamiliesFromNames } from './familiesFromNames'
 
 /**
  * The open project, as the views see it. A vanilla-TS port of the parts of
@@ -50,6 +51,8 @@ export class ProjectStore {
   /** Read the project (runs StoryLine's migrations for an older schema). */
   async open(): Promise<void> {
     await this.receive(await api.openProject(this.root))
+    // #108, once per project: families that came from names are written down.
+    if (!this.readOnly && (await writeFamiliesFromNames(this.root)) > 0) await this.receive(await api.openProject(this.root))
   }
 
   /**
