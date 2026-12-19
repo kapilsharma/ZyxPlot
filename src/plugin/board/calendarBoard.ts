@@ -3,7 +3,7 @@ import type { BoardData } from '@shared/ipc'
 import type { Board, CardStatus } from '@shared/types'
 import { withCardFilters, withFilters } from '@renderer/components/board/grid-utils'
 import type { Calendar } from '../../core/calendars'
-import { GREGORIAN, draggedSpan, lifeOf, spanLines, spanPatch, type DragMode } from '../../core/dates'
+import { GREGORIAN, draggedSpan, fromOf, lifeOf, spanEndExcl, spanLines, spanPatch, toOf, type DatePoint, type DragMode } from '../../core/dates'
 import { ageAt, calendarLayout, lineCharacter, withCalendarRowsHidden, type CalItem, type CalLine, type CalendarLayout } from '../../core/calendarLayout'
 import { DEFAULT_BREAKS, foldLabel, rulerTicks, snapStep, snapYear } from '../../core/timeScale'
 import { parseCardColor } from '../cardColor'
@@ -220,7 +220,7 @@ export class CalendarBoard {
     }
   }
 
-  private drawItem(data: BoardData, item: CalItem, born: number | null): HTMLElement {
+  private drawItem(data: BoardData, item: CalItem, born: DatePoint | null): HTMLElement {
     const o = this.swapped ? 'swapped' : 'normal'
     const color = parseCardColor(item.noteColor)
     const node = el('div', {
@@ -237,7 +237,7 @@ export class CalendarBoard {
     this.place(node, item.point ? item.t - 7 : item.t, len, PAD + item.lane * LANE[o], LANE[o] - 4)
     node.createSpan({ cls: 'zyx-cal-title', text: item.title })
     const lines = spanLines(item.span, this.host.calendars()).map((s) => `${s.name}: ${s.text}`)
-    const age = ageAt(born, item.span.start)
+    const age = ageAt(born, fromOf(item.span))
     const tip = [item.title, ...lines, ...(age !== null && age >= 0 ? [`Age then: ${age}`] : [])].join('\n')
     node.addEventListener('mouseenter', () => showCardHoverTip(node, tip))
     node.addEventListener('mouseleave', hideCardHoverTip)
@@ -295,11 +295,13 @@ export class CalendarBoard {
         // On the track, not the card: a card on a swapped board clips what overflows it.
         label = (node.parentElement ?? node).createDiv({ cls: 'zyx-cal-drag-label' })
       }
-      // The end is drawn at the start of the year after it.
-      const raw = scale.yearAt(edgeAt + delta) - (mode === 'end' ? 1 : 0)
+      // Counted in years from the dragged date's own year: the end is drawn where the
+      // year (or month, or day) after it starts, and a month or day date starts part-way into its year (#103).
+      const base = mode === 'end' ? toOf(item.span).year : fromOf(item.span).year
+      const raw = base + scale.yearAt(edgeAt + delta) - scale.yearAt(edgeAt)
       span = draggedSpan(item.span, mode, snapYear(raw, step))
       const t = scale.x(span.start)
-      const len = item.point && mode === 'move' ? 14 : Math.max(4, scale.x(span.end + 1) - t)
+      const len = item.point && mode === 'move' ? 14 : Math.max(4, scale.x(spanEndExcl(span)) - t)
       this.place(node, item.point && mode === 'move' ? t - 7 : t, len, PAD + item.lane * LANE[o], LANE[o] - 4)
       label?.setText(spanLines(span, this.host.calendars()).map((l) => l.text).join(' · '))
       const lane = PAD + item.lane * LANE[o]

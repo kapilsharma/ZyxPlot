@@ -8,7 +8,7 @@ import { orderedLeaves } from '@shared/columns'
 import { isCalendarRow } from '@shared/types'
 import { isManuscriptCard } from '@shared/manuscript'
 import type { Calendar } from './calendars'
-import { cardSpan, dateWarnings, formatSpan, lifeChangeWarning, lifeOf, type DatedCard, type Span } from './dates'
+import { cardSpan, comparePoints, dateWarnings, formatSpan, fromOf, joinSpans, lifeChangeWarning, lifeOf, toOf, type DatedCard, type Life, type Span } from './dates'
 import { boundsOfUnit } from './columnDates'
 import type { TimelineUnit } from '@shared/types'
 
@@ -43,12 +43,13 @@ function columnBounds(leaves: readonly TimelineUnit[], card: BoardCard, data: Bo
   if (found.length === 0) return null
   const labels = [...new Set(found.map((b) => b.label))]
   return {
-    span: { start: Math.min(...found.map((b) => b.span.start)), end: Math.max(...found.map((b) => b.span.end)), approx: found.some((b) => b.span.approx) },
+    span: joinSpans(found.map((b) => b.span)),
     labels
   }
 }
 
-const outside = (card: Span, bounds: Span): boolean => card.start < bounds.start || card.end > bounds.end
+/** Compared at the coarser precision (#103): a card dated `2027` is not outside a column dated `2027-03`. */
+const outside = (card: Span, bounds: Span): boolean => comparePoints(fromOf(card), fromOf(bounds)) < 0 || comparePoints(toOf(card), toOf(bounds)) > 0
 
 /** The notice for a card dated outside its columns' dates (#73), or null. */
 function columnNotice(leaves: readonly TimelineUnit[], card: BoardCard, data: BoardData, calendars: readonly Calendar[]): string | null {
@@ -59,7 +60,7 @@ function columnNotice(leaves: readonly TimelineUnit[], card: BoardCard, data: Bo
 }
 
 /** The row a card sits in, as a person whose life can be checked, or null (plot rows have none). */
-function personOf(data: BoardData, rowId: string, calendars: readonly Calendar[]): { name: string; born: number | null; died: number | null } | null {
+function personOf(data: BoardData, rowId: string, calendars: readonly Calendar[]): ({ name: string } & Life) | null {
   const c = data.characters.find((x) => x.id === rowId)
   if (!c || c.rowKind === 'plot') return null
   return { name: c.name, ...lifeOf(c, calendars) }
@@ -135,7 +136,10 @@ export function suggestColumn(data: BoardData, year: number, calendars: readonly
   if (leaves.length === 0) return null
   let best: { col: number; gap: number } | null = null
   for (const d of datedCards(data, calendars)) {
-    const gap = year < d.span.start ? d.span.start - year : year > d.span.end ? year - d.span.end : 0
+    // In whole years: a click on the calendar view is a year (#103 compares at the coarser precision).
+    const first = fromOf(d.span).year
+    const last = toOf(d.span).year
+    const gap = year < first ? first - year : year > last ? year - last : 0
     if (!best || gap < best.gap) best = { col: d.col, gap }
   }
   return leaves[best?.col ?? 0].id

@@ -18,8 +18,11 @@ import { boardGolden } from './date-golden'
  * - The fixture board below is built here, with year dates only (and the ISO
  *   birthdays characters already have), and its output is committed.
  * - Real boards are compared too, from their own folders, copied to a temp
- *   folder first so they are never written to. Their output goes to
- *   `__golden__/local/`, which is git-ignored: it holds private plot.
+ *   folder first so they are never written to. The first run also keeps a
+ *   frozen copy of each, and later runs use that copy, so an edit in the
+ *   vault isn't taken for a change in the code. Their output and copies go to
+ *   `__golden__/local/`, which is git-ignored: it holds private plot. To start
+ *   over, delete that folder's `frozen/` and `*.json` on the commit before.
  *   Which boards: see `localProjects`.
  */
 
@@ -151,7 +154,11 @@ describe('month and day dates: test gate (#93)', () => {
 
   const local = localProjects().filter((p) => existsSync(join(p, 'project.json')))
   it.skipIf(local.length === 0).each(local)('real board %s is unchanged', async (dir) => {
-    const store = await openCopy(dir)
+    // Compared as it was when first recorded: the vault itself keeps changing.
+    const frozen = join(GOLDEN, 'local', 'frozen', basename(dir))
+    if (!existsSync(frozen)) cpSync(dir, frozen, { recursive: true })
+    const store = await openCopy(frozen)
     await expect(projectGolden(store)).toMatchFileSnapshot(join(GOLDEN, 'local', `${basename(dir)}.json`))
-  })
+    // The first copy can come from a synced drive (Google Drive) and take a while.
+  }, 60_000)
 })

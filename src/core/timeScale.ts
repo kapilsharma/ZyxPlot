@@ -9,11 +9,18 @@
  */
 import { formatGregorian, formatInCalendar, startAstro, type Calendar } from './calendars'
 
-/** Whole years, both ends included. */
+/**
+ * Whole years, both ends included; or, with `endExcl` (#103), from `start` up
+ * to `endExcl` for an item known to the month or day.
+ */
 export interface Interval {
   start: number
   end: number
+  endExcl?: number
 }
+
+/** Where an interval stops: `endExcl`, or the start of the year after `end`. */
+const stopOf = (i: Interval): number => i.endExcl ?? i.end + 1
 
 /** How empty stretches are folded. */
 export type Breaks = { mode: 'auto'; pct: number } | { mode: 'off' } | { mode: 'manual'; ranges: Interval[] }
@@ -47,14 +54,14 @@ export interface TimeScale {
 export function domainOf(items: readonly Interval[]): { from: number; to: number } | null {
   if (items.length === 0) return null
   const lo = Math.min(...items.map((i) => i.start))
-  const hi = Math.max(...items.map((i) => i.end)) + 1
+  const hi = Math.max(...items.map(stopOf))
   const pad = Math.max(1, Math.round((hi - lo) * 0.02))
   return { from: lo - pad, to: hi + pad }
 }
 
 /** Items merged into the stretches of time that hold something, `[from, to)`, in order. */
 function occupied(items: readonly Interval[]): { from: number; to: number }[] {
-  const sorted = [...items].map((i) => ({ from: i.start, to: i.end + 1 })).sort((a, b) => a.from - b.from)
+  const sorted = [...items].map((i) => ({ from: i.start, to: stopOf(i) })).sort((a, b) => a.from - b.from)
   const out: { from: number; to: number }[] = []
   for (const s of sorted) {
     const last = out.at(-1)

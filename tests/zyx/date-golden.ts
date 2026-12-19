@@ -12,7 +12,7 @@ import { isManuscriptCard } from '@shared/manuscript'
 import { orderedLeaves } from '@shared/columns'
 import { noteForCard } from '@renderer/components/board/grid-utils'
 import type { Calendar } from '../../src/core/calendars'
-import { GREGORIAN, cardDateLine, cardSpan, lifeOf, readStoredYear, spanLines, storedDateProblems } from '../../src/core/dates'
+import { GREGORIAN, cardDateLine, cardSpan, fromOf, lifeOf, readStoredYear, spanLines, storedDateProblems } from '../../src/core/dates'
 import { columnSpans } from '../../src/core/columnDates'
 import { characterLifeNotice, columnDateNotice, noteDateNotices, suggestColumn } from '../../src/core/boardDates'
 import { ageAt, calendarLayout, withCalendarRowsHidden } from '../../src/core/calendarLayout'
@@ -56,7 +56,7 @@ function layoutOf(data: BoardData, calendars: readonly Calendar[], name: (cardId
           point: i.point,
           lane: i.lane,
           tip: lines(i.span, calendars),
-          age: ageAt(born, i.span.start)
+          age: ageAt(born, fromOf(i.span))
         }))
       }
     }),
