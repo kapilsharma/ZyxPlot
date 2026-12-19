@@ -1,0 +1,84 @@
+{
+  "id": "main",
+  "name": "World",
+  "cards": [
+    {
+      "id": "card-dfa4795c",
+      "noteUid": "n_db21d94e",
+      "rowId": "visok-calendar",
+      "colStart": "reached-thettana-vc-0",
+      "colEnd": "reached-thettana-vc-0"
+    },
+    {
+      "id": "card-6a85f1db",
+      "noteUid": "n_e9e44e2d",
+      "rowId": "earth-calendar",
+      "colStart": "reached-thettana-vc-0",
+      "colEnd": "reached-thettana-vc-0"
+    },
+    {
+      "id": "card-a53cb87e",
+      "noteUid": "n_c700f14f",
+      "rowId": "visok-calendar",
+      "colStart": "act-1-short-stories",
+      "colEnd": "act-1-short-stories"
+    },
+    {
+      "id": "card-9374e5b6",
+      "noteUid": "n_ee83ee61",
+      "rowId": "earth-calendar",
+      "colStart": "act-1-short-stories",
+      "colEnd": "act-1-short-stories"
+    },
+    {
+      "id": "card-06f34c9e",
+      "noteUid": "n_375750b8",
+      "rowId": "earth-calendar",
+      "colStart": "book-1",
+      "colEnd": "book-1"
+    },
+    {
+      "id": "card-cfc04971",
+      "noteUid": "n_549b661b",
+      "rowId": "visok-calendar",
+      "colStart": "book-1",
+      "colEnd": "book-1"
+    },
+    {
+      "id": "card-1f27e2cf",
+      "noteUid": "n_de377d49",
+      "rowId": "plot",
+      "colStart": "reached-thettana-vc-0",
+      "colEnd": "reached-thettana-vc-0"
+    },
+    {
+      "id": "card-4af029ba",
+      "noteUid": "n_6924f626",
+      "rowId": "plot",
+      "colStart": "act-1-short-stories",
+      "colEnd": "act-1-short-stories"
+    },
+    {
+      "id": "card-08979ea1",
+      "noteUid": "n_99f484d4",
+      "rowId": "plot",
+      "colStart": "book-1",
+      "colEnd": "book-1"
+    }
+  ],
+  "hiddenRows": [],
+  "hiddenCols": [],
+  "presets": [],
+  "members": [
+    "plot",
+    "visok-calendar",
+    "earth-calendar"
+  ],
+  "rowOrder": [],
+  "rowGroupOrder": [],
+  "colOrder": [],
+  "collapsedRowGroups": [],
+  "collapsedColGroups": [],
+  "zoom": 1,
+  "views": []
+}

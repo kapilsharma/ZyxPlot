@@ -1,0 +1,10 @@
+{
+  "calendars": [
+    {
+      "name": "Visok Calendar",
+      "short": "VC",
+      "start": "376640 BC",
+      "yearLength": 20
+    }
+  ]
+}

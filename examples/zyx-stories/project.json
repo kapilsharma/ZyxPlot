@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 5,
+  "name": "Zyx Stories",
+  "timelineLabel": "Short",
+  "timelineLevelLabels": [
+    "Act",
+    "Short"
+  ],
+  "boards": [
+    "thettana",
+    "main"
+  ],
+  "created": "2026-12-18",
+  "families": {
+    "Drask": "#3B6FD4",
+    "Calendar": "#C2413B"
+  },
+  "cardStatuses": [
+    {
+      "id": "idea",
+      "icon": "💡",
+      "label": "High-level idea done"
+    },
+    {
+      "id": "doc",
+      "icon": "⚡",
+      "label": "Doc created, not started"
+    },
+    {
+      "id": "draft",
+      "icon": "🌓",
+      "label": "Draft started"
+    },
+    {
+      "id": "stuck",
+      "icon": "🚩",
+      "label": "Stuck, or needs a rewrite"
+    },
+    {
+      "id": "done",
+      "icon": "✅",
+      "label": "Published"
+    }
+  ],
+  "manuscriptLevel": 1
+}
