@@ -3,9 +3,9 @@ import type { BoardData } from '@shared/ipc'
 import type { Board, CardStatus } from '@shared/types'
 import { withCardFilters, withFilters } from '@renderer/components/board/grid-utils'
 import type { Calendar } from '../../core/calendars'
-import { GREGORIAN, draggedSpan, fromOf, lifeOf, spanEndExcl, spanLines, spanPatch, toOf, type DatePoint, type DragMode } from '../../core/dates'
+import { GREGORIAN, draggedSpan, fromOf, lifeOf, pointNear, preciseDrag, spanEndExcl, spanLines, spanPatch, toOf, type DatePoint, type DragMode } from '../../core/dates'
 import { ageAt, calendarLayout, lineCharacter, withCalendarRowsHidden, type CalItem, type CalLine, type CalendarLayout } from '../../core/calendarLayout'
-import { DEFAULT_BREAKS, foldLabel, rulerTicks, snapStep, snapYear } from '../../core/timeScale'
+import { DEFAULT_BREAKS, fineUnit, foldLabel, rulerTicks, snapStep, snapYear } from '../../core/timeScale'
 import { parseCardColor } from '../cardColor'
 import type { CalendarViewPrefs } from '../settings'
 import { el } from '../ui/dom'
@@ -25,8 +25,11 @@ export interface CalendarHost {
   editCardDate(boardId: string, noteId: string): void
   /** Save a card's dates after a drag (#61), with the date warnings of #59. */
   saveDates(boardId: string, noteId: string, patch: { date: string; end: string | undefined }): Promise<void>
-  /** Make a card dated `year` in row `rowId` (#61): asks for its title and column. */
-  createDatedCard(boardId: string, rowId: string, year: number): void
+  /**
+   * Make a card dated `year` in row `rowId` (#61): asks for its title and column.
+   * `point` is the month or day clicked, on a board zoomed in that far (#105).
+   */
+  createDatedCard(boardId: string, rowId: string, year: number, point?: DatePoint): void
 }
 
 /** Sizes, px. Across the time axis: a row's name, one ruler, one lane. */
@@ -38,6 +41,8 @@ const PAD = 4
 const GROUP_SWAPPED = 30
 const PPY_MIN = 1e-5
 const PPY_MAX = 400
+/** A day about 40 px wide, for boards with month or day dates (#105). */
+const PPY_MAX_FINE = 15000
 
 /**
  * A board drawn as a calendar (#60): the same rows and cards as the grid, with
@@ -214,8 +219,11 @@ export class CalendarBoard {
         if (this.justDragged || (e.target as HTMLElement).closest('.zyx-cal-item')) return
         const box = track.getBoundingClientRect()
         const at = this.swapped ? e.clientY - box.top : e.clientX - box.left
-        const year = snapYear(scale.yearAt(at), snapStep(scale.ppy))
-        this.host.createDatedCard(data.board.id, l.char.id, year)
+        // #105: to the day or month the zoom shows clearly, on a board with such dates.
+        const unit = fineUnit(scale)
+        const point = unit ? pointNear(scale.yearAt(at), unit) : null
+        if (point) this.host.createDatedCard(data.board.id, l.char.id, point.year, point)
+        else this.host.createDatedCard(data.board.id, l.char.id, snapYear(scale.yearAt(at), snapStep(scale.ppy)))
       })
     }
   }
@@ -297,9 +305,11 @@ export class CalendarBoard {
       }
       // Counted in years from the dragged date's own year: the end is drawn where the
       // year (or month, or day) after it starts, and a month or day date starts part-way into its year (#103).
+      // #105: months and days snap to months or days, as far as the zoom allows.
+      const precise = preciseDrag(item.span, mode, scale.yearAt(edgeAt + delta), fineUnit(scale))
       const base = mode === 'end' ? toOf(item.span).year : fromOf(item.span).year
       const raw = base + scale.yearAt(edgeAt + delta) - scale.yearAt(edgeAt)
-      span = draggedSpan(item.span, mode, snapYear(raw, step))
+      span = precise ?? draggedSpan(item.span, mode, snapYear(raw, step))
       const t = scale.x(span.start)
       const len = item.point && mode === 'move' ? 14 : Math.max(4, scale.x(spanEndExcl(span)) - t)
       this.place(node, item.point && mode === 'move' ? t - 7 : t, len, PAD + item.lane * LANE[o], LANE[o] - 4)
@@ -429,7 +439,8 @@ export class CalendarBoard {
   /** Redraw at `ppy`, scrolled so `year` stays `offset` px into the window. */
   private zoomTo(ppy: number, year: number, offset: number): void {
     const o = this.swapped ? 'swapped' : 'normal'
-    this.ppy = Math.max(PPY_MIN, Math.min(PPY_MAX, ppy))
+    // #105: a board with month or day dates zooms in far enough to see days.
+    this.ppy = Math.max(PPY_MIN, Math.min(this.layout?.scale?.fine ? PPY_MAX_FINE : PPY_MAX, ppy))
     this.render()
     const x = this.layout?.scale ? this.layout.scale.x(year) + HEAD[o] - offset : 0
     if (this.swapped) this.scrollEl.scrollTop = Math.max(0, x)

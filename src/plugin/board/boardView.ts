@@ -39,7 +39,7 @@ import { detachedNotice } from '../views/projectView'
 import { renderProjectNav } from '../views/projectNav'
 import { ImagePicker } from '../notes'
 import { CardDateModal, NewDatedCardModal, type DatePatch } from '../views/cardDate'
-import { GREGORIAN, spanLines, spanPatch } from '../../core/dates'
+import { GREGORIAN, spanLines, spanOf, spanPatch, type DatePoint } from '../../core/dates'
 import { orderedLeaves } from '@shared/columns'
 import { DEFAULT_BREAKS } from '../../core/timeScale'
 import { CalendarBoard, type CalendarHost } from './calendarBoard'
@@ -263,7 +263,7 @@ export class BoardView extends ItemView {
       openNote: (boardId, noteId) => this.store && this.plugin.notes.openNote(this.store, boardId, noteId),
       editCardDate: (boardId, noteId) => void this.editCardDate(boardId, noteId),
       saveDates: (boardId, noteId, patch) => this.saveDates(boardId, noteId, patch),
-      createDatedCard: (boardId, rowId, year) => this.createDatedCard(boardId, rowId, year)
+      createDatedCard: (boardId, rowId, year, point) => this.createDatedCard(boardId, rowId, year, point)
     }
   }
 
@@ -511,7 +511,7 @@ export class BoardView extends ItemView {
    * card sits in a column on the grid, so the author picks one; the column of
    * the card nearest in time is suggested.
    */
-  private createDatedCard(boardId: string, rowId: string, year: number): void {
+  private createDatedCard(boardId: string, rowId: string, year: number, point?: DatePoint): void {
     const store = this.store
     const data = store?.board(boardId)
     if (!store || !data || store.readOnly) return
@@ -524,7 +524,8 @@ export class BoardView extends ItemView {
       const g = parent ? data.colGroups.find((x) => x.id === parent) : undefined
       return g ? [...groupPath(g.parent), g.label] : []
     }
-    const span = { start: year, end: year, approx: false }
+    // #105: the month or day clicked, when the calendar view was zoomed in that far.
+    const span = point ? spanOf(point, point, false) : { start: year, end: year, approx: false }
     const date = spanPatch(span).date
     new NewDatedCardModal(this.app, {
       row: data.characters.find((c) => c.id === rowId)?.name ?? rowId,

@@ -14,7 +14,7 @@ import { isManuscriptCard } from '@shared/manuscript'
 import { buildRowLayout, noteForCard, type RowLine } from '@renderer/components/board/grid-utils'
 import type { Calendar } from './calendars'
 import { afterOf, atOf, cardSpan, compareAt, coarser, isPointSpan, lifeOf, precisionOf, spanEndExcl, type DatePoint, type Span } from './dates'
-import { buildScale, fitPpy, packLanes, type Breaks, type Interval, type TimeScale } from './timeScale'
+import { BREAK_PX, buildScale, fitPpy, packLanes, type Breaks, type Interval, type TimeScale } from './timeScale'
 
 /** A card on the calendar. */
 export interface CalItem {
@@ -97,8 +97,11 @@ export function calendarLayout(
 
   const spans = placed.filter((p) => p.span).map((p) => ({ start: p.span!.start, end: p.span!.end, endExcl: spanEndExcl(p.span!) }))
   const axisItems = [...spans, ...lives.values()]
-  const ppy = opts.ppy ?? fitPpy(axisItems, opts.breaks, opts.fitWidth)
-  const scale = buildScale(axisItems, ppy, opts.breaks)
+  // #105: a card dated to the month or day makes the axis fine. Only cards: a birthday
+  // alone (often a full date) leaves a board of year dates exactly as it was.
+  const fine = placed.some((p) => p.span && (p.span.from || p.span.to))
+  const ppy = opts.ppy ?? fitPpy(axisItems, opts.breaks, opts.fitWidth, BREAK_PX, fine)
+  const scale = buildScale(axisItems, ppy, opts.breaks, BREAK_PX, fine)
 
   const lines: CalLine[] = rows.lines.map((line) => {
     const pinned = line.kind === 'row' && isCalendarRow(line.char)

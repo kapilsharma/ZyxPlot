@@ -83,6 +83,86 @@ export function afterOf(p: DatePoint): number {
   return p.month === 12 ? p.year + 1 : atOf({ year: p.year, month: p.month + 1 })
 }
 
+/**
+ * The month or day start nearest `at` (#105: snapping on the calendar view), or
+ * null outside years 1–9999, where there are no ISO dates.
+ */
+export function pointNear(at: number, unit: 'month' | 'day'): DatePoint | null {
+  const year = Math.floor(at)
+  if (year < 1 || year > 9999) return null
+  let best: DatePoint = { year: year + 1, month: 1, ...(unit === 'day' ? { day: 1 } : {}) }
+  if (unit === 'month') {
+    for (let m = 1; m <= 12; m++) if (Math.abs(atOf({ year, month: m }) - at) < Math.abs(atOf(best) - at)) best = { year, month: m }
+  } else {
+    const length = isLeap(year) ? 366 : 365
+    let n = Math.round((at - year) * length)
+    if (n < length) {
+      let month = 1
+      while (n >= daysIn(year, month)) n -= daysIn(year, month++)
+      best = { year, month, day: n + 1 }
+    }
+  }
+  return best.year > 9999 ? null : best
+}
+
+/** The year, month or day before a point, at its own precision. */
+export function previousPoint(p: DatePoint): DatePoint {
+  if (p.month === undefined) return { year: p.year - 1 }
+  if (p.day === undefined) return p.month === 1 ? { year: p.year - 1, month: 12 } : { year: p.year, month: p.month - 1 }
+  if (p.day > 1) return { ...p, day: p.day - 1 }
+  const prev = p.month === 1 ? { year: p.year - 1, month: 12 } : { year: p.year, month: p.month - 1 }
+  return { ...prev, day: daysIn(prev.year, prev.month) }
+}
+
+/**
+ * A point near `at` written to `precision`, snapping to `unit` (no finer than
+ * the precision): a day card zoomed out snaps to the first of a month. Null
+ * when it can't be written as an ISO date.
+ */
+function snapPoint(at: number, precision: Precision, unit: 'month' | 'day'): DatePoint | null {
+  if (precision === 'year') return { year: Math.round(at) }
+  const p = pointNear(at, precision === 'month' ? 'month' : unit)
+  if (!p) return null
+  return precision === 'day' && p.day === undefined ? { ...p, day: 1 } : p
+}
+
+/**
+ * A drag on the calendar view snapped to months or days (#105): the dragged
+ * edge (or, moving, the start) goes to `at`, in years along the axis; for the
+ * end, `at` is where the bar stops. `unit` is the finest the zoom allows. Each
+ * end keeps its own precision. Null when this drag can only move whole years:
+ * then {@link draggedSpan} is used, as for year dates.
+ */
+export function preciseDrag(span: Span, mode: DragMode, at: number, unit: 'month' | 'day' | null): Span | null {
+  if (!unit || (!span.from && !span.to)) return null
+  const from = fromOf(span)
+  const to = toOf(span)
+  const finest = (p: DatePoint): 'month' | 'day' | null => {
+    const precision = precisionOf(p)
+    if (precision === 'year') return null
+    return precision === 'month' || unit === 'month' ? 'month' : 'day'
+  }
+  if (mode === 'move') {
+    if (!finest(from)) return null
+    const first = snapPoint(at, precisionOf(from), finest(from)!)
+    if (!first) return null
+    const shift = atOf(first) - atOf(from)
+    const last = precisionOf(to) === 'year' ? { year: to.year + Math.round(shift) } : snapPoint(atOf(to) + shift, precisionOf(to), finest(to)!)
+    return last ? spanOf(first, last, span.approx) : null
+  }
+  if (mode === 'start') {
+    if (!finest(from)) return null
+    const first = snapPoint(at, precisionOf(from), finest(from)!)
+    if (!first) return null
+    return spanOf(atOf(first) > atOf(to) ? to : first, to, span.approx)
+  }
+  if (!finest(to)) return null
+  const stop = snapPoint(at, precisionOf(to), finest(to)!)
+  if (!stop) return null
+  const last = previousPoint(stop)
+  return spanOf(from, atOf(last) < atOf(from) ? from : last, span.approx)
+}
+
 /** The same point in another year (a drag moves years only, until #105); a 29 February becomes the 28th. */
 function inYear(p: DatePoint, year: number): DatePoint {
   if (p.month === undefined || year < 1 || year > 9999) return { year }
