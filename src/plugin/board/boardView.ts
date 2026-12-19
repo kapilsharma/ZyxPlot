@@ -88,7 +88,8 @@ export class BoardView extends ItemView {
   }
   getDisplayText(): string {
     const name = this.store?.snapshot?.project.name
-    return name ? `${name} — board` : 'Zyx Plot board'
+    if (name) return `${name} — board`
+    return this.root === null ? 'Zyx Plot' : 'Zyx Plot board'
   }
   override getIcon(): string {
     return 'layout-grid'

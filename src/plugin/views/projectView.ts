@@ -138,10 +138,14 @@ export function detachedNotice(parent: HTMLElement, root: string, onSwitch: () =
   box.createEl('button', { cls: 'mod-cta', text: `Switch back to ${root || 'the vault root project'}` }).addEventListener('click', onSwitch)
 }
 
-/** Shown in a view with no project: start one, or try the example (#80). */
+/** Shown in a view with no project, such as the welcome tab: start one, or try the example (#80). */
 export function noProjectNotice(parent: HTMLElement, plugin: ZyxPlotPlugin): void {
   const box = parent.createDiv({ cls: 'placeholder zyx-no-project' })
-  box.createEl('p', { cls: 'muted', text: 'No project open.' })
+  box.createEl('h2', { text: 'Welcome to Zyx Plot' })
+  box.createEl('p', {
+    cls: 'muted',
+    text: 'Plan a story on a grid: characters down the side, chapters across the top, and a card where they meet. Start a project of your own, or open a small example story to look around.'
+  })
   const buttons = box.createDiv({ cls: 'zyx-no-project-buttons' })
   buttons.createEl('button', { text: 'Create project…' }).addEventListener('click', () => plugin.pickCreate())
   buttons.createEl('button', { cls: 'mod-cta', text: 'Try the example project' }).addEventListener('click', () => plugin.pickCreateExample())

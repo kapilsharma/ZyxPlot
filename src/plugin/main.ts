@@ -206,14 +206,31 @@ export default class ZyxPlotPlugin extends Plugin {
   private pickAndOpen(): void {
     const roots = findProjectRoots(this.app)
     if (roots.length === 0) {
-      new Notice('No Zyx Plot projects in this vault yet. Use "Zyx Plot: Create project…" to start one, or "Zyx Plot: Create example project…" to try one.')
+      void this.openWelcome()
       return
     }
     if (roots.length === 1) {
       void this.open(roots[0])
       return
     }
-    new ProjectPickerModal(this.app, roots, (root) => void this.open(root)).open()
+    new ProjectPickerModal(this.app, roots, (root) => void this.open(root), () => this.pickCreateExample()).open()
+  }
+
+  /**
+   * No project in the vault yet: a Zyx Plot tab with no project, which offers
+   * "Create project…" and "Try the example project" (#80). The project made
+   * from it opens in the same tab.
+   */
+  async openWelcome(): Promise<void> {
+    const leaf = this.welcomeLeaf() ?? this.app.workspace.getLeaf('tab')
+    await leaf.setViewState({ type: BOARD_VIEW, active: true, state: {} })
+    await this.app.workspace.revealLeaf(leaf)
+  }
+
+  /** A board tab showing no project (the welcome tab), if one is open. */
+  private welcomeLeaf(): WorkspaceLeaf | null {
+    // Not a deferred tab (not loaded yet): it has no root until it loads, but it has a project.
+    return this.app.workspace.getLeavesOfType(BOARD_VIEW).find((l) => l.view instanceof BoardView && l.view.root === null) ?? null
   }
 
   private promptCreate(parent: TFolder): void {
@@ -328,7 +345,8 @@ export default class ZyxPlotPlugin extends Plugin {
     const existing = this.app.workspace
       .getLeavesOfType(type)
       .find((l) => normalize((l.view as unknown as { root?: string | null }).root ?? '') === normalize(root))
-    const leaf = existing ?? this.app.workspace.getLeaf('tab')
+    // A new project from the welcome tab (#80) takes its place.
+    const leaf = existing ?? (type === BOARD_VIEW ? this.welcomeLeaf() : null) ?? this.app.workspace.getLeaf('tab')
     await leaf.setViewState({ type, active: true, state: { root, ...state } })
     await this.app.workspace.revealLeaf(leaf)
     return leaf
