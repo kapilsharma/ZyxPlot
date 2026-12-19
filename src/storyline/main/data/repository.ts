@@ -468,8 +468,11 @@ export async function listNoteMetas(root: string, boardId: string): Promise<Note
   return Promise.all(ids.map((id) => readNoteMeta(root, boardId, id)))
 }
 
+/** Zyx Plot #97: to the trash where the file system has one, so it can be got back. */
 export function deleteNote(root: string, boardId: string, id: string): Promise<void> {
-  return removeFile(notePath(root, boardId, id))
+  const fs = io()
+  const path = notePath(root, boardId, id)
+  return fs.trashFile ? fs.trashFile(path) : removeFile(path)
 }
 
 /** Rename a note's markdown file within a board (uid/frontmatter untouched). */

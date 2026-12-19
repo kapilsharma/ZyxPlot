@@ -22,7 +22,7 @@ import {
 import { api } from '../../storyline/preload'
 import type ZyxPlotPlugin from '../main'
 import type { ProjectStore } from '../store'
-import { askBoard, askCardPlace, askDependsOn, askHoverText, askPosition, askText, confirmAction } from '../ui/prompt'
+import { askBoard, askCardPlace, askDependsOn, askHoverText, askPosition, askText, chooseAction, confirmAction } from '../ui/prompt'
 import { movedBoard } from './moves'
 import { el } from '../ui/dom'
 import { BoardGrid, type GridHost, type GridTarget } from './boardGrid'
@@ -50,6 +50,7 @@ import { columnDateNotice, noteDateNotices, suggestColumn } from '../../core/boa
 import { anyColumnDated, groupDates, unitDates, withColumnDates } from '../../core/columnDates'
 import { dependsOnBars, readDependsOn, resolveDependsOn, withDependsOn } from '../../core/dependsOn'
 import { lower, words } from '../words'
+import { presetInUse } from './presets'
 
 export const BOARD_VIEW = 'zyx-plot-board'
 const MIME_BOARD = 'application/x-znstoryline-board'
@@ -625,6 +626,9 @@ export class BoardView extends ItemView {
       const sel = bar.createEl('select', { cls: 'dropdown preset-select' })
       sel.createEl('option', { text: 'Presets…', value: '' })
       for (const p of board.presets) sel.createEl('option', { text: p.name, value: p.name })
+      // #96: name the preset the board is showing; "Presets…" when it shows none.
+      const known = new Set([...data.characters.map((c) => c.id), ...data.timeline.map((t) => t.id), ...(data.colGroups ?? []).map((g) => g.id)])
+      sel.value = presetInUse(board, known) ?? ''
       sel.disabled = ro
       sel.addEventListener('change', () => {
         const preset = board.presets.find((p) => p.name === sel.value)
@@ -822,6 +826,7 @@ export class BoardView extends ItemView {
       },
       updateCard: (boardId: string, card: Card) => void this.store?.mutate((root) => api.updateCard(root, boardId, card)),
       deleteCard: (boardId: string, cardId: string) => void this.store?.mutate((root) => api.deleteCard(root, boardId, cardId)),
+      deleteCardAndNote: (boardId: string, noteId: string) => void this.store?.mutate((root) => api.deleteNote(root, boardId, noteId)),
       openNote: (boardId, noteId) => this.store && this.plugin.notes.openNote(this.store, boardId, noteId),
       saveNote: (boardId, noteId, patch) => this.saveNote(boardId, noteId, patch),
       chooseImage: (boardId, noteId, current) => {
@@ -868,7 +873,8 @@ export class BoardView extends ItemView {
       // `assets/<file>` is the project's assets folder since schema 5 (#87).
       resolveAsset: (_boardId, src) => this.app.vault.adapter.getResourcePath(join(this.root ?? '', src)),
       askText: (opts) => askText(this.app, opts),
-      confirm: (opts) => confirmAction(this.app, opts)
+      confirm: (opts) => confirmAction(this.app, opts),
+      choose: (opts) => chooseAction(this.app, opts)
     }
   }
 }

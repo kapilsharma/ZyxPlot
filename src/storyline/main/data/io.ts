@@ -43,6 +43,12 @@ export interface Io {
   list(path: string): Promise<DirListing>
   /** Delete a file. Fine if it is already gone. */
   removeFile(path: string): Promise<void>
+  /**
+   * Zyx Plot #97: move a file the author wrote to the trash, so a delete from
+   * the board can be undone. Fine if it is already gone. Optional: without it,
+   * {@link removeFile} is used.
+   */
+  trashFile?(path: string): Promise<void>
   /** Delete a folder and everything in it. Fine if it is already gone. */
   removeDir(path: string): Promise<void>
   rename(from: string, to: string): Promise<void>

@@ -57,7 +57,18 @@ export default class ZyxPlotPlugin extends Plugin {
     this.forms = new Forms(this.app)
 
     // The StoryLine-shaped data layer reaches files and YAML only through these.
-    setIo(createVaultIo(this.app.vault.adapter, (path) => this.noteOwnWrite(path)))
+    setIo(
+      createVaultIo(
+        this.app.vault.adapter,
+        (path) => this.noteOwnWrite(path),
+        // #97: a deleted note goes where the user's "Deleted files" setting says.
+        async (path) => {
+          const file = this.app.vault.getAbstractFileByPath(path)
+          if (file instanceof TFile) await this.app.fileManager.trashFile(file)
+          else await this.app.vault.adapter.trashLocal(path)
+        }
+      )
+    )
     setYaml({ parse: (text): unknown => parseYaml(text), stringify: (data) => stringifyYaml(data) })
     this.installApiHost()
     setDocumentSink({ save: (markdown, name) => this.saveExport(markdown, name) })

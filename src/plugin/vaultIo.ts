@@ -10,8 +10,17 @@ import { basename, dirname } from '@main/data/paths'
  * folders the Vault index does not track. The Vault notices adapter writes
  * through its own file watcher, so the file explorer stays current.
  */
-/** `onWrite` is told about every path written, so the plugin can skip the vault event its own write causes. */
-export function createVaultIo(adapter: DataAdapter, onWrite: (path: string) => void = () => {}): Io {
+/**
+ * `onWrite` is told about every path written, so the plugin can skip the vault
+ * event its own write causes. `trash` moves an existing file to the trash the
+ * way the user's "Deleted files" setting says (#97); without it, Obsidian's
+ * `.trash` folder is used.
+ */
+export function createVaultIo(
+  adapter: DataAdapter,
+  onWrite: (path: string) => void = () => {},
+  trash?: (path: string) => Promise<void>
+): Io {
   const p = (path: string): string => normalizePath(path)
 
   async function mkdirp(path: string): Promise<void> {
@@ -56,6 +65,11 @@ export function createVaultIo(adapter: DataAdapter, onWrite: (path: string) => v
     },
     async removeFile(path) {
       if (await adapter.exists(p(path))) await adapter.remove(p(path))
+    },
+    async trashFile(path) {
+      if (!(await adapter.exists(p(path)))) return
+      if (trash) await trash(p(path))
+      else await adapter.trashLocal(p(path))
     },
     async removeDir(path) {
       if (await adapter.exists(p(path))) await adapter.rmdir(p(path), true)

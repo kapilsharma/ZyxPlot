@@ -56,6 +56,7 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
     createCard: (input) => store.mutate((r) => api.createCard(r, input)),
     updateCard: (boardId, card) => void store.mutate((r) => api.updateCard(r, boardId, card)),
     deleteCard: (boardId, id) => void store.mutate((r) => api.deleteCard(r, boardId, id)),
+    deleteCardAndNote: (boardId, noteId) => void store.mutate((r) => api.deleteNote(r, boardId, noteId)),
     openNote: (_b, id) => opened.push(id),
     saveNote: async (boardId, noteId, patch) => {
       const full = await api.getNote(store.root, boardId, noteId)
@@ -80,7 +81,8 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
     chooseImage: (_b, id, current) => opened.push(`image:${id}:${current ?? ''}`),
     resolveAsset: (_b, src) => `app://${src}`,
     askText: async () => 'A new card',
-    confirm: async () => true
+    confirm: async () => true,
+    choose: async () => null
   }
 }
 
