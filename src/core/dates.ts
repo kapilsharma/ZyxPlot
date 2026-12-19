@@ -304,8 +304,9 @@ export const GREGORIAN = 'Gregorian'
 
 /** A span in one calendar (`null` = Gregorian): `85,000 BC`, `14,583 – 14,595.5 VC`, or null when it falls before that calendar. */
 export function formatSpan(span: Span, calendar: Calendar | null): string | null {
+  // #104: a month or day in Gregorian, from the date as written. Other calendars have years only.
+  if (!calendar && (span.from || span.to)) return formatPreciseSpan(fromOf(span), toOf(span), span.approx)
   const one = (astro: number, approx: boolean): string | null => (calendar ? formatInCalendar(astro, calendar, approx) : formatGregorian(astro, approx))
-  // Years only, as before #103: months and days are shown from #104.
   const first = fromOf(span).year
   const last = toOf(span).year
   const start = one(first, span.approx)
@@ -317,6 +318,33 @@ export function formatSpan(span: Span, calendar: Calendar | null): string | null
   // `14,583 VC – 14,595.5 VC` → `14,583 – 14,595.5 VC`.
   const unit = calendar ? ` ${calendar.short}` : ''
   return unit && start.endsWith(unit) && end.endsWith(unit) ? `${start.slice(0, -unit.length)} – ${end}` : `${start} – ${end}`
+}
+
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** A point for the screen: `1875`, `85,000 BC`, `Mar 2027`, `15 Mar 2027`. */
+export function formatPoint(p: DatePoint, approx = false): string {
+  if (p.month === undefined) return formatGregorian(p.year, approx)
+  const month = `${MONTH_NAMES[p.month - 1]} ${p.year}`
+  return (approx ? '~' : '') + (p.day === undefined ? month : `${p.day} ${month}`)
+}
+
+/**
+ * A span with a month or day, shortened where its ends share a year (#104):
+ * `15 Mar 2027`, `3 – 17 Mar 2027`, `3 Mar – 17 Apr 2027`, `Mar – Jun 2027`,
+ * `15 Dec 2026 – 3 Jan 2027`.
+ */
+function formatPreciseSpan(from: DatePoint, to: DatePoint, approx: boolean): string {
+  const last = formatPoint(to)
+  const same = from.year === to.year && from.month === to.month && from.day === to.day
+  if (same) return formatPoint(from, approx)
+  const tilde = approx ? '~' : ''
+  // A year-only start, or another year: each end in full.
+  if (from.year !== to.year || from.month === undefined) return `${formatPoint(from, approx)} – ${last}`
+  const month = MONTH_NAMES[from.month - 1]
+  // Days of one month: `3 – 17 Mar 2027`.
+  if (from.day !== undefined && to.day !== undefined && from.month === to.month) return `${tilde}${from.day} – ${last}`
+  return `${tilde}${from.day === undefined ? month : `${from.day} ${month}`} – ${last}`
 }
 
 /** One line per calendar, Gregorian first; calendars the span falls before are left out. */

@@ -120,11 +120,11 @@ describe('compared at the coarser precision', () => {
   })
 })
 
-describe('text stays in years until #104', () => {
-  it('shows the years of a month or day span', () => {
-    expect(formatSpan(span('2027-03-15'), null)).toBe('2027')
-    expect(formatSpan(span('2027-03', '2027-06'), null)).toBe('2027')
-    expect(formatSpan(span('2026-12-15', '2027-01-03'), null)).toBe('2026 – 2027')
+describe('text (#104; more in date-text.test.ts)', () => {
+  it('shows the month and day of a span', () => {
+    expect(formatSpan(span('2027-03-15'), null)).toBe('15 Mar 2027')
+    expect(formatSpan(span('2027-03', '2027-06'), null)).toBe('Mar – Jun 2027')
+    expect(formatSpan(span('2026-12-15', '2027-01-03'), null)).toBe('15 Dec 2026 – 3 Jan 2027')
   })
 })
 
@@ -178,7 +178,7 @@ describe('on a board', () => {
     const data = boardWith({ inside: { date: '2027' }, out: { date: '2027-04' } })
     expect(noteDateNotices(data, 'inside', [])).toEqual([])
     const outside = boardWith({ out: { date: '2027-04' } })
-    expect(noteDateNotices(outside, 'out', [])).toEqual(["Dated outside its column's dates (“C0”: 2027)."])
+    expect(noteDateNotices(outside, 'out', [])).toEqual(["Dated outside its column's dates (“C0”: Mar 2027)."])
   })
 
   it('the calendar view draws a month or day to its length, and a life from the birth day', () => {
