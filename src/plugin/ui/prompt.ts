@@ -246,7 +246,8 @@ export function chooseAction<T extends string>(
         this.setTitle(opts.title)
         this.contentEl.createEl('p', { cls: 'zyx-confirm-message', text: opts.message })
         const row = new Setting(this.contentEl).addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
-        opts.actions.forEach((action, i) =>
+        // A loop, not forEach: its callback would return what addButton returns (#100).
+        for (const [i, action] of opts.actions.entries()) {
           row.addButton((b) => {
             b.setButtonText(action.label).onClick(() => {
               finish(action.id)
@@ -255,7 +256,7 @@ export function chooseAction<T extends string>(
             if (action.danger) b.setDestructive()
             if (i === opts.actions.length - 1) b.setCta()
           })
-        )
+        }
       }
       override onClose(): void {
         finish(null)
