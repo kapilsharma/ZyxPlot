@@ -1,12 +1,18 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadSnapshot } from '@main/projectService'
+import { disposeIpc, registerIpc } from '@main/ipc'
+import { familiesIn } from '@shared/families'
+import { ProjectStore } from '../../src/plugin/store'
 import { MANUSCRIPT_ROW_ID, SCHEMA_VERSION } from '@shared/types'
 import { EXAMPLE_FILES, EXAMPLE_NAME, exampleFiles, exampleRoot, writeExample } from '../../src/plugin/example/example'
 
 // #80: the built-in example project, bundled into main.js and written into the vault.
+
+beforeAll(() => registerIpc())
+afterAll(() => disposeIpc())
 
 let dir = ''
 afterEach(() => {
@@ -67,6 +73,24 @@ describe('the bundled example (#80)', () => {
         expect(notes.has(card.noteUid), `${where}: note ${card.noteUid}`).toBe(true)
       }
     }
+  })
+
+  it('keeps its families as written (#108): Olwen Drask is not of a "Drask" family', async () => {
+    // The public vault runs 2.3.0, which drops familiesFromNames when it saves project.json,
+    // so it was set by hand in examples/zyx-stories/. A sync from a 2.3.0 vault loses it: this catches that.
+    const project = JSON.parse(EXAMPLE_FILES['project.json'])
+    expect(project.familiesFromNames).toBe(true)
+    expect(project.families).toEqual({})
+    const root = await written()
+    const store = new ProjectStore(root, false)
+    await store.open()
+    const olwen = store.snapshot!.characters.find((c) => c.name === 'Olwen Drask')
+    expect(olwen).toBeDefined()
+    expect(olwen!.family).toBeUndefined()
+    expect(familiesIn(store.snapshot!.characters)).toEqual([])
+    store.dispose()
+    // Opening wrote nothing of #108 into the characters.
+    expect(readFileSync(join(root, 'characters', 'olwen-drask.md'), 'utf8')).not.toMatch(/^family:/m)
   })
 
   it('never writes over a folder that is there', async () => {

@@ -11,10 +11,7 @@
     "main"
   ],
   "created": "2026-12-18",
-  "families": {
-    "Drask": "#3B6FD4",
-    "Calendar": "#C2413B"
-  },
+  "families": {},
   "cardStatuses": [
     {
       "id": "idea",
@@ -42,5 +39,6 @@
       "label": "Published"
     }
   ],
-  "manuscriptLevel": 1
+  "manuscriptLevel": 1,
+  "familiesFromNames": true
 }
