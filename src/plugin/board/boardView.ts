@@ -50,6 +50,7 @@ import { columnDateNotice, noteDateNotices, suggestColumn } from '../../core/boa
 import { anyColumnDated, groupDates, unitDates, withColumnDates } from '../../core/columnDates'
 import { dependsOnBars, readDependsOn, resolveDependsOn, withDependsOn } from '../../core/dependsOn'
 import { lower, words } from '../words'
+import { presetInUse } from './presets'
 
 export const BOARD_VIEW = 'zyx-plot-board'
 const MIME_BOARD = 'application/x-znstoryline-board'
@@ -625,6 +626,9 @@ export class BoardView extends ItemView {
       const sel = bar.createEl('select', { cls: 'dropdown preset-select' })
       sel.createEl('option', { text: 'Presets…', value: '' })
       for (const p of board.presets) sel.createEl('option', { text: p.name, value: p.name })
+      // #96: name the preset the board is showing; "Presets…" when it shows none.
+      const known = new Set([...data.characters.map((c) => c.id), ...data.timeline.map((t) => t.id), ...(data.colGroups ?? []).map((g) => g.id)])
+      sel.value = presetInUse(board, known) ?? ''
       sel.disabled = ro
       sel.addEventListener('change', () => {
         const preset = board.presets.find((p) => p.name === sel.value)
