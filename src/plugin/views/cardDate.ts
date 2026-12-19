@@ -57,7 +57,10 @@ export class CardDateModal extends Modal {
       }
     }
 
-    const hint = shorts.length ? `A year in Gregorian or ${shorts.join(', ')}: 85000 BC, 1875, 14583 ${shorts[0]}. ~ in front means about.` : 'A Gregorian year: 85000 BC or 1875. ~ in front means about.'
+    // #102: a month or day too, as an ISO date.
+    const hint = shorts.length
+      ? `A year in Gregorian or ${shorts.join(', ')}: 85000 BC, 1875, 14583 ${shorts[0]}. Or a month or day: 2027-03, 2027-03-15. ~ in front means about.`
+      : 'A Gregorian year: 85000 BC or 1875. Or a month or day: 2027-03, 2027-03-15. ~ in front means about.'
     new Setting(contentEl).setName('Date').setDesc(hint).addText((t) => {
       t.setPlaceholder('85000 BC').setValue(this.dateText).setDisabled(readOnly).onChange((v) => {
         this.dateText = v

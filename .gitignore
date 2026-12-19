@@ -8,3 +8,5 @@ coverage/
 .idea/
 .obsidian-cache/
 NewFeatures/
+# #93 test gate: output and paths of private boards
+tests/zyx/__golden__/local/

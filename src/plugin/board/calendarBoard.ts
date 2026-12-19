@@ -269,7 +269,8 @@ export class CalendarBoard {
   /**
    * Drag a card along time (#61): the whole card, or one end of a span. Snaps
    * to whole years zoomed in and round numbers zoomed out, shows the new date
-   * while dragging, and saves it as Gregorian years when let go.
+   * while dragging, and saves it as Gregorian years when let go, keeping a
+   * month or day the note already had (#102).
    */
   private beginDrag(e: PointerEvent, boardId: string, item: CalItem, node: HTMLElement, mode: DragMode): void {
     if (e.button !== 0 || e.pointerType === 'touch' || !this.layout?.scale) return
@@ -315,7 +316,9 @@ export class CalendarBoard {
       node.removeClass('is-dragging')
       label?.remove()
       if (span.start === item.span.start && span.end === item.span.end) return
-      void this.host.saveDates(boardId, item.noteId, spanPatch(span))
+      // #102: the note's month or day is kept; only the year moves.
+      const note = this.data?.notes.find((n) => n.id === item.noteId)
+      void this.host.saveDates(boardId, item.noteId, spanPatch(span, { date: note?.date, end: note?.end }))
     }
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)

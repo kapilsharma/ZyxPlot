@@ -22,6 +22,37 @@ export type StoredYear =
 /** `1984-06-12` or `1984-06`: an ISO date (YAML turns an unquoted one into a date); only the year counts. */
 const ISO_DATE = /^(~?)(\d{4})-\d{2}(?:-\d{2})?$/
 
+/** An ISO month or day date, `~` allowed: its year and the `-MM[-DD]` after it. */
+interface IsoDate {
+  approx: boolean
+  year: number
+  /** `-06` or `-06-12`. */
+  rest: string
+}
+
+/** `~2027-03-15` → its parts; null when it isn't an ISO month or day date of year 1 or later. */
+function isoDate(text: string | undefined): IsoDate | null {
+  const m = /^(~?)\s*(\d{4})(-\d{2}(?:-\d{2})?)$/.exec(text?.trim() ?? '')
+  if (!m || Number(m[2]) < 1) return null
+  return { approx: m[1] === '~', year: Number(m[2]), rest: m[3] }
+}
+
+/** What is wrong with an ISO date's month or day (`2027-13`, `2027-02-30`), or null. */
+function isoProblem(d: IsoDate): string | null {
+  const [month, day] = d.rest.slice(1).split('-').map(Number)
+  if (month < 1 || month > 12) return `There is no month ${String(month).padStart(2, '0')}.`
+  if (day === undefined) return null
+  const leap = (d.year % 4 === 0 && d.year % 100 !== 0) || d.year % 400 === 0
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
+  return day < 1 || day > days ? `${d.year}-${String(month).padStart(2, '0')} has no day ${day}.` : null
+}
+
+/** An ISO date's text with another year, keeping its month and day: `2027-03-15` in 2029 → `2029-03-15`. Null outside years 1–9999. */
+function isoInYear(d: IsoDate, astro: number, approx: boolean): string | null {
+  if (astro < 1 || astro > 9999) return null
+  return `${approx ? '~' : ''}${String(astro).padStart(4, '0')}${d.rest}`
+}
+
 /** Read a stored `date`, `end`, `birthday` or `died`. */
 export function readStoredYear(text: string | undefined, calendars: readonly Calendar[]): StoredYear {
   if (!text?.trim()) return { kind: 'none' }
@@ -82,11 +113,18 @@ export type DateInput =
  */
 export function parseDateInput(dateText: string, endText: string, calendars: readonly Calendar[]): DateInput {
   const notes: string[] = []
-  const read = (text: string, label: string): { astro: number; stored: string } | string => {
+  const read = (text: string, label: string): { astro: number; stored: string; iso: boolean } | string => {
+    // #102: a month or day date (`2027-03`, `2027-03-15`) is saved as typed.
+    const iso = isoDate(text)
+    if (iso) {
+      const problem = isoProblem(iso)
+      if (problem) return `${label}: ${problem}`
+      return { astro: iso.year, stored: `${iso.approx ? '~' : ''}${String(iso.year).padStart(4, '0')}${iso.rest}`, iso: true }
+    }
     const r = parseYear(text, calendars)
     if (!r.ok) return `${label}: ${r.error}`
     if (r.value.rounded) notes.push(`${label} fell between two Earth years and was rounded to ${formatGregorian(r.value.astro)}.`)
-    return { astro: r.value.astro, stored: storeGregorian(r.value.astro, r.value.approx) }
+    return { astro: r.value.astro, stored: storeGregorian(r.value.astro, r.value.approx), iso: false }
   }
   if (!dateText.trim() && !endText.trim()) return { ok: true, date: undefined, end: undefined, notes }
   if (!dateText.trim()) return { ok: false, error: 'An end needs a date to start from.' }
@@ -96,7 +134,12 @@ export function parseDateInput(dateText: string, endText: string, calendars: rea
   const end = read(endText, 'End')
   if (typeof end === 'string') return { ok: false, error: end }
   if (end.astro < date.astro) return { ok: false, error: 'The end is before the date.' }
-  return { ok: true, date: date.stored, end: end.astro === date.astro ? undefined : end.stored, notes }
+  // In the same year, ISO dates (zero-padded, `~` aside) compare as text.
+  const bare = (s: string): string => s.replace(/^~/, '')
+  if (end.astro === date.astro && date.iso && end.iso && bare(end.stored) < bare(date.stored)) return { ok: false, error: 'The end is before the date.' }
+  // An end in the same year says nothing more, unless it has a month or day.
+  const sameYear = end.astro === date.astro && !end.iso
+  return { ok: true, date: date.stored, end: sameYear || bare(end.stored) === bare(date.stored) ? undefined : end.stored, notes }
 }
 
 // ── Showing dates ─────────────────────────────────────────────────────────────
@@ -199,7 +242,19 @@ export function draggedSpan(span: Span, mode: DragMode, year: number): Span {
   return { start: span.start, end: Math.max(year, span.start), approx: span.approx }
 }
 
-/** The note's new `date` / `end` for a span: Gregorian, `~` kept, no `end` for a single year. */
-export function spanPatch(span: Span): { date: string; end: string | undefined } {
-  return { date: storeGregorian(span.start, span.approx), end: span.end === span.start ? undefined : storeGregorian(span.end) }
+/**
+ * The note's new `date` / `end` for a span: Gregorian, `~` kept, no `end` for a
+ * single year. `was` is what the note held: a month or day there is kept, in the
+ * span's new year (#102), so a drag on the calendar view moves the year only.
+ * Outside years 1–9999 there are no ISO dates, so only the year is written.
+ */
+export function spanPatch(span: Span, was: { date?: string; end?: string } = {}): { date: string; end: string | undefined } {
+  const wasDate = isoDate(was.date)
+  const wasEnd = isoDate(was.end)
+  const date = (wasDate && isoInYear(wasDate, span.start, span.approx)) || storeGregorian(span.start, span.approx)
+  const endIso = wasEnd ? isoInYear(wasEnd, span.end, false) : null
+  if (!endIso) return { date, end: span.end === span.start ? undefined : storeGregorian(span.end) }
+  // The end's month or day is kept, unless in the date's own year it falls on or before a month or day date.
+  const keep = span.end > span.start || !isoDate(date) || endIso > date.replace(/^~/, '')
+  return { date, end: keep ? endIso : undefined }
 }

@@ -1,0 +1,1045 @@
+{
+  "calendars": [
+    "Visok",
+    "Thettana"
+  ],
+  "boards": [
+    {
+      "board": "main",
+      "columnOrder": [
+        "ch-1",
+        "ch-2",
+        "ch-3",
+        "ch-4",
+        "ch-5"
+      ],
+      "cards": [
+        {
+          "card": "A long while",
+          "stored": {
+            "date": "~2030",
+            "end": "2035"
+          },
+          "dateLine": "~2030 – 2035 · ~18,934.45 – 18,934.7 VC · ~141,353.67 – 141,357 TC",
+          "tip": [
+            "Gregorian: ~2030 – 2035",
+            "Visok: ~18,934.45 – 18,934.7 VC",
+            "Thettana: ~141,353.67 – 141,357 TC"
+          ],
+          "problems": []
+        },
+        {
+          "card": "After her death",
+          "stored": {
+            "date": "2051",
+            "end": null
+          },
+          "dateLine": "2051 · 18,935.5 VC · 141,367.67 TC",
+          "tip": [
+            "Gregorian: 2051",
+            "Visok: 18,935.5 VC",
+            "Thettana: 141,367.67 TC"
+          ],
+          "problems": []
+        },
+        {
+          "card": "An age",
+          "stored": {
+            "date": "1500",
+            "end": "1600"
+          },
+          "dateLine": "1500 – 1600 · 18,907.95 – 18,912.95 VC · 141,000.33 – 141,067 TC",
+          "tip": [
+            "Gregorian: 1500 – 1600",
+            "Visok: 18,907.95 – 18,912.95 VC",
+            "Thettana: 141,000.33 – 141,067 TC"
+          ],
+          "problems": []
+        },
+        {
+          "card": "Before Ben",
+          "stored": {
+            "date": "86000 BC",
+            "end": null
+          },
+          "dateLine": "86,000 BC · 14,533 VC · 82,667.67 TC",
+          "tip": [
+            "Gregorian: 86,000 BC",
+            "Visok: 14,533 VC",
+            "Thettana: 82,667.67 TC"
+          ],
+          "problems": []
+        },
+        {
+          "card": "Before her birth",
+          "stored": {
+            "date": "1983",
+            "end": null
+          },
+          "dateLine": "1983 · 18,932.1 VC · 141,322.33 TC",
+          "tip": [
+            "Gregorian: 1983",
+            "Visok: 18,932.1 VC",
+            "Thettana: 141,322.33 TC"
+          ],
+          "problems": []
+        },
+        {
+          "card": "Born that year",
+          "stored": {
+            "date": "1984",
+            "end": null
+          },
+          "dateLine": "1984 · 18,932.15 VC · 141,323 TC",
+          "tip": [
+            "Gregorian: 1984",
+            "Visok: 18,932.15 VC",
+            "Thettana: 141,323 TC"
+          ],
+          "problems": []
+        },
+        {
+          "card": "Earlier than ch 1",
+          "stored": {
+            "date": "1950",
+            "end": null
+          },
+          "dateLine": "1950 · 18,930.45 VC · 141,300.33 TC",
+          "tip": [
+            "Gregorian: 1950",
+            "Visok: 18,930.45 VC",
+            "Thettana: 141,300.33 TC"
+          ],
+          "problems": []
+        },
+        {
+          "card": "In Visok years",
+          "stored": {
+            "date": "14583 VC",
+            "end": null
+          },
+          "dateLine": "85,000 BC · 14,583 VC · 83,334.33 TC",
+          "tip": [
+            "Gregorian: 85,000 BC",
+            "Visok: 14,583 VC",
+            "Thettana: 83,334.33 TC"
+          ],
+          "problems": [
+            "date “14583 VC” isn't a Gregorian year. Saved notes keep Gregorian years; it is 85,000 BC."
+          ]
+        },
+        {
+          "card": "Long ago",
+          "stored": {
+            "date": "85000 BC",
+            "end": null
+          },
+          "dateLine": "85,000 BC · 14,583 VC · 83,334.33 TC",
+          "tip": [
+            "Gregorian: 85,000 BC",
+            "Visok: 14,583 VC",
+            "Thettana: 83,334.33 TC"
+          ],
+          "problems": []
+        },
+        {
+          "card": "Outside its column",
+          "stored": {
+            "date": "1995",
+            "end": null
+          },
+          "dateLine": "1995 · 18,932.7 VC · 141,330.33 TC",
+          "tip": [
+            "Gregorian: 1995",
+            "Visok: 18,932.7 VC",
+            "Thettana: 141,330.33 TC"
+          ],
+          "problems": []
+        },
+        {
+          "card": "The exodus",
+          "stored": {
+            "date": "210000 BC",
+            "end": "2027"
+          },
+          "dateLine": "210,000 BC – 2027 · 8333 – 18,934.3 VC · 1 – 141,351.67 TC",
+          "tip": [
+            "Gregorian: 210,000 BC – 2027",
+            "Visok: 8333 – 18,934.3 VC",
+            "Thettana: 1 – 141,351.67 TC"
+          ],
+          "problems": []
+        },
+        {
+          "card": "Undated",
+          "stored": {
+            "date": null,
+            "end": null
+          },
+          "dateLine": "",
+          "tip": [],
+          "problems": []
+        },
+        {
+          "card": "Unreadable",
+          "stored": {
+            "date": "next spring",
+            "end": null
+          },
+          "dateLine": "",
+          "tip": [],
+          "problems": [
+            "date “next spring” can't be read. “next spring” isn't a year. Write it like 85000 BC, 1875 or 14583 VC."
+          ]
+        }
+      ],
+      "columns": [
+        {
+          "id": "ch-1",
+          "label": "Ch 1",
+          "derived": false,
+          "dateLine": "1990 · 18,932.45 VC · 141,327 TC",
+          "tip": [
+            "Gregorian: 1990",
+            "Visok: 18,932.45 VC",
+            "Thettana: 141,327 TC"
+          ]
+        },
+        {
+          "id": "ch-2",
+          "label": "Ch 2",
+          "derived": null,
+          "dateLine": "",
+          "tip": []
+        },
+        {
+          "id": "ch-3",
+          "label": "Ch 3",
+          "derived": false,
+          "dateLine": "2010 – 2012 · 18,933.45 – 18,933.55 VC · 141,340.33 – 141,341.67 TC",
+          "tip": [
+            "Gregorian: 2010 – 2012",
+            "Visok: 18,933.45 – 18,933.55 VC",
+            "Thettana: 141,340.33 – 141,341.67 TC"
+          ]
+        },
+        {
+          "id": "ch-4",
+          "label": "Ch 4",
+          "derived": false,
+          "dateLine": "~2030 · ~18,934.45 VC · ~141,353.67 TC",
+          "tip": [
+            "Gregorian: ~2030",
+            "Visok: ~18,934.45 VC",
+            "Thettana: ~141,353.67 TC"
+          ]
+        },
+        {
+          "id": "ch-5",
+          "label": "Ch 5",
+          "derived": null,
+          "dateLine": "",
+          "tip": []
+        },
+        {
+          "id": "part-one",
+          "label": "Part One",
+          "derived": false,
+          "dateLine": "1990 – 2000 · 18,932.45 – 18,932.95 VC · 141,327 – 141,333.67 TC",
+          "tip": [
+            "Gregorian: 1990 – 2000",
+            "Visok: 18,932.45 – 18,932.95 VC",
+            "Thettana: 141,327 – 141,333.67 TC"
+          ]
+        },
+        {
+          "id": "part-two",
+          "label": "Part Two",
+          "derived": true,
+          "dateLine": "~2010 – 2030 · ~18,933.45 – 18,934.45 VC · ~141,340.33 – 141,353.67 TC",
+          "tip": [
+            "Gregorian: ~2010 – 2030",
+            "Visok: ~18,933.45 – 18,934.45 VC",
+            "Thettana: ~141,340.33 – 141,353.67 TC"
+          ]
+        }
+      ],
+      "warnings": {
+        "notes": {
+          "a-long-while": [
+            "Dated before “After her death”, which is in an earlier column.",
+            "Dated outside its column's dates (“Ch 4”: ~2030)."
+          ],
+          "after-her-death": [
+            "Dated after Ana died (2050).",
+            "Dated after “A long while”, which is in a later column.",
+            "Dated outside its column's dates (“Ch 3”: 2010 – 2012)."
+          ],
+          "before-ben": [
+            "Dated before Ben was born (85,000 BC).",
+            "Dated outside its column's dates (“Ch 1”: 1990)."
+          ],
+          "before-her-birth": [
+            "Dated before Ana was born (1984).",
+            "Dated before “Born that year”, which is in an earlier column.",
+            "Dated after “Earlier than ch 1”, which is in a later column.",
+            "Dated outside its column's dates (“Part One”: 1990 – 2000)."
+          ],
+          "born-that-year": [
+            "Dated after “Before her birth”, which is in a later column.",
+            "Dated outside its column's dates (“Ch 1”: 1990)."
+          ],
+          "earlier-than-ch-1": [
+            "Dated before “Born that year”, which is in an earlier column.",
+            "Dated outside its column's dates (“Ch 4”: ~2030)."
+          ],
+          "in-visok-years": [
+            "Dated before “Born that year”, which is in an earlier column.",
+            "Dated outside its column's dates (“Part One”: 1990 – 2000)."
+          ],
+          "long-ago": [
+            "Dated outside its column's dates (“Ch 1”: 1990)."
+          ],
+          "outside-its-column": [
+            "Dated after “Earlier than ch 1”, which is in a later column.",
+            "Dated outside its column's dates (“Ch 3”: 2010 – 2012)."
+          ]
+        },
+        "columns": {
+          "timeline:ch-1": "3 cards in “Ch 1” are dated outside its dates: “Born that year”, “Before Ben”, “Long ago”.",
+          "timeline:ch-2": "2 cards in “Ch 2” are dated outside its dates: “Before her birth”, “In Visok years”.",
+          "timeline:ch-3": "2 cards in “Ch 3” are dated outside its dates: “After her death”, “Outside its column”.",
+          "timeline:ch-4": "2 cards in “Ch 4” are dated outside its dates: “A long while”, “Earlier than ch 1”.",
+          "colgroup:part-one": "5 cards in “Part One” are dated outside its dates: “Born that year”, “Before her birth”, “Before Ben”….",
+          "colgroup:part-two": "4 cards in “Part Two” are dated outside its dates: “After her death”, “A long while”, “Outside its column”…."
+        },
+        "characters": {
+          "ana": "In Ana's row, 1 card is dated before Ana was born, and 1 card is dated after Ana died.",
+          "ben": "In Ben's row, 1 card is dated before Ben was born."
+        }
+      },
+      "suggested": {
+        "1500": "ch-1",
+        "1950": "ch-4",
+        "1983": "ch-2",
+        "1984": "ch-1",
+        "1995": "ch-3",
+        "2030": "ch-4",
+        "2051": "ch-3",
+        "-209999": "ch-1",
+        "-85999": "ch-1",
+        "-84999": "ch-1"
+      },
+      "calendarView": {
+        "fit": {
+          "scale": {
+            "ppy": 0.005441,
+            "width": 1200,
+            "pieces": [
+              {
+                "from": -214240,
+                "to": 6293,
+                "x": 0,
+                "folded": false
+              }
+            ],
+            "ticks": [
+              {
+                "calendar": "Gregorian",
+                "ticks": [
+                  "77.490444 200,000 BC",
+                  "186.317694 180,000 BC",
+                  "295.144944 160,000 BC",
+                  "403.972195 140,000 BC",
+                  "512.799445 120,000 BC",
+                  "621.626695 100,000 BC",
+                  "730.453946 80,000 BC",
+                  "839.281196 60,000 BC",
+                  "948.108446 40,000 BC",
+                  "1056.935697 20,000 BC"
+                ]
+              },
+              {
+                "calendar": "Visok",
+                "ticks": [
+                  "95.664594 9000",
+                  "204.491845 10,000",
+                  "313.319095 11,000",
+                  "422.146345 12,000",
+                  "530.973596 13,000",
+                  "639.800846 14,000",
+                  "748.628096 15,000",
+                  "857.455347 16,000",
+                  "966.282597 17,000",
+                  "1075.109848 18,000",
+                  "1183.937098 19,000"
+                ]
+              },
+              {
+                "calendar": "Thettana",
+                "ticks": [
+                  "186.309532 20,000.33",
+                  "349.550407 40,000.33",
+                  "512.791283 60,000.33",
+                  "676.032158 80,000.33",
+                  "839.273034 100,000.33",
+                  "1002.513909 120,000.33",
+                  "1165.754785 140,000.33"
+                ]
+              }
+            ]
+          },
+          "lines": [
+            {
+              "line": "row:eras",
+              "pinned": true,
+              "lanes": 2,
+              "life": null,
+              "items": [
+                {
+                  "card": "The exodus",
+                  "t": 23.076818,
+                  "len": 1153.71577,
+                  "point": false,
+                  "lane": 0,
+                  "tip": [
+                    "Gregorian: 210,000 BC – 2027",
+                    "Visok: 8333 – 18,934.3 VC",
+                    "Thettana: 1 – 141,351.67 TC"
+                  ],
+                  "age": null
+                },
+                {
+                  "card": "An age",
+                  "t": 1173.919549,
+                  "len": 0.549578,
+                  "point": false,
+                  "lane": 1,
+                  "tip": [
+                    "Gregorian: 1500 – 1600",
+                    "Visok: 18,907.95 – 18,912.95 VC",
+                    "Thettana: 141,000.33 – 141,067 TC"
+                  ],
+                  "age": null
+                }
+              ]
+            },
+            {
+              "line": "row:main-plot",
+              "pinned": false,
+              "lanes": 2,
+              "life": null,
+              "items": [
+                {
+                  "card": "Long ago",
+                  "t": 703.247133,
+                  "len": 0.005441,
+                  "point": true,
+                  "lane": 0,
+                  "tip": [
+                    "Gregorian: 85,000 BC",
+                    "Visok: 14,583 VC",
+                    "Thettana: 83,334.33 TC"
+                  ],
+                  "age": null
+                },
+                {
+                  "card": "In Visok years",
+                  "t": 703.247133,
+                  "len": 0.005441,
+                  "point": true,
+                  "lane": 1,
+                  "tip": [
+                    "Gregorian: 85,000 BC",
+                    "Visok: 14,583 VC",
+                    "Thettana: 83,334.33 TC"
+                  ],
+                  "age": null
+                },
+                {
+                  "card": "Earlier than ch 1",
+                  "t": 1176.368163,
+                  "len": 0.005441,
+                  "point": true,
+                  "lane": 0,
+                  "tip": [
+                    "Gregorian: 1950",
+                    "Visok: 18,930.45 VC",
+                    "Thettana: 141,300.33 TC"
+                  ],
+                  "age": null
+                }
+              ]
+            },
+            {
+              "line": "row:ana",
+              "pinned": false,
+              "lanes": 4,
+              "life": "month or day: changes on purpose",
+              "items": [
+                {
+                  "card": "Before her birth",
+                  "t": 1176.547728,
+                  "len": 0.005441,
+                  "point": true,
+                  "lane": 0,
+                  "tip": [
+                    "Gregorian: 1983",
+                    "Visok: 18,932.1 VC",
+                    "Thettana: 141,322.33 TC"
+                  ],
+                  "age": -1
+                },
+                {
+                  "card": "Born that year",
+                  "t": 1176.553169,
+                  "len": 0.005441,
+                  "point": true,
+                  "lane": 1,
+                  "tip": [
+                    "Gregorian: 1984",
+                    "Visok: 18,932.15 VC",
+                    "Thettana: 141,323 TC"
+                  ],
+                  "age": 0
+                },
+                {
+                  "card": "A long while",
+                  "t": 1176.803472,
+                  "len": 0.032648,
+                  "point": false,
+                  "lane": 2,
+                  "tip": [
+                    "Gregorian: ~2030 – 2035",
+                    "Visok: ~18,934.45 – 18,934.7 VC",
+                    "Thettana: ~141,353.67 – 141,357 TC"
+                  ],
+                  "age": 46
+                },
+                {
+                  "card": "After her death",
+                  "t": 1176.91774,
+                  "len": 0.005441,
+                  "point": true,
+                  "lane": 3,
+                  "tip": [
+                    "Gregorian: 2051",
+                    "Visok: 18,935.5 VC",
+                    "Thettana: 141,367.67 TC"
+                  ],
+                  "age": 67
+                }
+              ]
+            },
+            {
+              "line": "row:ben",
+              "pinned": false,
+              "lanes": 1,
+              "life": {
+                "t": 703.247133,
+                "len": 0.005441
+              },
+              "items": [
+                {
+                  "card": "Before Ben",
+                  "t": 697.805771,
+                  "len": 0.005441,
+                  "point": true,
+                  "lane": 0,
+                  "tip": [
+                    "Gregorian: 86,000 BC",
+                    "Visok: 14,533 VC",
+                    "Thettana: 82,667.67 TC"
+                  ],
+                  "age": -1000
+                },
+                {
+                  "card": "Outside its column",
+                  "t": 1176.613024,
+                  "len": 0.005441,
+                  "point": true,
+                  "lane": 0,
+                  "tip": [
+                    "Gregorian: 1995",
+                    "Visok: 18,932.7 VC",
+                    "Thettana: 141,330.33 TC"
+                  ],
+                  "age": 86994
+                }
+              ]
+            }
+          ],
+          "undated": [
+            "Undated",
+            "Unreadable"
+          ]
+        },
+        "noFolds": {
+          "scale": {
+            "ppy": 0.005441,
+            "width": 1200,
+            "pieces": [
+              {
+                "from": -214240,
+                "to": 6293,
+                "x": 0,
+                "folded": false
+              }
+            ],
+            "ticks": [
+              {
+                "calendar": "Gregorian",
+                "ticks": [
+                  "77.490444 200,000 BC",
+                  "186.317694 180,000 BC",
+                  "295.144944 160,000 BC",
+                  "403.972195 140,000 BC",
+                  "512.799445 120,000 BC",
+                  "621.626695 100,000 BC",
+                  "730.453946 80,000 BC",
+                  "839.281196 60,000 BC",
+                  "948.108446 40,000 BC",
+                  "1056.935697 20,000 BC"
+                ]
+              },
+              {
+                "calendar": "Visok",
+                "ticks": [
+                  "95.664594 9000",
+                  "204.491845 10,000",
+                  "313.319095 11,000",
+                  "422.146345 12,000",
+                  "530.973596 13,000",
+                  "639.800846 14,000",
+                  "748.628096 15,000",
+                  "857.455347 16,000",
+                  "966.282597 17,000",
+                  "1075.109848 18,000",
+                  "1183.937098 19,000"
+                ]
+              },
+              {
+                "calendar": "Thettana",
+                "ticks": [
+                  "186.309532 20,000.33",
+                  "349.550407 40,000.33",
+                  "512.791283 60,000.33",
+                  "676.032158 80,000.33",
+                  "839.273034 100,000.33",
+                  "1002.513909 120,000.33",
+                  "1165.754785 140,000.33"
+                ]
+              }
+            ]
+          },
+          "lines": [
+            {
+              "line": "row:eras",
+              "pinned": true,
+              "lanes": 2,
+              "life": null,
+              "items": [
+                {
+                  "card": "The exodus",
+                  "t": 23.076818,
+                  "len": 1153.71577,
+                  "point": false,
+                  "lane": 0,
+                  "tip": [
+                    "Gregorian: 210,000 BC – 2027",
+                    "Visok: 8333 – 18,934.3 VC",
+                    "Thettana: 1 – 141,351.67 TC"
+                  ],
+                  "age": null
+                },
+                {
+                  "card": "An age",
+                  "t": 1173.919549,
+                  "len": 0.549578,
+                  "point": false,
+                  "lane": 1,
+                  "tip": [
+                    "Gregorian: 1500 – 1600",
+                    "Visok: 18,907.95 – 18,912.95 VC",
+                    "Thettana: 141,000.33 – 141,067 TC"
+                  ],
+                  "age": null
+                }
+              ]
+            },
+            {
+              "line": "row:main-plot",
+              "pinned": false,
+              "lanes": 2,
+              "life": null,
+              "items": [
+                {
+                  "card": "Long ago",
+                  "t": 703.247133,
+                  "len": 0.005441,
+                  "point": true,
+                  "lane": 0,
+                  "tip": [
+                    "Gregorian: 85,000 BC",
+                    "Visok: 14,583 VC",
+                    "Thettana: 83,334.33 TC"
+                  ],
+                  "age": null
+                },
+                {
+                  "card": "In Visok years",
+                  "t": 703.247133,
+                  "len": 0.005441,
+                  "point": true,
+                  "lane": 1,
+                  "tip": [
+                    "Gregorian: 85,000 BC",
+                    "Visok: 14,583 VC",
+                    "Thettana: 83,334.33 TC"
+                  ],
+                  "age": null
+                },
+                {
+                  "card": "Earlier than ch 1",
+                  "t": 1176.368163,
+                  "len": 0.005441,
+                  "point": true,
+                  "lane": 0,
+                  "tip": [
+                    "Gregorian: 1950",
+                    "Visok: 18,930.45 VC",
+                    "Thettana: 141,300.33 TC"
+                  ],
+                  "age": null
+                }
+              ]
+            },
+            {
+              "line": "row:ana",
+              "pinned": false,
+              "lanes": 4,
+              "life": "month or day: changes on purpose",
+              "items": [
+                {
+                  "card": "Before her birth",
+                  "t": 1176.547728,
+                  "len": 0.005441,
+                  "point": true,
+                  "lane": 0,
+                  "tip": [
+                    "Gregorian: 1983",
+                    "Visok: 18,932.1 VC",
+                    "Thettana: 141,322.33 TC"
+                  ],
+                  "age": -1
+                },
+                {
+                  "card": "Born that year",
+                  "t": 1176.553169,
+                  "len": 0.005441,
+                  "point": true,
+                  "lane": 1,
+                  "tip": [
+                    "Gregorian: 1984",
+                    "Visok: 18,932.15 VC",
+                    "Thettana: 141,323 TC"
+                  ],
+                  "age": 0
+                },
+                {
+                  "card": "A long while",
+                  "t": 1176.803472,
+                  "len": 0.032648,
+                  "point": false,
+                  "lane": 2,
+                  "tip": [
+                    "Gregorian: ~2030 – 2035",
+                    "Visok: ~18,934.45 – 18,934.7 VC",
+                    "Thettana: ~141,353.67 – 141,357 TC"
+                  ],
+                  "age": 46
+                },
+                {
+                  "card": "After her death",
+                  "t": 1176.91774,
+                  "len": 0.005441,
+                  "point": true,
+                  "lane": 3,
+                  "tip": [
+                    "Gregorian: 2051",
+                    "Visok: 18,935.5 VC",
+                    "Thettana: 141,367.67 TC"
+                  ],
+                  "age": 67
+                }
+              ]
+            },
+            {
+              "line": "row:ben",
+              "pinned": false,
+              "lanes": 1,
+              "life": {
+                "t": 703.247133,
+                "len": 0.005441
+              },
+              "items": [
+                {
+                  "card": "Before Ben",
+                  "t": 697.805771,
+                  "len": 0.005441,
+                  "point": true,
+                  "lane": 0,
+                  "tip": [
+                    "Gregorian: 86,000 BC",
+                    "Visok: 14,533 VC",
+                    "Thettana: 82,667.67 TC"
+                  ],
+                  "age": -1000
+                },
+                {
+                  "card": "Outside its column",
+                  "t": 1176.613024,
+                  "len": 0.005441,
+                  "point": true,
+                  "lane": 0,
+                  "tip": [
+                    "Gregorian: 1995",
+                    "Visok: 18,932.7 VC",
+                    "Thettana: 141,330.33 TC"
+                  ],
+                  "age": 86994
+                }
+              ]
+            }
+          ],
+          "undated": [
+            "Undated",
+            "Unreadable"
+          ]
+        },
+        "swappedNoCalendarRows": {
+          "scale": {
+            "ppy": 0.180889,
+            "width": 1200,
+            "pieces": [
+              {
+                "from": -87760,
+                "to": -84082,
+                "x": 0,
+                "folded": false
+              },
+              {
+                "from": -84082,
+                "to": 1034,
+                "x": 665.309586,
+                "folded": true,
+                "label": "≈ 85,116 years"
+              },
+              {
+                "from": 1034,
+                "to": 3813,
+                "x": 697.309586,
+                "folded": false
+              }
+            ],
+            "ticks": [
+              {
+                "calendar": "Gregorian",
+                "ticks": [
+                  "47.212018 87,500 BC",
+                  "137.656497 87,000 BC",
+                  "228.100976 86,500 BC",
+                  "318.545455 86,000 BC",
+                  "408.989933 85,500 BC",
+                  "499.434412 85,000 BC",
+                  "589.878891 84,500 BC",
+                  "781.603841 1500",
+                  "872.04832 2000",
+                  "962.492799 2500",
+                  "1052.937277 3000",
+                  "1143.381756 3500"
+                ]
+              },
+              {
+                "calendar": "Visok",
+                "ticks": [
+                  "18.269785 14,450",
+                  "199.158742 14,500",
+                  "380.0477 14,550",
+                  "560.936658 14,600",
+                  "752.842497 18,900",
+                  "933.731454 18,950",
+                  "1114.620412 19,000"
+                ]
+              },
+              {
+                "calendar": "Thettana",
+                "ticks": [
+                  "1.718445 81,500.33",
+                  "137.385163 82,000.33",
+                  "273.051882 82,500.33",
+                  "408.7186 83,000.33",
+                  "544.385318 83,500.33",
+                  "781.513396 141,000.33",
+                  "917.180115 141,500.33",
+                  "1052.846833 142,000.33",
+                  "1188.513551 142,500.33"
+                ]
+              }
+            ]
+          },
+          "lines": [
+            {
+              "line": "row:main-plot",
+              "pinned": false,
+              "lanes": 2,
+              "life": null,
+              "items": [
+                {
+                  "card": "Long ago",
+                  "t": 499.434412,
+                  "len": 0.180889,
+                  "point": true,
+                  "lane": 0,
+                  "tip": [
+                    "Gregorian: 85,000 BC",
+                    "Visok: 14,583 VC",
+                    "Thettana: 83,334.33 TC"
+                  ],
+                  "age": null
+                },
+                {
+                  "card": "In Visok years",
+                  "t": 499.434412,
+                  "len": 0.180889,
+                  "point": true,
+                  "lane": 1,
+                  "tip": [
+                    "Gregorian: 85,000 BC",
+                    "Visok: 14,583 VC",
+                    "Thettana: 83,334.33 TC"
+                  ],
+                  "age": null
+                },
+                {
+                  "card": "Earlier than ch 1",
+                  "t": 863.003872,
+                  "len": 0.180889,
+                  "point": true,
+                  "lane": 0,
+                  "tip": [
+                    "Gregorian: 1950",
+                    "Visok: 18,930.45 VC",
+                    "Thettana: 141,300.33 TC"
+                  ],
+                  "age": null
+                }
+              ]
+            },
+            {
+              "line": "row:ana",
+              "pinned": false,
+              "lanes": 4,
+              "life": "month or day: changes on purpose",
+              "items": [
+                {
+                  "card": "Before her birth",
+                  "t": 868.973207,
+                  "len": 0.180889,
+                  "point": true,
+                  "lane": 0,
+                  "tip": [
+                    "Gregorian: 1983",
+                    "Visok: 18,932.1 VC",
+                    "Thettana: 141,322.33 TC"
+                  ],
+                  "age": -1
+                },
+                {
+                  "card": "Born that year",
+                  "t": 869.154096,
+                  "len": 0.180889,
+                  "point": true,
+                  "lane": 1,
+                  "tip": [
+                    "Gregorian: 1984",
+                    "Visok: 18,932.15 VC",
+                    "Thettana: 141,323 TC"
+                  ],
+                  "age": 0
+                },
+                {
+                  "card": "A long while",
+                  "t": 877.474988,
+                  "len": 1.085334,
+                  "point": false,
+                  "lane": 2,
+                  "tip": [
+                    "Gregorian: ~2030 – 2035",
+                    "Visok: ~18,934.45 – 18,934.7 VC",
+                    "Thettana: ~141,353.67 – 141,357 TC"
+                  ],
+                  "age": 46
+                },
+                {
+                  "card": "After her death",
+                  "t": 881.273656,
+                  "len": 0.180889,
+                  "point": true,
+                  "lane": 3,
+                  "tip": [
+                    "Gregorian: 2051",
+                    "Visok: 18,935.5 VC",
+                    "Thettana: 141,367.67 TC"
+                  ],
+                  "age": 67
+                }
+              ]
+            },
+            {
+              "line": "row:ben",
+              "pinned": false,
+              "lanes": 1,
+              "life": {
+                "t": 499.434412,
+                "len": 0.180889
+              },
+              "items": [
+                {
+                  "card": "Before Ben",
+                  "t": 318.545455,
+                  "len": 0.180889,
+                  "point": true,
+                  "lane": 0,
+                  "tip": [
+                    "Gregorian: 86,000 BC",
+                    "Visok: 14,533 VC",
+                    "Thettana: 82,667.67 TC"
+                  ],
+                  "age": -1000
+                },
+                {
+                  "card": "Outside its column",
+                  "t": 871.143875,
+                  "len": 0.180889,
+                  "point": true,
+                  "lane": 0,
+                  "tip": [
+                    "Gregorian: 1995",
+                    "Visok: 18,932.7 VC",
+                    "Thettana: 141,330.33 TC"
+                  ],
+                  "age": 86994
+                }
+              ]
+            }
+          ],
+          "undated": [
+            "Undated",
+            "Unreadable"
+          ]
+        }
+      }
+    }
+  ]
+}
