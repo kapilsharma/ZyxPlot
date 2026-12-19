@@ -575,6 +575,13 @@ export interface Project {
    * `<project>/views/`. Absent = `[]`; a tree file not listed comes after.
    */
   views?: string[]
+  /**
+   * Zyx Plot #108: true once each person's family taken from the last word of
+   * their name (the old rule) has been written into their own `family`, so
+   * existing trees keep their families. Set on new projects too. Absent = not
+   * done yet: Zyx Plot does it once, the next time it opens the project.
+   */
+  familiesFromNames?: boolean
 }
 
 /**

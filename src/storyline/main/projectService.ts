@@ -94,7 +94,9 @@ export async function createProject(dir: string): Promise<ProjectSnapshot> {
     boards: ['main'],
     created: today(),
     lastOpened: today(),
-    families: {}
+    families: {},
+    // Zyx Plot #108: nothing to write down in a new project.
+    familiesFromNames: true
   }
   await writeProject(dir, project)
 
