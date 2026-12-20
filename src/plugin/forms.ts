@@ -1,4 +1,4 @@
-import { App, Modal, Notice, Setting } from 'obsidian'
+import { App, Modal, Notice, Setting, type ButtonComponent } from 'obsidian'
 import type { Character, ColumnGroup, Gender, TimelineUnit } from '@shared/types'
 import { GENDERS } from '@shared/types'
 import { isPartialDate, toPartialDate } from '@shared/dates'
@@ -577,10 +577,12 @@ class AddCharactersModal extends Modal {
     const report = body.createDiv({ cls: 'zyx-report' })
     let parsed = parseCharacterCsv('', existing)
     const actions = new Setting(body)
-    let addBtn: HTMLButtonElement | null = null
+    // The component, not its element: Obsidian ignores clicks while the component
+    // is disabled, whatever the element says (setting `buttonEl.disabled` left Add dead).
+    let addBtn: ButtonComponent | null = null
     actions.addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
     actions.addButton((b) => {
-      addBtn = b.buttonEl
+      addBtn = b
       b.setButtonText('Add').setCta().setDisabled(true).onClick(async () => {
         await this.store.mutate((root) => api.addCharacters(root, this.boardId, parsed.characters))
         this.close()
@@ -600,7 +602,7 @@ class AddCharactersModal extends Modal {
         report.createEl('p', { text: `${parsed.characters.length} ${lower(parsed.characters.length === 1 ? w.row : w.rows)} will be added.` })
       }
       const ok = parsed.characters.length > 0 && parsed.errors.length === 0
-      if (addBtn) addBtn.disabled = !ok
+      addBtn?.setDisabled(!ok)
     })
   }
   override onClose(): void {
@@ -639,11 +641,13 @@ class AddOutlineModal extends Modal {
     })
     const report = body.createDiv({ cls: 'zyx-report' })
     let parsed = parseOutline('', levels.length)
-    let addBtn: HTMLButtonElement | null = null
+    // The component, not its element: Obsidian ignores clicks while the component
+    // is disabled, whatever the element says (setting `buttonEl.disabled` left Add dead).
+    let addBtn: ButtonComponent | null = null
     new Setting(body)
       .addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
       .addButton((b) => {
-        addBtn = b.buttonEl
+        addBtn = b
         b.setButtonText('Add').setCta().setDisabled(true).onClick(async () => {
           await this.store.mutate((root) => api.addColumnOutline(root, this.boardId, parsed.items))
           this.close()
@@ -659,7 +663,7 @@ class AddOutlineModal extends Modal {
         const parts = parsed.counts.map((n, d) => (n ? `${n} ${n === 1 ? levels[d] : pluralize(levels[d])}` : '')).filter(Boolean)
         report.createEl('p', { text: `Will add ${parts.join(', ')}.` })
       }
-      if (addBtn) addBtn.disabled = !(parsed.items.length > 0 && parsed.errors.length === 0)
+      addBtn?.setDisabled(!(parsed.items.length > 0 && parsed.errors.length === 0))
     })
   }
   override onClose(): void {
