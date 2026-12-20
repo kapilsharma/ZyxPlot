@@ -5,14 +5,21 @@ import { obsidianPage } from 'wdio-obsidian-service'
 export const PROJECT = 'Dracula'
 
 /**
- * Put the vault back as it started and close every tab, so each spec starts
- * from the same place. Faster than reloading Obsidian.
+ * Put the vault back as it started, close every tab and the open project, and
+ * set Zyx Plot's settings back to their defaults, so each spec starts from the
+ * same place, even after one that failed half-way. Faster than reloading Obsidian.
  */
 export async function freshStart(): Promise<void> {
-  await browser.executeObsidian(({ app }) => {
+  await browser.executeObsidian(async ({ app, plugins }) => {
     app.workspace.iterateAllLeaves((leaf) => {
       if (leaf.getRoot() === app.workspace.rootSplit) leaf.detach()
     })
+    // Defaults, in memory only: settings saved since 1.7.0 (no tab switch, nothing saved).
+    await plugins.zyxPlot.applySavedSettings({ noteViewTabDefault: true })
+    // Close the open project, so the next spec opens it fresh, as Obsidian does
+    // at start-up, not one an earlier spec opened before the vault was reset.
+    plugins.zyxPlot.store?.dispose()
+    plugins.zyxPlot.store = null
   })
   await obsidianPage.resetVault()
   await watchErrors()

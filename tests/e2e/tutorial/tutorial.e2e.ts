@@ -172,6 +172,8 @@ describe('Tutorial', function () {
     await browser.executeObsidian(async ({ app }) => {
       const folder = app.vault.getFolderByPath('Dracula')
       if (folder) await app.vault.delete(folder, true)
+      const link = app.vault.getFileByPath('Dracula.zyxp')
+      if (link) await app.vault.delete(link)
     })
     // The same size every run, so the pictures stay alike (WebDriver can't resize Electron).
     await browser.execute(() => {

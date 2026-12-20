@@ -24,8 +24,8 @@ async function noticeShowing(text: string): Promise<void> {
 describe('Links to a board, card, chapter or character', function () {
   before(async function () {
     await freshStart()
+    // The test vault has Dracula.zyxp beside the project, as a current project does.
     await browser.executeObsidian(async ({ app }, note) => {
-      await app.vault.create('Dracula.zyxp', '{"zyxplot": 1}\n')
       const file = app.vault.getFileByPath(note)!
       const text = await app.vault.read(file)
       await app.vault.modify(file, `${text}\n## Before\n\nFirst.\n\n## Aftermath\n\nThe stake.\n`)
@@ -127,6 +127,9 @@ describe('Copy path', function () {
       const file = app.vault.getFileByPath(note)!
       const text = await app.vault.read(file)
       await app.vault.modify(file, `${text}\n## Before\n\nFirst.\n\n## Aftermath\n\nThe stake.\n`)
+      // A project from before link files (#28): Copy path makes one.
+      const link = app.vault.getFileByPath('Dracula.zyxp')
+      if (link) await app.vault.delete(link)
     }, NOTE)
     await browser.execute(() => {
       const w = window as unknown as { __copied?: string }

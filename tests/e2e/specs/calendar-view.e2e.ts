@@ -1,5 +1,5 @@
 import { browser, expect } from '@wdio/globals'
-import { PROJECT, freshStart, openBoard, zyxErrors } from '../helpers'
+import { PROJECT, freshStart, openBoard, readVaultFile, zyxErrors } from '../helpers'
 
 const BOARD = `${PROJECT}/boards/dracula`
 const SHOTS = process.env.E2E_SHOTS
@@ -110,7 +110,7 @@ describe('Calendar view', function () {
 
   // #61: editing on the calendar view.
   const COACH = `${BOARD}/notes/sends-his-own-coach.md`
-  const read = (p: string): Promise<string> => browser.executeObsidian(async ({ app }, path) => app.vault.adapter.read(path), p)
+  const read = async (p: string): Promise<string> => (await readVaultFile(p)) ?? ''
 
   it('drags a card in time and saves Gregorian years, same length (#61)', async function () {
     await toolbar('Calendar view')
@@ -128,9 +128,9 @@ describe('Calendar view', function () {
     const text = await read(COACH)
     const date = Number(/^date: "?(\d+)"?$/m.exec(text)?.[1])
     const end = Number(/^end: "?(\d+)"?$/m.exec(text)?.[1])
-    // The drag's direction and size are unit-tested (calendar-edit, ui-smoke). With several
-    // Obsidian windows running at once the real pointer can land off by a little, so
-    // here: a real drag saves new Gregorian dates, keeping the card's length.
+    // The drag's direction and size are unit-tested (calendar-edit, ui-smoke). A real
+    // pointer can land a little off, so here: a real drag saves new Gregorian dates,
+    // keeping the card's length.
     expect(date).not.toBe(1893)
     expect(end - date).toBe(4)
     if (SHOTS) await browser.saveScreenshot(`${SHOTS}/calendar-dragged.png`)

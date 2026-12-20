@@ -66,6 +66,8 @@ describe('Welcome tab', function () {
     await browser.executeObsidian(async ({ app }) => {
       const folder = app.vault.getFolderByPath('Dracula')
       if (folder) await app.vault.delete(folder, true)
+      const link = app.vault.getFileByPath('Dracula.zyxp')
+      if (link) await app.vault.delete(link)
     })
   })
 

@@ -52,8 +52,8 @@ describe('Board', function () {
 
   it('opens a note when a card is clicked', async function () {
     await clickCard('An e2e test card')
-    // Popup (default) or side tab, depending on the setting: either shows the
-    // note's title somewhere outside the board grid.
+    // A new tab (the default since 1.7.0), a popup or a side tab, depending on
+    // the setting: each shows the note's title somewhere outside the board grid.
     await browser.waitUntil(
       () =>
         browser.execute((t) =>

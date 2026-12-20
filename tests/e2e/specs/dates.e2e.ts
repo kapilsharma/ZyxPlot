@@ -123,6 +123,38 @@ describe('Dates on cards', function () {
     await browser.waitUntil(async () => !/^date:/m.test((await readVaultFile(NOTE)) ?? 'date:'), { timeoutMsg: 'the date stayed' })
   })
 
+  // #93: a month or a day, in Gregorian.
+  it('refuses a day the month does not have (#93)', async function () {
+    await menu('.board-card', CARD, 'Set date…')
+    const inputs = browser.$$('.modal-container .zyx-date-form input[type="text"]')
+    await browser.waitUntil(async () => (await inputs.length) === 2, { timeoutMsg: 'no Date form' })
+    await inputs[0].setValue('1893-02-30')
+    const preview = browser.$('.modal-container .zyx-convert-result')
+    await browser.waitUntil(async () => (await preview.getText()).includes('1893-02 has no day 30.'), { timeoutMsg: 'no error' })
+    expect(await browser.$('.modal-container button.mod-cta').getAttribute('disabled')).not.toBeNull()
+    await clickButton('Cancel')
+    await browser.$('.modal-container').waitForExist({ reverse: true })
+  })
+
+  it('saves days as typed and shows them on the card, a span within a month shortened (#93)', async function () {
+    await menu('.board-card', CARD, 'Set date…')
+    const inputs = browser.$$('.modal-container .zyx-date-form input[type="text"]')
+    await browser.waitUntil(async () => (await inputs.length) === 2, { timeoutMsg: 'no Date form' })
+    await inputs[0].setValue('1893-05-03')
+    await inputs[1].setValue('1893-05-17')
+    await clickButton('Save date')
+    await browser.$('.modal-container').waitForExist({ reverse: true })
+    await browser.waitUntil(async () => /^date: ["']?1893-05-03["']?\nend: ["']?1893-05-17["']?$/m.test((await readVaultFile(NOTE)) ?? ''), {
+      timeoutMsg: 'the days were not saved as typed'
+    })
+    await menu('.board-tab', 'Dracula', 'Dates on cards…', 'Gregorian')
+    await browser.waitUntil(async () => (await cardText())?.includes('3 – 17 May 1893') ?? false, { timeoutMsg: 'no date line with the days' })
+    // Other calendars show the year only.
+    await menu('.board-tab', 'Dracula', 'Dates on cards…', 'Visok')
+    await browser.waitUntil(async () => (await cardText())?.includes('3 – 17 May 1893 · ') ?? false, { timeoutMsg: 'no Visok year after the days' })
+    await menu('.board-tab', 'Dracula', 'Dates on cards…', 'No dates on cards')
+  })
+
   it('logs no errors', async function () {
     expect(await zyxErrors()).toEqual([])
   })
