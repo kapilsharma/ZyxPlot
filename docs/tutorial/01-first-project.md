@@ -1,0 +1,72 @@
+# 1. Your first project
+
+[← Tutorial home](HOME.md) · Next: [Characters and chapters →](02-characters-and-chapters.md)
+
+## Install Zyx Plot
+
+1. In Obsidian, open **Settings → Community plugins**. If community plugins are still off, press **Turn on community plugins**.
+2. Press **Browse**, search for `Zyx Plot`, and open it.
+3. Press **Install**, then **Enable**.
+
+> Zyx Plot doesn't use the internet. Everything it makes, strictly stays in your vault.
+
+## Create a project
+
+A project is a folder for one story: its boards, its characters and all their notes.
+
+1. Click the Zyx Plot icon in the ribbon on the left (a grid of four squares, **Zyx Plot: open project**).
+
+   In a vault with no Zyx Plot project yet, a **Zyx Plot** tab opens:
+
+   ![The welcome tab](images/01-welcome.png)
+
+2. Press **Create project…**. A list of your vault's folders opens: choose where the project goes. For this tutorial, choose `/`, the top of your vault.
+3. Type the project's name, `Thettana`, and press **Enter**.
+
+You should see:
+- a new folder `Thettana` in the file explorer, and beside it a file `Thettana` marked `ZYXP`: the project's link file;
+- the project open on its board, in a tab called **Thettana — board**.
+
+> **Already have a project?** Then the ribbon icon opens it, or asks which one. To make another, run **Zyx Plot: Create project…** from the command palette (**Ctrl+P**, or **Cmd+P** on a Mac), or right-click a folder in the file explorer and choose **New Zyx Plot project here…**.
+
+## Find your way around
+
+At the top of every Zyx Plot tab is the project's name and five tabs:
+
+| Tab | What it shows |
+| --- | --- |
+| **Boards** | The plot grid. This is where you spend most of your time |
+| **Characters** | Everyone in the project, with their details and notes |
+| **Family** | Family trees of the characters (chapter 5) |
+| **Chapters** | The columns as a tree: acts, chapters, scenes. It takes your own name for columns (chapter 2) |
+| **Settings** | The project's settings. It is different from obsidian settings as different projects can have different settings. |
+
+Under them are the **board tabs**. A new project has one board, **Main Board**. The **+** beside it adds another.
+
+Under the board tabs is the **toolbar**: **Save preset**, **+ Column** and **+ Row** on the left, and on the right the buttons that change what the board shows, zoom, and **📤** to export. [The tools](tools.md) lists them all; this tutorial show them as they come up.
+
+The board itself is empty for now: no rows, no columns.
+
+## What's in the folder
+
+Open the `Thettana` folder in the file explorer:
+
+```text
+Thettana/
+  project.json        the project's settings (Zyx Plot manages it)
+  characters/         one note per character
+  views/              the family trees
+  boards/
+    main/
+      board.json      where each card sits on this board
+      notes/          one note per card
+      timeline/       one note per column
+      colgroups/      one note per column group (an act, a part)
+Thettana.zyxp         the link file, beside the folder
+```
+
+Everything is plain text. You can open any of these notes in Obsidian and write in it; the board follows. Leave the `.json` files to Zyx Plot.
+
+**The link file** opens the project: click it in the file explorer, or link to it from any note with `[[Thettana.zyxp]]`. Chapter 7 shows how to link straight to a board, a card or a character.
+
+[← Tutorial home](HOME.md) · Next: [Characters and chapters →](02-characters-and-chapters.md)

@@ -18,7 +18,8 @@ export default defineConfig([
     'scripts/**',
     'vitest.config.ts',
     'wdio.conf.mts',
-    'wdio.mobile.conf.mts'
+    'wdio.mobile.conf.mts',
+    'wdio.tutorial.conf.mts'
   ]),
   ...obsidianmd.configs.recommended,
   {

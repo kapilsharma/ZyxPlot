@@ -1,0 +1,110 @@
+# The tools
+
+[← Tutorial home](HOME.md)
+
+Every button, menu, command and key of Zyx Plot. The tutorial chapters show them in use. On a phone or tablet, a long-press opens the menus that a right-click opens on a desktop.
+
+## Moving around
+
+| Do | How |
+| --- | --- |
+| Open a project | The ribbon icon (a grid of four squares), **Zyx Plot: Open project**, or click the project's `.zyxp` link file |
+| Switch views | The tabs at the top: **Boards**, **Characters**, **Family**, **Chapters** (your own name for columns) and **Settings** |
+| Switch boards | The board tabs under them. **+** adds a board |
+| Zoom the board | **−** / **100%** / **+** in the toolbar, or **Ctrl** + scroll (**Cmd** on a Mac) |
+| Back to the board from a note | **Escape**, in a note opened from a board |
+
+## The toolbar
+
+| Button | Does |
+| --- | --- |
+| Presets… | Apply a saved preset: which rows and columns are hidden. Shown once the board has a preset |
+| Save preset | Save the rows and columns hidden now, by name |
+| + Column / + Row | A new column or row, with its full form |
+| Add character… | Put a character who is already in the project onto this board. Shown when someone isn't on it |
+| Hidden: | Hidden rows and columns. Click one to show it again |
+| 👀 | Show or hide rows: the Dates row, calendar rows and depends-on lines (the timeline band), the Manuscript row, plot rows and character rows |
+| 🎓 | Revision mode: card titles hidden until you click them. 👁 reveals all, ⊘ hides all again |
+| ⊟ | Fold or open all row groups, or show the columns at one level |
+| ⤢ / ⤡ | Expand or collapse all cards |
+| ⇄ | Swap rows and columns: columns down the side, characters across the top |
+| 🗓 | The calendar view: the cards by their dates, time to scale. In it, **Fit** zooms to all the dates and **⚙** sets the rulers and folds |
+| 🔍 | Filters: characters, columns, status, % complete. They change what is shown, never the files |
+| 📤 | Export the board to a Markdown note or a spreadsheet |
+
+## On the board
+
+| Do | How |
+| --- | --- |
+| Make a card | Click an empty cell, type a title, **Enter** |
+| Open a card | Click it. What opens is set in **Settings → Note opened from a board** |
+| Move a card | Drag it, or right-click → **Move card…** |
+| Span several columns | Drag the card's left or right edge |
+| Reorder rows | Drag a row's name, or right-click it → **Move up** / **Move down** |
+| Fold a group | Click the ▾ in front of a row group or column group |
+| Widen the names | Drag the right edge of the name column |
+| Read hover text | Rest the mouse on a card that shows ℹ️ |
+
+## Menus
+
+**A card** (right-click):
+
+| Item | Does |
+| --- | --- |
+| Open note | Open the card's note |
+| Copy path / Copy path to heading… / Copy web link | A link to the card, for a note or for outside Obsidian |
+| Status… | Where the card stands: the project's statuses |
+| Complete… | % complete, in steps of 10, or Not tracked |
+| Colour… | A named colour, a custom colour, or none |
+| Set date… / Date… | When it happens, in any of the project's calendars, with an optional end |
+| Position… | Calendar rows only: how far into its first and last column a bar starts and ends |
+| Depends on… | Calendar rows only: the bars this one is plotted on |
+| Move card… | Pick its row and column, without dragging |
+| Add hover text… / Edit hover text… | A short reminder shown when the mouse rests on the card. **Ctrl+Enter** saves |
+| Delete card | Remove the card, or the card and its note |
+
+**A row's name:** Open note, the Copy path items, Move up, Move down, Hide row, Remove from this board.
+
+**A column header:** Hide, Open note, Set date…, the Copy path items. **A column group's header** (an act, a part): Open note, Set date…, the Copy path items.
+
+**A board tab:** Edit board… (name and description), Dates on cards…, % complete…, Move left, Move right, Delete, the Copy path items. Drag a tab to reorder the boards.
+
+## The project's tabs
+
+| Tab | Holds |
+| --- | --- |
+| Characters | The cast with search and filters, the form of the one you click, and their note. **+ Add**, **+ Add multiple** |
+| Family | Family trees: **Tree settings**, **+ Add person**, **Show missing people**, **Convert to timeline**. **+** makes another tree; right-click a tree's tab to rename, duplicate or delete it |
+| Chapters | The column tree and the form of the column or group you click. Drag to reorder or move into a group; ↑ / ↓ move within one. **+ Add**, **+ Add multiple** |
+| Settings | Note opened from a board, project name, column levels, Manuscript row, row label, project kind, card statuses, calendars |
+
+## Commands
+
+Run them from the command palette (**Ctrl+P**, or **Cmd+P** on a Mac). Each starts with **Zyx Plot:**. None has a hotkey until you set one in **Settings → Hotkeys**.
+
+| Command | Does |
+| --- | --- |
+| Open project | Open a project of the vault |
+| Create project… | Make a new project in a folder you choose |
+| Create example project… | Write the example, Zyx Stories, into a folder you choose |
+| Create link file for the open project | Make the `.zyxp` file beside the project folder |
+| Copy link to the open project | Copy an `obsidian://` link to it |
+| Show board / Show rows (characters) / Show timeline (columns) / Show family tree | Open that view |
+| Switch how board notes open (new tab, popup, side tab) | Change **Note opened from a board** without opening Settings |
+| Project settings… | Open the project's settings |
+| Convert a date… | A year in every calendar of the project |
+| New board… | Add a board |
+| Add row… / Add column… | One new row or column |
+| Add multiple rows (paste)… / Add multiple columns (paste an outline)… | Many at once, pasted |
+| Save preset… | Save the hidden rows and columns by name |
+| Swap rows and columns | As ⇄ |
+| Toggle revision mode / Reveal every card (revision mode) / Hide every card again (revision mode) | As 🎓, 👁 and ⊘ |
+| Expand or collapse all cards | As ⤢ / ⤡ |
+| Show or hide filters | As 🔍 |
+| Zoom in / Zoom out / Reset zoom | As − / 100% / + |
+
+## In the file explorer
+
+Right-click a folder: **New Zyx Plot project here…**, or for a project folder **Open as Zyx Plot project**, **Create Zyx Plot link file** and **Copy Zyx Plot link**.
+
+[← Tutorial home](HOME.md)

@@ -1,0 +1,67 @@
+# 5. People and family trees
+
+[← Compare with the example](04-the-example-board.md) · [Tutorial home](HOME.md) · Next: [Time →](06-time.md)
+
+This chapter works in the example, **Zyx Stories**.
+
+## The Characters tab
+
+Press the **Characters** tab. It has three columns:
+
+- **On the left, the cast:** everyone in the project, with a search box and filters: **Whole project**, **On this board** (the board you came from), **On a tree**, and **Reference** (on neither: someone you keep notes on).
+- **In the middle, the form** of the person you click: name, colour, row type, role, age, species, group, tags, and the family fields below.
+- **On the right, their note.** **Write a note** (or **Edit note**) opens the character's file as an ordinary Obsidian note.
+
+Click **Kenera**. Her **Species** is `Dragon`. Anything the form has no field for goes under **Custom fields**: press **+ Field** and type a key and a value, such as `home` and `Thettana`.
+
+**+ Add** makes one new character, and **+ Add multiple** pastes many, as in chapter 2. A character belongs to the project, not to one board: every board can show them.
+
+## Row types
+
+The form's **Row type** says what a row is:
+
+- **Character**: a person. Only people go on family trees.
+- **Plot (planning thread)**: a thread of the story, such as the mystery or the stakes. Plot rows sit above the characters.
+- **Calendar (periods)**: eras, books or wars, drawn as thin bars at the top of the board (chapter 6).
+
+In the example, **Plot**, **Visok Calendar** and **Earth Calendar** are the rows of the World board.
+
+## Families
+
+A person's **Family** is its own field. Zyx Plot never guesses it from the name: **Olwen Drask** is one dragon's name, not "Olwen of the Drask family". A woman who took her husband's name can stay in the family she was born in.
+
+In a person's form, **Family** lists the project's families. Choose one, or **Add new…** and type its name. Each family gets its own colour on the family tree.
+
+## Parents and partners
+
+The family tree is drawn from each person's **Father**, **Mother**, **Spouse** and **Children**, in their form.
+
+<!-- TODO(author): Kenera's relation to Aeri is a placeholder until the author confirms it. -->
+
+1. Click **Aeri**.
+2. Under **Family tree**, set **Mother** to **Kenera**.
+3. Press **Save**.
+
+**Born** and **Died** take a date (`1984-06-12`), a year (`85000 BC`), or a year in the project's own calendar (`8327 VC`, chapter 6). The form shows what you typed in every calendar.
+
+## A family tree
+
+1. Press the **Family** tab. The project has no tree yet: press **Create the first tree**.
+2. The window **New family tree** suggests the name `Everyone`. Leave **Layout** on **Free-flowing**, and press **Create**.
+
+You should see everyone in the project, with a line from Kenera down to Aeri:
+
+![A small family tree](images/05-family-tree.png)
+
+On the tree:
+
+- **Drag** a person to move them, and **click a line** to bend it.
+- **Click a person** to trace their parents.
+- **Ctrl** + scroll (**Cmd** on a Mac) zooms; **double-click** an empty spot fits the tree to the window.
+- **+ Add person** puts someone on the tree. Click a person, then **Remove from this tree** takes them off this tree only.
+- **Tree settings**: who the tree is **Centred on**, and how many generations up and down it follows. A tree of one side of a family, say.
+- **+** next to the tree's tab makes another tree. Trees belong to the project, so every board shows the same ones.
+
+**Convert to timeline** draws the tree with birth years down the side. It can't be undone, so try it on a copy: right-click the tree's tab → **Duplicate…**.
+
+[← Compare with the example](04-the-example-board.md) · [Tutorial home](HOME.md) · Next: [Time →](06-time.md)
