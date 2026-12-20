@@ -1,5 +1,5 @@
 import { browser, expect } from '@wdio/globals'
-import { PROJECT, freshStart, zyxErrors } from '../helpers'
+import { PROJECT, contextMenu, freshStart, noticeShowing, zyxErrors } from '../helpers'
 
 const NOTE = `${PROJECT}/boards/dracula/notes/a-night-too-late.md`
 
@@ -13,19 +13,12 @@ async function activeType(): Promise<string | undefined> {
   return browser.executeObsidian(({ app }) => app.workspace.getMostRecentLeaf()?.view.getViewType())
 }
 
-async function noticeShowing(text: string): Promise<void> {
-  await browser.waitUntil(
-    () => browser.execute((t) => [...document.querySelectorAll<HTMLElement>('.notice')].some((n) => n.innerText.includes(t)), text),
-    { timeoutMsg: `no notice saying "${text}"` }
-  )
-}
-
 /** `[[Dracula.zyxp#Board#Item#Heading]]`: links to a board, card, chapter or character (#36). */
 describe('Links to a board, card, chapter or character', function () {
   before(async function () {
     await freshStart()
+    // The test vault has Dracula.zyxp beside the project, as a current project does.
     await browser.executeObsidian(async ({ app }, note) => {
-      await app.vault.create('Dracula.zyxp', '{"zyxplot": 1}\n')
       const file = app.vault.getFileByPath(note)!
       const text = await app.vault.read(file)
       await app.vault.modify(file, `${text}\n## Before\n\nFirst.\n\n## Aftermath\n\nThe stake.\n`)
@@ -127,6 +120,9 @@ describe('Copy path', function () {
       const file = app.vault.getFileByPath(note)!
       const text = await app.vault.read(file)
       await app.vault.modify(file, `${text}\n## Before\n\nFirst.\n\n## Aftermath\n\nThe stake.\n`)
+      // A project from before link files (#28): Copy path makes one.
+      const link = app.vault.getFileByPath('Dracula.zyxp')
+      if (link) await app.vault.delete(link)
     }, NOTE)
     await browser.execute(() => {
       const w = window as unknown as { __copied?: string }
@@ -140,43 +136,10 @@ describe('Copy path', function () {
 
   const CARD = 'A night too late'
 
-  /**
-   * Right-click an element of the active tab (`card`: the test card, found by
-   * its text) and pick a menu item. Done inside the page in one go: the board
-   * redraws often, so an element found in one step can be gone in the next.
-   */
-  async function menuPick(selector: string, item: string): Promise<void> {
+  /** Right-click an element of the active tab whose text has `text`, and pick a menu item, with nothing copied yet. */
+  async function menuPick(selector: string, text: string, item: string): Promise<void> {
     await browser.execute(() => ((window as unknown as { __copied?: string }).__copied = undefined))
-    await browser.waitUntil(
-      () =>
-        browser.execute(
-          (sel, card) => {
-            const scope = document.querySelector('.workspace-leaf.mod-active')!
-            const target =
-              sel === 'card'
-                ? [...scope.querySelectorAll<HTMLElement>('.board-card')].find((e) => e.innerText.includes(card))
-                : scope.querySelector<HTMLElement>(sel)
-            if (!target) return false
-            const r = target.getBoundingClientRect()
-            target.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 }))
-            return true
-          },
-          selector,
-          CARD
-        ),
-      { timeoutMsg: `nothing to right-click: ${selector}` }
-    )
-    await browser.waitUntil(
-      () =>
-        browser.execute((title) => {
-          const entry = [...document.querySelectorAll<HTMLElement>('.menu .menu-item')].find(
-            (e) => e.querySelector('.menu-item-title')?.textContent?.trim() === title
-          )
-          entry?.click()
-          return !!entry
-        }, item),
-      { timeoutMsg: `no menu item "${item}"` }
-    )
+    await contextMenu(selector, text, item)
   }
 
   it('copies a link to a card, making the project’s link file first', async function () {
@@ -187,7 +150,7 @@ describe('Copy path', function () {
       plugins.zyxPlot.links.go('Dracula', { board: 'Dracula', item: { kind: 'card', name: 'A night too late' }, heading: '' }, null)
     )
     await browser.$('.workspace-leaf.mod-active .board-card.zyx-link-target').waitForExist()
-    await menuPick('card', 'Copy path')
+    await menuPick('.board-card', CARD, 'Copy path')
     await browser.waitUntil(async () => (await copied()) !== undefined, { timeoutMsg: 'nothing was copied' })
     expect(await copied()).toBe('[[Dracula.zyxp#Dracula#card:A night too late|A night too late]]')
     expect(await browser.executeObsidian(({ app }) => !!app.vault.getFileByPath('Dracula.zyxp'))).toBe(true)
@@ -203,7 +166,7 @@ describe('Copy path', function () {
   })
 
   it('copies a link to a heading picked from the note', async function () {
-    await menuPick('card', 'Copy path to heading…')
+    await menuPick('.board-card', CARD, 'Copy path to heading…')
     const input = browser.$('.prompt .prompt-input')
     await input.waitForDisplayed()
     await input.setValue('after')
@@ -213,7 +176,7 @@ describe('Copy path', function () {
   })
 
   it('copies a web link', async function () {
-    await menuPick('card', 'Copy web link')
+    await menuPick('.board-card', CARD, 'Copy web link')
     await browser.waitUntil(async () => (await copied()) !== undefined, { timeoutMsg: 'nothing was copied' })
     const vault = await browser.executeObsidian(({ app }) => app.vault.getName())
     expect(await copied()).toBe(
@@ -222,7 +185,7 @@ describe('Copy path', function () {
   })
 
   it('copies a link to a character from its row header', async function () {
-    await menuPick('.workspace-leaf.mod-active .row-head[data-rowid="abraham-van-helsing"]', 'Copy path')
+    await menuPick('.row-head[data-rowid="abraham-van-helsing"]', '', 'Copy path')
     await browser.waitUntil(async () => (await copied()) !== undefined, { timeoutMsg: 'nothing was copied' })
     expect(await copied()).toBe('[[Dracula.zyxp#Dracula#character:Abraham Van Helsing|Abraham Van Helsing]]')
   })

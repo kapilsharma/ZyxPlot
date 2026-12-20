@@ -223,6 +223,12 @@ export function obsidianModule(): Record<string, unknown> {
     parseYaml: () => ({}),
     stringifyYaml: () => '',
     Keymap: { isModEvent: (e: MouseEvent) => e.ctrlKey || e.metaKey },
+    // An icon: a bare svg named for it, as Obsidian's has the lucide-<name> class.
+    setIcon: (parent: HTMLElement, name: string) => {
+      const svg = parent.ownerDocument.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      svg.setAttribute('class', `svg-icon lucide-${name}`)
+      parent.replaceChildren(svg)
+    },
     parseLinktext: (linktext: string) => {
       const i = linktext.indexOf('#')
       return i < 0 ? { path: linktext, subpath: '' } : { path: linktext.slice(0, i), subpath: linktext.slice(i) }

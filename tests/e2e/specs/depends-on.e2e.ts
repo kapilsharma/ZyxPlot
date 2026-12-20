@@ -1,43 +1,13 @@
 import { browser, expect } from '@wdio/globals'
-import { PROJECT, freshStart, openBoard, readVaultFile, zyxErrors } from '../helpers'
+import { PROJECT, addFrontmatterLines, contextMenu, freshStart, menuItem, openBoard, readVaultFile, toolbar, zyxErrors } from '../helpers'
 
 const BOARD = `${PROJECT}/boards/dracula`
 const WOMEN = `${BOARD}/notes/three-women-in-the-disused-room.md`
 const SHOTS = process.env.E2E_SHOTS
 
-/** Add frontmatter lines after a character's `colour:`. */
-async function addLines(path: string, lines: string): Promise<void> {
-  await browser.executeObsidian(
-    async ({ app }, p, extra) => {
-      const text = await app.vault.adapter.read(p)
-      await app.vault.adapter.write(p, text.replace(/^(colour: .*)$/m, `$1\n${extra}`))
-    },
-    path,
-    lines
-  )
-}
-
-/** Click a menu item by its title, once the menu is open. */
-async function menuItem(title: string): Promise<void> {
-  await browser.waitUntil(
-    () =>
-      browser.execute((t) => {
-        const e = [...document.querySelectorAll<HTMLElement>('.menu .menu-item')].find((x) => x.querySelector('.menu-item-title')?.textContent?.trim() === t)
-        e?.click()
-        return !!e
-      }, title),
-    { timeoutMsg: `no menu item "${title}"` }
-  )
-}
-
 /** Open Depends on… on the three women's bar, tick (or untick) bars by title, and save. */
 async function dependsOn(...titles: string[]): Promise<void> {
-  await browser.execute(() => {
-    const bar = [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .board-card.band-card')].find((b) => b.innerText.startsWith('Three'))!
-    const r = bar.getBoundingClientRect()
-    bar.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 }))
-  })
-  await menuItem('Depends on…')
+  await contextMenu('.board-card.band-card', 'Three women in the disused room', 'Depends on…')
   await browser.waitUntil(() => browser.execute(() => !!document.querySelector('.modal.zyx-depends-form .zyx-depends-option')), { timeoutMsg: 'no Depends on form' })
   await browser.execute((ts) => {
     for (const t of ts) {
@@ -61,8 +31,8 @@ const lines = (): Promise<{ late: boolean; from: string; to: string }[]> =>
 describe('Depends-on lines', function () {
   before(async function () {
     await freshStart()
-    await addLines(`${PROJECT}/characters/the-three-women.md`, 'rowKind: plot\ncalendarRow: true')
-    await addLines(`${PROJECT}/characters/count-dracula.md`, 'rowKind: plot\ncalendarRow: true')
+    await addFrontmatterLines(`${PROJECT}/characters/the-three-women.md`, 'colour', 'rowKind: plot\ncalendarRow: true')
+    await addFrontmatterLines(`${PROJECT}/characters/count-dracula.md`, 'colour', 'rowKind: plot\ncalendarRow: true')
     await openBoard()
   })
 
@@ -85,19 +55,19 @@ describe('Depends-on lines', function () {
   })
 
   it('hides the lines from the show/hide menu, and shows them again', async function () {
-    await browser.execute(() => [...document.querySelectorAll<HTMLButtonElement>('.workspace-leaf.mod-active .board-toolbar button')].find((b) => b.title.startsWith('Show or hide rows'))!.click())
+    await toolbar('Show or hide rows')
     await menuItem('Depends-on lines')
     await browser.waitUntil(async () => (await lines()).length === 0, { timeoutMsg: 'the lines stayed' })
-    await browser.execute(() => [...document.querySelectorAll<HTMLButtonElement>('.workspace-leaf.mod-active .board-toolbar button')].find((b) => b.title.startsWith('Show or hide rows'))!.click())
+    await toolbar('Show or hide rows')
     await menuItem('Depends-on lines')
     await browser.waitUntil(async () => (await lines()).length === 1, { timeoutMsg: 'the lines did not come back' })
   })
 
   it('turns the lines sideways on a swapped board', async function () {
-    await browser.execute(() => [...document.querySelectorAll<HTMLButtonElement>('.workspace-leaf.mod-active .board-toolbar button')].find((b) => b.title.startsWith('Swap rows and columns'))!.click())
+    await toolbar('Swap rows and columns')
     await browser.waitUntil(async () => (await browser.$('.workspace-leaf.mod-active .board-grid.swapped').isExisting()) && (await lines()).length === 1, { timeoutMsg: 'no line when swapped' })
     if (SHOTS) await browser.saveScreenshot(`${SHOTS}/depends-on-swapped.png`)
-    await browser.execute(() => [...document.querySelectorAll<HTMLButtonElement>('.workspace-leaf.mod-active .board-toolbar button')].find((b) => b.title.startsWith('Show characters as rows again'))!.click())
+    await toolbar('Show characters as rows again')
   })
 
   it('logs no errors', async function () {

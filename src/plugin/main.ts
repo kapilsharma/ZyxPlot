@@ -29,6 +29,8 @@ import { ConvertDateModal } from './views/convertDate'
 import { disposeHoverTip } from './ui/hoverTip'
 import { handleEditorFiles } from './attachments'
 import { ProjectLinks } from './projectLinks'
+import { openHelp } from './help'
+import { OWN_WRITE_MS } from './ownWrite'
 import { isLinkPath } from './projectLink'
 import { movedSwapValues, movedSwaps } from './board/swap'
 import { EXAMPLE_NAME, exampleRoot, writeExample } from './example/example'
@@ -36,9 +38,6 @@ import { linkPathFor } from './projectLink'
 
 /** A board name as part of a file name: letters, digits, `.`, `-` and `_` only. */
 const safeFileName = (name: string): string => name.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'export'
-
-/** How long after our own write a vault event for that file is taken to be ours. */
-const OWN_WRITE_MS = 2500
 
 export default class ZyxPlotPlugin extends Plugin {
   prefs!: ZyxSettings
@@ -425,6 +424,8 @@ export default class ZyxPlotPlugin extends Plugin {
         else new Notice('Open a Zyx Plot project first.')
       }
     })
+    // #112: the tutorial, in the browser.
+    this.addCommand({ id: 'open-tutorial', name: 'Open the tutorial', callback: () => openHelp('tutorial') })
     // #58: a year in any of the open project's calendars (Gregorian only without a project).
     this.addCommand({
       id: 'convert-date',

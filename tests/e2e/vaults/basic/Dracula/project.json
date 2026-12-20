@@ -17,5 +17,6 @@
   },
   "views": [
     "the-two-families"
-  ]
+  ],
+  "familiesFromNames": true
 }

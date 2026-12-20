@@ -1,48 +1,8 @@
 import { browser, expect } from '@wdio/globals'
-import { PROJECT, freshStart, openBoard, zyxErrors } from '../helpers'
+import { PROJECT, addFrontmatterLines, afterOwnWrite, freshStart, openBoard, readVaultFile, showMenu, toolbar, zyxErrors } from '../helpers'
 
 const BOARD = `${PROJECT}/boards/dracula`
 const SHOTS = process.env.E2E_SHOTS
-
-/** Add frontmatter lines after a note's `title:` (or a character's `colour:`). */
-async function addLines(path: string, after: 'title' | 'colour', lines: string): Promise<void> {
-  await browser.executeObsidian(
-    async ({ app }, p, key, extra) => {
-      const text = await app.vault.adapter.read(p)
-      await app.vault.adapter.write(p, text.replace(new RegExp(`^(${key}: .*)$`, 'm'), `$1\n${extra}`))
-    },
-    path,
-    after,
-    lines
-  )
-}
-
-/** Click a board toolbar button whose tooltip starts with `title`. */
-async function toolbar(title: string): Promise<void> {
-  await browser.waitUntil(
-    () =>
-      browser.execute((t) => {
-        const b = [...document.querySelectorAll<HTMLButtonElement>('.workspace-leaf.mod-active .board-toolbar button')].find((x) => x.title.startsWith(t))
-        b?.click()
-        return !!b
-      }, title),
-    { timeoutMsg: `no toolbar button "${title}"` }
-  )
-}
-
-/** Pick an item from the board's show/hide menu (#72). */
-async function showMenu(item: string): Promise<void> {
-  await toolbar('Show or hide rows')
-  await browser.waitUntil(
-    () =>
-      browser.execute((title) => {
-        const entry = [...document.querySelectorAll<HTMLElement>('.menu .menu-item')].find((e) => e.querySelector('.menu-item-title')?.textContent?.trim() === title)
-        entry?.click()
-        return !!entry
-      }, item),
-    { timeoutMsg: `no menu item "${item}"` }
-  )
-}
 
 const count = (sel: string): Promise<number> => browser.execute((s) => document.querySelectorAll(`.workspace-leaf.mod-active ${s}`).length, sel)
 
@@ -55,10 +15,10 @@ describe('Calendar view', function () {
       `${PROJECT}/calendars.json`
     )
     // A point on Jonathan's row, a span on Dracula's, and a period on a calendar row.
-    await addLines(`${BOARD}/notes/leaves-the-west-behind.md`, 'title', 'date: 1893')
-    await addLines(`${BOARD}/notes/sends-his-own-coach.md`, 'title', 'date: 1893\nend: 1897')
-    await addLines(`${BOARD}/notes/three-women-in-the-disused-room.md`, 'title', 'date: 1890\nend: 1900')
-    await addLines(`${PROJECT}/characters/the-three-women.md`, 'colour', 'rowKind: plot\ncalendarRow: true')
+    await addFrontmatterLines(`${BOARD}/notes/leaves-the-west-behind.md`, 'title', 'date: 1893')
+    await addFrontmatterLines(`${BOARD}/notes/sends-his-own-coach.md`, 'title', 'date: 1893\nend: 1897')
+    await addFrontmatterLines(`${BOARD}/notes/three-women-in-the-disused-room.md`, 'title', 'date: 1890\nend: 1900')
+    await addFrontmatterLines(`${PROJECT}/characters/the-three-women.md`, 'colour', 'rowKind: plot\ncalendarRow: true')
     await openBoard()
   })
 
@@ -110,7 +70,7 @@ describe('Calendar view', function () {
 
   // #61: editing on the calendar view.
   const COACH = `${BOARD}/notes/sends-his-own-coach.md`
-  const read = (p: string): Promise<string> => browser.executeObsidian(async ({ app }, path) => app.vault.adapter.read(path), p)
+  const read = async (p: string): Promise<string> => (await readVaultFile(p)) ?? ''
 
   it('drags a card in time and saves Gregorian years, same length (#61)', async function () {
     await toolbar('Calendar view')
@@ -120,17 +80,16 @@ describe('Calendar view', function () {
     })
     const bar = browser.$('[data-e2e="coach"]')
     await bar.waitForDisplayed()
-    // A change within 2.5 s of Zyx Plot's own save is taken as that save coming back.
-    await browser.pause(3000)
+    await afterOwnWrite()
     await browser.action('pointer').move({ origin: bar }).down().move({ origin: 'pointer', x: 120, y: 0, duration: 200 }).up().perform()
     // AD years are saved as text, so YAML may quote them: date: "1910".
     await browser.waitUntil(async () => !/^date: "?1893"?$/m.test(await read(COACH)), { timeoutMsg: 'the dragged date was not saved' })
     const text = await read(COACH)
     const date = Number(/^date: "?(\d+)"?$/m.exec(text)?.[1])
     const end = Number(/^end: "?(\d+)"?$/m.exec(text)?.[1])
-    // The drag's direction and size are unit-tested (calendar-edit, ui-smoke). With several
-    // Obsidian windows running at once the real pointer can land off by a little, so
-    // here: a real drag saves new Gregorian dates, keeping the card's length.
+    // The drag's direction and size are unit-tested (calendar-edit, ui-smoke). A real
+    // pointer can land a little off, so here: a real drag saves new Gregorian dates,
+    // keeping the card's length.
     expect(date).not.toBe(1893)
     expect(end - date).toBe(4)
     if (SHOTS) await browser.saveScreenshot(`${SHOTS}/calendar-dragged.png`)

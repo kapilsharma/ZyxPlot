@@ -20,3 +20,4 @@ export const parseYaml = m.parseYaml
 export const stringifyYaml = m.stringifyYaml
 export const Keymap = m.Keymap
 export const parseLinktext = m.parseLinktext
+export const setIcon = m.setIcon

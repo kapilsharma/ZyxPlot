@@ -1,18 +1,26 @@
 import { browser } from '@wdio/globals'
 import { obsidianPage } from 'wdio-obsidian-service'
+import { OWN_WRITE_MS } from '../../src/plugin/ownWrite'
 
 /** The test vault's project folder (a copy of StoryLine's Dracula example). */
 export const PROJECT = 'Dracula'
 
 /**
- * Put the vault back as it started and close every tab, so each spec starts
- * from the same place. Faster than reloading Obsidian.
+ * Put the vault back as it started, close every tab and the open project, and
+ * set Zyx Plot's settings back to their defaults, so each spec starts from the
+ * same place, even after one that failed half-way. Faster than reloading Obsidian.
  */
 export async function freshStart(): Promise<void> {
-  await browser.executeObsidian(({ app }) => {
+  await browser.executeObsidian(async ({ app, plugins }) => {
     app.workspace.iterateAllLeaves((leaf) => {
       if (leaf.getRoot() === app.workspace.rootSplit) leaf.detach()
     })
+    // Defaults, in memory only: settings saved since 1.7.0 (no tab switch, nothing saved).
+    await plugins.zyxPlot.applySavedSettings({ noteViewTabDefault: true })
+    // Close the open project, so the next spec opens it fresh, as Obsidian does
+    // at start-up, not one an earlier spec opened before the vault was reset.
+    plugins.zyxPlot.store?.dispose()
+    plugins.zyxPlot.store = null
   })
   await obsidianPage.resetVault()
   await watchErrors()
@@ -149,4 +157,131 @@ export async function readVaultFile(path: string): Promise<string | null> {
   return browser.executeObsidian(async ({ app }, p) => {
     return (await app.vault.adapter.exists(p)) ? app.vault.adapter.read(p) : null
   }, path)
+}
+
+/*
+ * Menus, buttons and forms. The board redraws often, so each of these finds
+ * its target and acts on it inside the page in one go, retrying until it can.
+ */
+
+/** The active tab, to scope selectors: `${ACTIVE} .board-card`. */
+export const ACTIVE = '.workspace-leaf.mod-active'
+
+/**
+ * Wait until a change to a file is no longer taken for Zyx Plot's own write
+ * coming back (OWN_WRITE_MS): call it before changing, from outside, a file
+ * Zyx Plot has just written, as a person would only do a moment later.
+ */
+export async function afterOwnWrite(): Promise<void> {
+  await browser.pause(OWN_WRITE_MS + 500)
+}
+
+/** Click the first element matching `selector` (anywhere) whose trimmed text is exactly `text`. */
+export async function clickText(selector: string, text: string): Promise<void> {
+  await browser.waitUntil(
+    () =>
+      browser.execute(
+        (sel, t) => {
+          const hit = [...document.querySelectorAll<HTMLElement>(sel)].find((e) => e.textContent?.trim() === t)
+          hit?.click()
+          return !!hit
+        },
+        selector,
+        text
+      ),
+    { timeoutMsg: `no "${text}" in ${selector}` }
+  )
+}
+
+/** Click a button of the open dialog by its text. */
+export const clickButton = (text: string): Promise<void> => clickText('.modal-container button', text)
+
+/** Pick an item of the open menu by its title. */
+export const menuItem = (title: string): Promise<void> => clickText('.menu .menu-item', title)
+
+/**
+ * Right-click the first element matching `selector` in the active tab whose
+ * text contains `text` (any, when empty), `x` px in from its left edge.
+ * `scroll` brings it on screen first.
+ */
+export async function rightClick(selector: string, text = '', { x = 5, scroll = false }: { x?: number; scroll?: boolean } = {}): Promise<void> {
+  await browser.waitUntil(
+    () =>
+      browser.execute(
+        (sel, t, dx, sc) => {
+          const hit = [...document.querySelectorAll<HTMLElement>(`.workspace-leaf.mod-active ${sel}`)].find((e) => e.innerText.includes(t))
+          if (!hit) return false
+          if (sc) hit.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+          const r = hit.getBoundingClientRect()
+          hit.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + dx, clientY: r.top + 5 }))
+          return true
+        },
+        selector,
+        text,
+        x,
+        scroll
+      ),
+    { timeoutMsg: `nothing to right-click: "${text}" in ${selector}` }
+  )
+}
+
+/** Right-click (as {@link rightClick}) and pick menu items in turn: the second from the menu the first opens. */
+export async function contextMenu(selector: string, text: string, ...items: string[]): Promise<void> {
+  await rightClick(selector, text)
+  for (const item of items) await menuItem(item)
+}
+
+/** Click the board toolbar button (active tab) whose tooltip starts with `title`. */
+export async function toolbar(title: string): Promise<void> {
+  await browser.waitUntil(
+    () =>
+      browser.execute((t) => {
+        const b = [...document.querySelectorAll<HTMLButtonElement>('.workspace-leaf.mod-active .board-toolbar button')].find((x) => x.title.startsWith(t))
+        b?.click()
+        return !!b
+      }, title),
+    { timeoutMsg: `no toolbar button "${title}"` }
+  )
+}
+
+/** Pick an item of the board's show/hide menu, 👀 (#72). */
+export async function showMenu(item: string): Promise<void> {
+  await toolbar('Show or hide rows')
+  await menuItem(item)
+}
+
+/**
+ * Add lines to a note's frontmatter, after its first `key:` line (`title` on a
+ * card's note, `colour` on a character), writing the file directly.
+ */
+export async function addFrontmatterLines(path: string, after: string, lines: string): Promise<void> {
+  await browser.executeObsidian(
+    async ({ app }, p, key, extra) => {
+      const text = await app.vault.adapter.read(p)
+      await app.vault.adapter.write(p, text.replace(new RegExp(`^(${key}: .*)$`, 'm'), `$1\n${extra}`))
+    },
+    path,
+    after,
+    lines
+  )
+}
+
+/** Type a date into the open Date form's first box and press Save date. */
+export async function saveDate(value: string): Promise<void> {
+  await browser.waitUntil(() => browser.execute(() => !!document.querySelector('.modal.zyx-date-form input[type="text"]')), { timeoutMsg: 'no Date form' })
+  await browser.execute((v) => {
+    const input = document.querySelector<HTMLInputElement>('.modal.zyx-date-form input[type="text"]')!
+    input.value = v
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  }, value)
+  await clickText('.modal.zyx-date-form button', 'Save date')
+  await browser.$('.modal.zyx-date-form').waitForExist({ reverse: true })
+}
+
+/** Whether a notice saying `text` is showing; waits for it. */
+export async function noticeShowing(text: string): Promise<void> {
+  await browser.waitUntil(
+    () => browser.execute((t) => [...document.querySelectorAll<HTMLElement>('.notice')].some((n) => n.innerText.includes(t)), text),
+    { timeoutMsg: `no notice saying "${text}"` }
+  )
 }

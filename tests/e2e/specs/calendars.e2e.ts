@@ -1,20 +1,7 @@
 import { browser, expect } from '@wdio/globals'
-import { PROJECT, command, freshStart, openBoard, readVaultFile, zyxErrors } from '../helpers'
+import { PROJECT, afterOwnWrite, clickButton, command, freshStart, noticeShowing, openBoard, readVaultFile, zyxErrors } from '../helpers'
 
 const FILE = `${PROJECT}/calendars.json`
-
-/** Click a button in the open modal by its text. */
-async function clickButton(text: string): Promise<void> {
-  await browser.waitUntil(
-    () =>
-      browser.execute((t) => {
-        const button = [...document.querySelectorAll<HTMLButtonElement>('.modal-container button')].find((b) => b.textContent?.trim() === t)
-        button?.click()
-        return !!button
-      }, text),
-    { timeoutMsg: `no button "${text}"` }
-  )
-}
 
 /** The text of the "Convert a date" result after typing `year`. */
 async function convert(year: string): Promise<string> {
@@ -98,14 +85,9 @@ describe('Calendars', function () {
   })
 
   it('falls back to Gregorian, with a notice, when calendars.json is broken', async function () {
-    // A change within 2.5 s of Zyx Plot's own save of a file is taken as that
-    // save coming back (OWN_WRITE_MS in main.ts), so wait as a person would.
-    await browser.pause(3000)
+    await afterOwnWrite()
     await browser.executeObsidian(async ({ app }, path) => app.vault.adapter.write(path, '{ not json'), FILE)
-    await browser.waitUntil(
-      () => browser.execute(() => [...document.querySelectorAll<HTMLElement>('.notice')].some((n) => n.innerText.includes('not valid JSON'))),
-      { timeoutMsg: 'no notice about the broken file' }
-    )
+    await noticeShowing('not valid JSON')
     const text = await convert('14583 VC')
     expect(text).toContain('No calendar called')
   })

@@ -1,4 +1,4 @@
-import { ItemView, Menu, Notice, Setting, Modal, TFile, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
+import { ItemView, Menu, Notice, Setting, Modal, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
 import type { Board, Card, Note } from '@shared/types'
 import { isCalendarRow, isPlotRow } from '@shared/types'
 import type { NewCardInput } from '@shared/ipc'
@@ -51,6 +51,7 @@ import { anyColumnDated, groupDates, unitDates, withColumnDates } from '../../co
 import { dependsOnBars, readDependsOn, resolveDependsOn, withDependsOn } from '../../core/dependsOn'
 import { lower, words } from '../words'
 import { presetInUse } from './presets'
+import { showHelpMenu } from '../help'
 
 export const BOARD_VIEW = 'zyx-plot-board'
 const MIME_BOARD = 'application/x-znstoryline-board'
@@ -745,6 +746,10 @@ export class BoardView extends ItemView {
       btn('+', 'Zoom in', () => this.zoom('in'), { disabled: ro })
     }
     btn('📤', 'Export board to a Markdown note or a spreadsheet…', () => new ExportModal(this.plugin, store, board.id, this.ui).open())
+    // Help (#112), always the last button: the tutorial and other pages, in the browser.
+    const help = btn('', 'Help', () => {}, { cls: 'zyx-help' })
+    setIcon(help, 'circle-help')
+    help.onclick = (e) => showHelpMenu(e)
   }
 
   // ── Board actions (shared with commands) ───────────────────────────────

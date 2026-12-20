@@ -31,6 +31,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | 🗓 | The calendar view: the cards by their dates, time to scale. In it, **Fit** zooms to all the dates and **⚙** sets the rulers and folds |
 | 🔍 | Filters: characters, columns, status, % complete. They change what is shown, never the files |
 | 📤 | Export the board to a Markdown note or a spreadsheet |
+| ? (in a circle) | Help, always the last button: **Tutorial** (this tutorial), **README**, and **Report a problem or ask for a feature**. Each opens in your browser |
 
 ## On the board
 
@@ -93,6 +94,7 @@ Run them from the command palette (**Ctrl+P**, or **Cmd+P** on a Mac). Each star
 | Switch how board notes open (new tab, popup, side tab) | Change **Note opened from a board** without opening Settings |
 | Project settings… | Open the project's settings |
 | Convert a date… | A year in every calendar of the project |
+| Open the tutorial | This tutorial, in your browser |
 | New board… | Add a board |
 | Add row… / Add column… | One new row or column |
 | Add multiple rows (paste)… / Add multiple columns (paste an outline)… | Many at once, pasted |
@@ -102,6 +104,17 @@ Run them from the command palette (**Ctrl+P**, or **Cmd+P** on a Mac). Each star
 | Expand or collapse all cards | As ⤢ / ⤡ |
 | Show or hide filters | As 🔍 |
 | Zoom in / Zoom out / Reset zoom | As − / 100% / + |
+
+## Help
+
+| Where | What |
+| --- | --- |
+| **?** in the board toolbar | **Tutorial**, **README**, **Report a problem or ask for a feature** |
+| The welcome tab | A link to this tutorial |
+| **Zyx Plot: Open the tutorial** | This tutorial |
+| **Settings → Zyx Plot → Help** | **Tutorial** and **Report a problem or ask for a feature** |
+
+They open in your browser. Zyx Plot itself never goes online.
 
 ## In the file explorer
 

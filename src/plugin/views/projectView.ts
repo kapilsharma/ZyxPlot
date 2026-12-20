@@ -5,6 +5,7 @@ import type ZyxPlotPlugin from '../main'
 import { longPressToContextMenu } from '../ui/longPress'
 import { renderProjectNav, type NavTab } from './projectNav'
 import type { ProjectStore } from '../store'
+import { HELP_LINKS } from '../help'
 
 /**
  * Shared base for the per-board project views (Characters, Timeline, Family):
@@ -149,4 +150,8 @@ export function noProjectNotice(parent: HTMLElement, plugin: ZyxPlotPlugin): voi
   const buttons = box.createDiv({ cls: 'zyx-no-project-buttons' })
   buttons.createEl('button', { text: 'Create project…' }).addEventListener('click', () => plugin.pickCreate())
   buttons.createEl('button', { cls: 'mod-cta', text: 'Try the example project' }).addEventListener('click', () => plugin.pickCreateExample())
+  // #112: the tutorial, which builds a project step by step and then uses the example.
+  const help = box.createEl('p', { cls: 'muted zyx-no-project-help', text: 'New to Zyx Plot? Follow the ' })
+  help.createEl('a', { cls: 'external-link', text: 'tutorial', href: HELP_LINKS.tutorial, attr: { target: '_blank', rel: 'noopener' } })
+  help.appendText(', in your browser.')
 }

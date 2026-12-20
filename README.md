@@ -147,8 +147,10 @@ npm run dev        # watch build; copies into the vault named in .obsidian-plugi
 npm run build      # type-check + production build
 npm test           # unit tests, then e2e tests (below)
 npm run test:unit  # unit tests only (Vitest); on Windows, run from PowerShell or cmd, not Git Bash
-npm run test:e2e   # build, then run the plugin inside a real Obsidian
-npm run lint
+npm run test:e2e   # build, then run the plugin inside a real Obsidian: desktop, phone, and the tutorial
+npm run test:e2e:earliest  # the desktop e2e tests on the oldest public Obsidian that meets minAppVersion
+npm run tutorial:shots     # follow the tutorial and retake its screenshots in docs/tutorial/images
+npm run lint       # ESLint, and type-checks the e2e tests
 ```
 
 `.obsidian-plugin-dir` (git-ignored) holds the plugin folder of the test vault, e.g.
@@ -163,7 +165,9 @@ fails if Zyx Plot logged an error. Your installed Obsidian and your own vaults a
 An Obsidian window opens while they run; leave it alone until they finish.
 
 - Run one spec: `npx wdio run ./wdio.conf.mts --spec tests/e2e/specs/board.e2e.ts`
-- Other Obsidian versions: set `OBSIDIAN_VERSIONS` (e.g. `earliest,latest`; `earliest` is `minAppVersion`).
+- Other Obsidian versions: `npm run test:e2e:earliest`, or set `OBSIDIAN_VERSIONS` (e.g. `earliest,latest`; `earliest` is `minAppVersion`).
+- The tutorial run (`tests/e2e/tutorial/`) saves its screenshots to a temporary folder, except from `npm run tutorial:shots`.
+- Shared steps (menus, toolbar buttons, dialogs, the wait after Zyx Plot's own write) are in `tests/e2e/helpers.ts`.
 - CI runs unit tests only.
 
 Code layout:

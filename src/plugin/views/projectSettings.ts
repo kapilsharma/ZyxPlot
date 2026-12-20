@@ -98,7 +98,7 @@ export class ProjectSettingsModal extends Modal {
 
     new Setting(contentEl)
       .setName('Manuscript row')
-      .setDesc('A row on top of every board for the novel itself, one cell per column at this level. Show or hide it per board with 📖.')
+      .setDesc('A row on top of every board for the novel itself, one cell per column at this level. Show or hide it on a board with 👀 in that board’s toolbar.')
       .addDropdown((d) => {
         d.addOption('', 'Off')
         for (const [i, label] of levels.entries()) {
