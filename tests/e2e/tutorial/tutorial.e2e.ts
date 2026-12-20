@@ -1,18 +1,24 @@
 import { browser, expect } from '@wdio/globals'
 import { mkdirSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { command, freshStart, readVaultFile, zyxErrors } from '../helpers'
+import { join, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { ACTIVE, afterOwnWrite, clickText, command, freshStart, menuItem, readVaultFile, rightClick, saveDate, zyxErrors } from '../helpers'
 
 /**
  * The tutorial (docs/tutorial/, #99), step by step, in a throwaway vault. Each
  * test is one step of a chapter and checks what the chapter says you should
- * see. The screenshots go to docs/tutorial/images/ (or TUTORIAL_SHOTS).
+ * see. `npm run tutorial:shots` saves the screenshots to docs/tutorial/images/;
+ * other runs, `npm run test:e2e` among them, to a temporary folder (or TUTORIAL_SHOTS).
  *
- * Run it with `npm run tutorial:shots`. When the tutorial changes, change this
- * spec with it.
+ * `npm run test:e2e` runs it with the others. When the tutorial changes, change
+ * this spec with it.
  */
 
-const SHOTS = resolve(process.env.TUTORIAL_SHOTS ?? 'docs/tutorial/images')
+// The tutorial's own folder only from `npm run tutorial:shots` (npm names the script it runs);
+// from `npm run test:e2e` and other runs, a temporary one.
+const SHOTS = resolve(
+  process.env.TUTORIAL_SHOTS ?? (process.env.npm_lifecycle_event === 'tutorial:shots' ? 'docs/tutorial/images' : join(tmpdir(), 'zyx-plot-tutorial-shots'))
+)
 const shot = async (name: string): Promise<void> => {
   // Notices ("Created …") come and go: keep them out of the pictures.
   await browser.execute(() => document.querySelectorAll('.notice').forEach((n) => n.remove()))
@@ -20,25 +26,7 @@ const shot = async (name: string): Promise<void> => {
   await browser.saveScreenshot(`${SHOTS}/${name}.png`)
 }
 
-const ACTIVE = '.workspace-leaf.mod-active'
 const opened = (): Promise<string | null> => browser.executeObsidian(({ plugins }) => plugins.zyxPlot.store?.root ?? null)
-
-/** Click the button, menu item or tab in `selector` whose text is `text`. */
-async function clickText(selector: string, text: string): Promise<void> {
-  await browser.waitUntil(
-    () =>
-      browser.execute(
-        (sel, t) => {
-          const hit = [...document.querySelectorAll<HTMLElement>(sel)].find((e) => e.textContent?.trim() === t)
-          hit?.click()
-          return !!hit
-        },
-        selector,
-        text
-      ),
-    { timeoutMsg: `no "${text}" in ${selector}` }
-  )
-}
 
 /** Pick the vault root in the folder picker. */
 const pickVaultRoot = (): Promise<void> => clickText('.prompt .suggestion-item', '/')
@@ -115,11 +103,11 @@ async function makeCard(row: string, col: string, title: string): Promise<void> 
 }
 
 /**
- * Set frontmatter on a vault note, as typing in Properties would. Waits first:
- * a change within 2.5 s of Zyx Plot's own write to the file is taken as its own.
+ * Set frontmatter on a vault note, as typing in Properties would, a moment
+ * after Zyx Plot's own write to it.
  */
 async function frontmatter(path: string, values: Record<string, unknown>): Promise<void> {
-  await browser.pause(3000)
+  await afterOwnWrite()
   await browser.executeObsidian(
     async ({ app }, p, v) => {
       const file = app.vault.getFileByPath(p)!
@@ -130,40 +118,8 @@ async function frontmatter(path: string, values: Record<string, unknown>): Promi
   )
 }
 
-/** Right-click the first element in `selector` (in the active tab) whose text has `text` in it. */
-async function rightClick(selector: string, text: string): Promise<void> {
-  await browser.waitUntil(
-    () =>
-      browser.execute(
-        (sel, t) => {
-          const hit = [...document.querySelectorAll<HTMLElement>(`.workspace-leaf.mod-active ${sel}`)].find((e) => e.innerText.includes(t))
-          if (!hit) return false
-          hit.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-          const r = hit.getBoundingClientRect()
-          hit.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5 }))
-          return true
-        },
-        selector,
-        text
-      ),
-    { timeoutMsg: `nothing to right-click: "${text}" in ${selector}` }
-  )
-}
-
-/** Pick an item of the open menu. */
-const menuItem = (title: string): Promise<void> => clickText('.menu .menu-item-title', title)
-
-/** Fill in the Date form's first box and press Save date. */
-async function saveDate(value: string): Promise<void> {
-  await browser.waitUntil(() => browser.execute(() => !!document.querySelector('.modal.zyx-date-form input[type="text"]')), { timeoutMsg: 'no Date form' })
-  await browser.execute((v) => {
-    const input = document.querySelector<HTMLInputElement>('.modal.zyx-date-form input[type="text"]')!
-    input.value = v
-    input.dispatchEvent(new Event('input'))
-  }, value)
-  await clickText('.modal.zyx-date-form button', 'Save date')
-  await browser.$('.modal.zyx-date-form').waitForExist({ reverse: true })
-}
+/** Right-click as a reader would: the element is scrolled on screen first. */
+const rightClickOnScreen = (selector: string, text: string): Promise<void> => rightClick(selector, text, { scroll: true })
 
 describe('Tutorial', function () {
   before(async function () {
@@ -314,7 +270,7 @@ describe('Tutorial', function () {
       await clickText(`${ACTIVE} nav.tabs .tab`, 'Boards')
       await clickText(`${ACTIVE} .board-tab`, 'Thettana')
       await browser.$(`${ACTIVE} .board-card`).waitForExist()
-      await rightClick('.board-card', 'She first find the issue')
+      await rightClickOnScreen('.board-card', 'She first find the issue')
       await menuItem('Set date…')
       await saveDate('8327.5 VC')
       await browser.waitUntil(async () => /date: .?210110 BC/.test((await readVaultFile('Zyx Stories/boards/thettana/notes/she-first-find-the-issue-stars-will-collide.md')) ?? ''), {
@@ -333,14 +289,14 @@ describe('Tutorial', function () {
     })
 
     it('date a column: a Dates row appears', async function () {
-      await rightClick('.col-head', 'Act 1 Short Stories')
+      await rightClickOnScreen('.col-head', 'Act 1 Short Stories')
       await menuItem('Set date…')
       await saveDate('8327.5 VC')
       await browser.$(`${ACTIVE} .dates-head`).waitForExist({ timeoutMsg: 'no Dates row' })
     })
 
     it('8327.5 depends on 1 VC: an arrow between the bars', async function () {
-      await rightClick('.board-card.band-card', '8327.5')
+      await rightClickOnScreen('.board-card.band-card', '8327.5')
       await menuItem('Depends on…')
       await browser.waitUntil(() => browser.execute(() => !!document.querySelector('.modal.zyx-depends-form .zyx-depends-option')), { timeoutMsg: 'no Depends on form' })
       await browser.execute(() => {

@@ -1,48 +1,8 @@
 import { browser, expect } from '@wdio/globals'
-import { PROJECT, freshStart, openBoard, readVaultFile, zyxErrors } from '../helpers'
+import { PROJECT, addFrontmatterLines, afterOwnWrite, freshStart, openBoard, readVaultFile, showMenu, toolbar, zyxErrors } from '../helpers'
 
 const BOARD = `${PROJECT}/boards/dracula`
 const SHOTS = process.env.E2E_SHOTS
-
-/** Add frontmatter lines after a note's `title:` (or a character's `colour:`). */
-async function addLines(path: string, after: 'title' | 'colour', lines: string): Promise<void> {
-  await browser.executeObsidian(
-    async ({ app }, p, key, extra) => {
-      const text = await app.vault.adapter.read(p)
-      await app.vault.adapter.write(p, text.replace(new RegExp(`^(${key}: .*)$`, 'm'), `$1\n${extra}`))
-    },
-    path,
-    after,
-    lines
-  )
-}
-
-/** Click a board toolbar button whose tooltip starts with `title`. */
-async function toolbar(title: string): Promise<void> {
-  await browser.waitUntil(
-    () =>
-      browser.execute((t) => {
-        const b = [...document.querySelectorAll<HTMLButtonElement>('.workspace-leaf.mod-active .board-toolbar button')].find((x) => x.title.startsWith(t))
-        b?.click()
-        return !!b
-      }, title),
-    { timeoutMsg: `no toolbar button "${title}"` }
-  )
-}
-
-/** Pick an item from the board's show/hide menu (#72). */
-async function showMenu(item: string): Promise<void> {
-  await toolbar('Show or hide rows')
-  await browser.waitUntil(
-    () =>
-      browser.execute((title) => {
-        const entry = [...document.querySelectorAll<HTMLElement>('.menu .menu-item')].find((e) => e.querySelector('.menu-item-title')?.textContent?.trim() === title)
-        entry?.click()
-        return !!entry
-      }, item),
-    { timeoutMsg: `no menu item "${item}"` }
-  )
-}
 
 const count = (sel: string): Promise<number> => browser.execute((s) => document.querySelectorAll(`.workspace-leaf.mod-active ${s}`).length, sel)
 
@@ -55,10 +15,10 @@ describe('Calendar view', function () {
       `${PROJECT}/calendars.json`
     )
     // A point on Jonathan's row, a span on Dracula's, and a period on a calendar row.
-    await addLines(`${BOARD}/notes/leaves-the-west-behind.md`, 'title', 'date: 1893')
-    await addLines(`${BOARD}/notes/sends-his-own-coach.md`, 'title', 'date: 1893\nend: 1897')
-    await addLines(`${BOARD}/notes/three-women-in-the-disused-room.md`, 'title', 'date: 1890\nend: 1900')
-    await addLines(`${PROJECT}/characters/the-three-women.md`, 'colour', 'rowKind: plot\ncalendarRow: true')
+    await addFrontmatterLines(`${BOARD}/notes/leaves-the-west-behind.md`, 'title', 'date: 1893')
+    await addFrontmatterLines(`${BOARD}/notes/sends-his-own-coach.md`, 'title', 'date: 1893\nend: 1897')
+    await addFrontmatterLines(`${BOARD}/notes/three-women-in-the-disused-room.md`, 'title', 'date: 1890\nend: 1900')
+    await addFrontmatterLines(`${PROJECT}/characters/the-three-women.md`, 'colour', 'rowKind: plot\ncalendarRow: true')
     await openBoard()
   })
 
@@ -120,8 +80,7 @@ describe('Calendar view', function () {
     })
     const bar = browser.$('[data-e2e="coach"]')
     await bar.waitForDisplayed()
-    // A change within 2.5 s of Zyx Plot's own save is taken as that save coming back.
-    await browser.pause(3000)
+    await afterOwnWrite()
     await browser.action('pointer').move({ origin: bar }).down().move({ origin: 'pointer', x: 120, y: 0, duration: 200 }).up().perform()
     // AD years are saved as text, so YAML may quote them: date: "1910".
     await browser.waitUntil(async () => !/^date: "?1893"?$/m.test(await read(COACH)), { timeoutMsg: 'the dragged date was not saved' })

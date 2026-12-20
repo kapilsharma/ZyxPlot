@@ -109,12 +109,15 @@ describe('Board', function () {
     const tip = browser.$('.zyx-tip-host .card-hover-tip')
     await browser.waitUntil(async () => (await tip.isExisting()) && (await tip.isDisplayed()), { timeoutMsg: 'the hover tip did not show' })
     expect(await tip.getText()).toBe('Sets out for the castle.')
-    const placed = await browser.execute(() => {
-      const t = document.querySelector<HTMLElement>('.zyx-tip-host .card-hover-tip')!
-      const r = t.getBoundingClientRect()
-      return { measuring: t.classList.contains('zyx-measuring'), onScreen: r.top >= 0 && r.left >= 0 && r.width > 0 }
-    })
-    expect(placed).toEqual({ measuring: false, onScreen: true })
+    // Shown first off screen to measure it, then placed: wait for the placing.
+    const placed = (): Promise<{ measuring: boolean; onScreen: boolean }> =>
+      browser.execute(() => {
+        const t = document.querySelector<HTMLElement>('.zyx-tip-host .card-hover-tip')!
+        const r = t.getBoundingClientRect()
+        return { measuring: t.classList.contains('zyx-measuring'), onScreen: r.top >= 0 && r.left >= 0 && r.width > 0 }
+      })
+    await browser.waitUntil(async () => !(await placed()).measuring, { timeoutMsg: 'the hover tip was never placed' })
+    expect(await placed()).toEqual({ measuring: false, onScreen: true })
     // Away from the card: hidden again.
     await browser.$('.workspace-leaf.mod-active .board-toolbar').moveTo()
     await browser.waitUntil(async () => !(await tip.isDisplayed()), { timeoutMsg: 'the hover tip stayed' })

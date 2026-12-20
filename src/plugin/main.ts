@@ -30,6 +30,7 @@ import { disposeHoverTip } from './ui/hoverTip'
 import { handleEditorFiles } from './attachments'
 import { ProjectLinks } from './projectLinks'
 import { openHelp } from './help'
+import { OWN_WRITE_MS } from './ownWrite'
 import { isLinkPath } from './projectLink'
 import { movedSwapValues, movedSwaps } from './board/swap'
 import { EXAMPLE_NAME, exampleRoot, writeExample } from './example/example'
@@ -37,9 +38,6 @@ import { linkPathFor } from './projectLink'
 
 /** A board name as part of a file name: letters, digits, `.`, `-` and `_` only. */
 const safeFileName = (name: string): string => name.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'export'
-
-/** How long after our own write a vault event for that file is taken to be ours. */
-const OWN_WRITE_MS = 2500
 
 export default class ZyxPlotPlugin extends Plugin {
   prefs!: ZyxSettings
