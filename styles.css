@@ -1320,6 +1320,16 @@
   font-size: 13.6px;
   height: auto;
 }
+/* Help (#112): an icon, as tall as the text buttons beside it. */
+.zyx-plot .zyx-btn.zyx-help {
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
+}
+.zyx-plot .zyx-btn.zyx-help svg {
+  width: 16px;
+  height: 16px;
+}
 .zyx-plot .zyx-btn.is-active {
   background: var(--interactive-accent);
   color: var(--text-on-accent);
@@ -1353,6 +1363,9 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
+}
+.zyx-plot .zyx-no-project-help {
+  margin-top: 16px;
 }
 .zyx-plot .muted {
   color: var(--text-muted);

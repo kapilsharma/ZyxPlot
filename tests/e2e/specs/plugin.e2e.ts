@@ -31,6 +31,7 @@ describe('Zyx Plot loads', function () {
       'copy-project-link',
       'project-settings',
       'convert-date',
+      'open-tutorial',
       // Views
       'show-board',
       'show-characters',
@@ -80,6 +81,7 @@ describe('Zyx Plot loads', function () {
     expect(labels).not.toBeNull()
     expect(labels).toContain('Note opened from a board')
     expect(labels).toContain('Card text size')
+    expect(labels).toContain('Tutorial')
   })
 
   it('logged no errors', async function () {

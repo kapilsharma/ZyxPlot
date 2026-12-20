@@ -29,6 +29,7 @@ import { ConvertDateModal } from './views/convertDate'
 import { disposeHoverTip } from './ui/hoverTip'
 import { handleEditorFiles } from './attachments'
 import { ProjectLinks } from './projectLinks'
+import { openHelp } from './help'
 import { isLinkPath } from './projectLink'
 import { movedSwapValues, movedSwaps } from './board/swap'
 import { EXAMPLE_NAME, exampleRoot, writeExample } from './example/example'
@@ -425,6 +426,8 @@ export default class ZyxPlotPlugin extends Plugin {
         else new Notice('Open a Zyx Plot project first.')
       }
     })
+    // #112: the tutorial, in the browser.
+    this.addCommand({ id: 'open-tutorial', name: 'Open the tutorial', callback: () => openHelp('tutorial') })
     // #58: a year in any of the open project's calendars (Gregorian only without a project).
     this.addCommand({
       id: 'convert-date',

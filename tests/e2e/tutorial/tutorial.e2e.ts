@@ -192,6 +192,8 @@ describe('Tutorial', function () {
       const welcome = browser.$(`${ACTIVE} .zyx-no-project`)
       await welcome.waitForExist()
       expect(await welcome.getText()).toContain('Welcome to Zyx Plot')
+      // "Its tutorial link opens this tutorial" (#112).
+      expect(await browser.$(`${ACTIVE} .zyx-no-project-help a`).getText()).toBe('tutorial')
       await shot('01-welcome')
     })
 

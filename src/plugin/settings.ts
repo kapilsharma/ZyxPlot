@@ -12,6 +12,7 @@ import {
 } from '@shared/config'
 import type ZyxPlotPlugin from './main'
 import type { Breaks } from '../core/timeScale'
+import { openHelp } from './help'
 
 /**
  * Plugin settings. They are StoryLine's `AppSettings` (so StoryLine code reads
@@ -197,6 +198,25 @@ export class ZyxSettingTab extends PluginSettingTab {
 
   override getSettingDefinitions(): SettingDefinitionItem[] {
     return [
+      {
+        type: 'group',
+        heading: 'Help',
+        items: [
+          {
+            // #112: the published tutorial, opened in the browser.
+            name: 'Tutorial',
+            desc: 'A step-by-step guide: build a small project, then explore the example. Opens in your browser.',
+            aliases: ['help', 'guide', 'docs'],
+            action: () => openHelp('tutorial')
+          },
+          {
+            name: 'Report a problem or ask for a feature',
+            desc: 'Opens Zyx Plot’s issues on GitHub in your browser.',
+            aliases: ['bug', 'issue'],
+            action: () => openHelp('issues')
+          }
+        ]
+      },
       {
         type: 'group',
         heading: 'Board',
