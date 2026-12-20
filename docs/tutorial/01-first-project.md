@@ -20,6 +20,8 @@ A project is a folder for one story: its boards, its characters and all their no
 
    ![The welcome tab](images/01-welcome.png)
 
+   Its **tutorial** link opens this tutorial in your browser.
+
 2. Press **Create project…**. A list of your vault's folders opens: choose where the project goes. For this tutorial, choose `/`, the top of your vault.
 3. Type the project's name, `Thettana`, and press **Enter**.
 
@@ -43,7 +45,7 @@ At the top of every Zyx Plot tab is the project's name and five tabs:
 
 Under them are the **board tabs**. A new project has one board, **Main Board**. The **+** beside it adds another.
 
-Under the board tabs is the **toolbar**: **Save preset**, **+ Column** and **+ Row** on the left, and on the right the buttons that change what the board shows, zoom, and **📤** to export. [The tools](tools.md) lists them all; this tutorial show them as they come up.
+Under the board tabs is the **toolbar**: **Save preset**, **+ Column** and **+ Row** on the left, and on the right the buttons that change what the board shows, zoom, **📤** to export, and last, **?** for help: this tutorial, the README, and where to report a problem. [The tools](tools.md) lists them all; this tutorial show them as they come up.
 
 The board itself is empty for now: no rows, no columns.
 
