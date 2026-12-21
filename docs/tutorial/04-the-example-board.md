@@ -27,6 +27,8 @@ Your first cards are there too, in the same places: *She first find the issue, s
 
 To give your own project one: **Settings → Manuscript row** and pick the level the text is written at, **Short**. If you change it later, cards at the old level are hidden until you switch back; Zyx Plot tells you how many before it saves, and deletes nothing. **👀** in the toolbar hides it on a board.
 
+**Places.** An icon such as 🏠 or 🏣 before a card's title says where it happens: at Aeri's home, in the office. Rest the mouse on the card to read the place's name. Chapter 9 is about places.
+
 **Presets.** The list on the left of the toolbar says **All visible**. Choose **Main Chars**: Kenera and Olwen Drask are hidden, and listed under **Hidden:**. A preset remembers which rows and columns are hidden. Make your own: hide some, then press **Save preset** and give it a name.
 
 **Characters not on this board.** **Add character… (3)** lists the people in the project who aren't on this board: the rows of the second board. Pick one to put them on this board too. Right-click a row's name → **Remove from this board** takes them off again; they stay in the project.
@@ -39,7 +41,7 @@ On the **Thettana** board, try the toolbar:
 
 | Button | Does |
 | --- | --- |
-| 🔍 | **Filters**: show only some characters, shorts, statuses or % complete. Filters change what you see, never the files |
+| 🔍 | **Filters**: show only some characters, shorts, statuses, % complete or, once the project has places, places. Filters change what you see, never the files |
 | 👀 | Show or hide the Manuscript row, plot rows and character rows |
 | 🎓 | **Revision mode**: card titles are hidden until you click them. Good for testing what you remember of your plot |
 | ⤢ / ⤡ | Expand every card to its full title, or collapse them again |

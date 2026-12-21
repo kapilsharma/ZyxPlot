@@ -29,7 +29,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | ⤢ / ⤡ | Expand or collapse all cards |
 | ⇄ | Swap rows and columns: columns down the side, characters across the top |
 | 🗓 | The calendar view: the cards by their dates, time to scale. In it, **Fit** zooms to all the dates and **⚙** sets the rulers and folds |
-| 🔍 | Filters: characters, columns, status, % complete. They change what is shown, never the files |
+| 🔍 | Filters: characters, columns, status, % complete, and place when the project has places. They change what is shown, never the files |
 | 📤 | Export the board to a Markdown note or a spreadsheet |
 | ? (in a circle) | Help, always the last button: **Tutorial** (this tutorial), **README**, and **Report a problem or ask for a feature**. Each opens in your browser |
 
@@ -56,6 +56,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | Copy path / Copy path to heading… / Copy web link | A link to the card, for a note or for outside Obsidian |
 | Status… | Where the card stands: the project's statuses |
 | Complete… | % complete, in steps of 10, or Not tracked |
+| Place… | Where the card happens: one of the project's places, No place, or **New place…**. The card shows the place's icon; rest the mouse on the card to read the name. Not on Manuscript cards |
 | Colour… | A named colour, a custom colour, or none |
 | Set date… / Date… | When it happens, in any of the project's calendars, with an optional end |
 | Position… | Calendar rows only: how far into its first and last column a bar starts and ends |
