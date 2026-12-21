@@ -3,6 +3,7 @@ import type {
   ColumnGroup,
   Gender,
   Note,
+  Place,
   RelatedNote,
   TimelineUnit,
   View
@@ -58,6 +59,7 @@ const TIMELINE_KNOWN_KEYS = ['id', 'type', 'label', 'order', 'summary', 'tags', 
  * Obsidian or another tool survives a save. A key on these lists whose value
  * StoryLine can't read is still dropped on write, as before.
  */
+const PLACE_KNOWN_KEYS = ['id', 'type', 'name', 'icon']
 const COLGROUP_KNOWN_KEYS = ['id', 'type', 'label', 'parent', 'order']
 const NOTE_KNOWN_KEYS = [
   'uid',
@@ -281,6 +283,31 @@ export function columnGroupToFrontmatter(g: ColumnGroup): Record<string, unknown
   )
 }
 
+// ── Place (Zyx Plot #115) ─────────────────────────────────────────────────────
+
+/** A name or icon as text; an unquoted `name: 1984` reads as a number. */
+const asText = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '')
+
+/** `id` is the filename: cards name that, whatever an `id:` key in the file says. */
+export function frontmatterToPlace(data: Record<string, unknown>, id: string): Place {
+  const place: Place = { id, type: 'place', name: asText(data.name) || id }
+  const icon = asText(data.icon)
+  if (icon) place.icon = icon
+  const extra = collectCustom(data, PLACE_KNOWN_KEYS)
+  if (extra) place.extra = extra
+  return place
+}
+
+export function placeToFrontmatter(p: Place): Record<string, unknown> {
+  return withExtra({ id: p.id, type: 'place', name: p.name, ...(p.icon ? { icon: p.icon } : {}) }, p.extra, PLACE_KNOWN_KEYS)
+}
+
+/** A `places` value as ids, or undefined when it isn't a list of them (it then stays as written). */
+function placeIds(v: unknown): string[] | undefined {
+  if (!Array.isArray(v) || v.length === 0) return undefined
+  return v.every((x): x is string => typeof x === 'string' && x.trim() !== '') ? v.map((x) => x.trim()) : undefined
+}
+
 // ── Note ─────────────────────────────────────────────────────────────────────
 
 /**
@@ -331,7 +358,10 @@ export function frontmatterToNote(data: Record<string, unknown>, id: string, bod
   if (date) note.date = date
   const end = yearText(data.end)
   if (end) note.end = end
-  const extra = collectCustom(data, NOTE_KNOWN_KEYS)
+  // Zyx Plot #115: not in NOTE_KNOWN_KEYS, so a value that isn't a list of ids is kept in `extra`.
+  const places = placeIds(data.places)
+  if (places) note.places = places
+  const extra = collectCustom(data, places ? [...NOTE_KNOWN_KEYS, 'places'] : NOTE_KNOWN_KEYS)
   if (extra) note.extra = extra
   return note
 }
@@ -361,10 +391,11 @@ export function noteToFrontmatter(n: Note): Record<string, unknown> {
         : {}),
       ...(n.created !== undefined ? { created: n.created } : {}),
       ...(n.date?.trim() ? { date: n.date.trim() } : {}),
-      ...(n.end?.trim() ? { end: n.end.trim() } : {})
+      ...(n.end?.trim() ? { end: n.end.trim() } : {}),
+      ...(n.places?.length ? { places: n.places } : {})
     },
     n.extra,
-    NOTE_KNOWN_KEYS
+    n.places?.length ? [...NOTE_KNOWN_KEYS, 'places'] : NOTE_KNOWN_KEYS
   )
 }
 

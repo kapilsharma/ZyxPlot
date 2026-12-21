@@ -1,7 +1,8 @@
 import type { BoardData } from '@shared/ipc'
-import type { CardStatus } from '@shared/types'
+import type { CardStatus, Place } from '@shared/types'
 import { orderedLeaves } from '@shared/columns'
 import { PROGRESS_STEPS } from '@shared/cardProgress'
+import { placeIcon, sortedPlaces } from '@shared/places'
 import { FILTER_NONE, boardMembers } from '@renderer/components/board/grid-utils'
 import { el } from '../ui/dom'
 import type { BoardUi } from './boardUi'
@@ -137,7 +138,7 @@ function multiSelect(
   return root
 }
 
-export function renderFilterBar(parent: HTMLElement, data: BoardData, statuses: CardStatus[], ui: BoardUi, words: Words = wordsOf(null)): void {
+export function renderFilterBar(parent: HTMLElement, data: BoardData, statuses: CardStatus[], places: Place[], ui: BoardUi, words: Words = wordsOf(null)): void {
   const bar = parent.createDiv({ cls: 'board-filter-bar' })
   bar.createSpan({ cls: 'muted', text: 'Show:' })
 
@@ -166,6 +167,11 @@ export function renderFilterBar(parent: HTMLElement, data: BoardData, statuses: 
     { kind: 'item', item: { id: FILTER_NONE, label: 'No status' } }
   ]
   const statusIds = [...statuses.map((st) => st.id), FILTER_NONE]
+  const placeSections: Section[] = [
+    ...sortedPlaces(places).map((p): Section => ({ kind: 'item', item: { id: p.id, label: `${placeIcon(p)} ${p.name}` } })),
+    { kind: 'item', item: { id: FILTER_NONE, label: 'No place' } }
+  ]
+  const placeIds = [...places.map((p) => p.id), FILTER_NONE]
   const hasCards = data.board.cards.length > 0
 
   if (charIds.length > 0) bar.append(multiSelect(ui, words.rows, charSections, charIds, ui.rowFilter, (n) => (ui.rowFilter = n)))
@@ -173,11 +179,20 @@ export function renderFilterBar(parent: HTMLElement, data: BoardData, statuses: 
   if (hasCards) {
     bar.append(multiSelect(ui, 'Status', statusSections, statusIds, ui.statusFilter, (n) => (ui.statusFilter = n)))
     bar.append(multiSelect(ui, '% complete', PROGRESS_SECTIONS, PROGRESS_IDS, ui.progressFilter, (n) => (ui.progressFilter = n)))
+    // Projects without places look as they always did (#115).
+    if (places.length > 0) bar.append(multiSelect(ui, 'Place', placeSections, placeIds, ui.placeFilter, (n) => (ui.placeFilter = n)))
   }
   if (charIds.length === 0 && colIds.length === 0 && !hasCards) {
     bar.createSpan({ cls: 'muted', text: 'Nothing to filter yet — add rows and columns first.' })
   }
   if (ui.filterActive) {
     bar.append(el('button', { cls: 'chip', text: 'Clear filters ✕', title: 'Clear all filters', on: { click: () => ui.clearFilters() } }))
+  }
+
+  // A list opened near the right edge moves left, so none of it is cut off.
+  const pop = bar.querySelector<HTMLElement>('.filter-popover')
+  if (pop) {
+    const over = pop.getBoundingClientRect().right - (bar.getBoundingClientRect().right - 8)
+    if (over > 0) pop.setCssStyles({ left: `${-over}px` })
   }
 }

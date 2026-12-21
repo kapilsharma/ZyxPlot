@@ -1,5 +1,5 @@
 import { App, Modal, Notice, Setting, type ButtonComponent } from 'obsidian'
-import type { Character, ColumnGroup, Gender, TimelineUnit } from '@shared/types'
+import type { Character, ColumnGroup, Gender, Place, TimelineUnit } from '@shared/types'
 import { GENDERS } from '@shared/types'
 import { isPartialDate, toPartialDate } from '@shared/dates'
 import { displayName, familiesIn } from '@shared/families'
@@ -8,6 +8,7 @@ import { buildGraph } from '@shared/graph'
 import { buildColumnTree, canMoveUnder, type ColumnRef } from '@shared/columns'
 import { parseCharacterCsv } from '@shared/characterImport'
 import { OUTLINE_INDENT, parseOutline } from '@shared/outline'
+import { DEFAULT_PLACE_ICON, cleanPlaceName, placeNameProblem } from '@shared/places'
 import { pluralize } from '@renderer/lib/text'
 import { api } from '../storyline/preload'
 import type { ProjectStore } from './store'
@@ -46,6 +47,12 @@ export class Forms {
     const word = groupWord(store, boardId, initial ? (initial.parent ?? null) : defaultParent)
     new FormModal(this.app, initial ? `Edit ${initial.label}` : `New ${word.toLowerCase()}`, (el, close) =>
       renderColumnGroupForm(el, store, boardId, initial, defaultParent, { onSaved: () => (close(), onDone?.()), onCancel: close, autofocus: true })
+    ).open()
+  }
+  /** A new place (#115). `onDone` gets its id, once the dialog has closed. */
+  newPlace(store: ProjectStore, onDone: (id: string) => void): void {
+    new FormModal(this.app, 'New place', (el, close) =>
+      renderPlaceForm(el, store, null, { onSaved: (id) => (close(), onDone(id)), onCancel: close, autofocus: true })
     ).open()
   }
   addCharacters(store: ProjectStore, boardId: string): void {
@@ -134,6 +141,55 @@ function parentPicker(
     for (const o of options) d.addOption(o.id, o.label)
     d.setValue(value ?? '').onChange((v) => onChange(v || null))
   })
+}
+
+/**
+ * A place's name and icon (#115). A name another place already has is refused
+ * here, beside the box, and nothing is saved. `onSaved` gets the place's id.
+ */
+export function renderPlaceForm(
+  body: HTMLElement,
+  store: ProjectStore,
+  initial: Place | null,
+  hooks: Omit<FormHooks, 'onSaved'> & { onSaved: (id: string) => void }
+): void {
+  const places = (): Place[] => store.snapshot?.places ?? []
+  let name = initial?.name ?? ''
+  let icon = initial?.icon ?? ''
+  const save = async (): Promise<void> => {
+    const problem = placeNameProblem(places(), name, initial?.id)
+    problemEl.setText(problem ?? '')
+    if (problem) return
+    const before = new Set(places().map((p) => p.id))
+    const { icon: _icon, hasNote: _derived, ...rest } = initial ?? { id: '', type: 'place' as const }
+    await store.mutate((root) => api.savePlace(root, { ...rest, name: cleanPlaceName(name), ...(icon.trim() ? { icon: icon.trim() } : {}) }))
+    if (store.error) return
+    hooks.onSaved(initial?.id ?? places().find((p) => !before.has(p.id))?.id ?? '')
+  }
+  new Setting(body).setName('Name').addText((t) => {
+    t.setPlaceholder('e.g. Library')
+      .setValue(name)
+      .onChange((v) => {
+        name = v
+        problemEl.setText('')
+      })
+    t.inputEl.addClass('zyx-place-name')
+    t.inputEl.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || store.readOnly) return
+      e.preventDefault()
+      void save()
+    })
+    if (hooks.autofocus) window.setTimeout(() => t.inputEl.focus(), 0)
+  })
+  const problemEl = body.createDiv({ cls: 'zyx-place-problem', attr: { role: 'alert' } })
+  new Setting(body)
+    .setName('Icon')
+    .setDesc(`An emoji for its cards. ${DEFAULT_PLACE_ICON} when empty.`)
+    .addText((t) => {
+      t.setPlaceholder(DEFAULT_PLACE_ICON).setValue(icon).onChange((v) => (icon = v))
+      t.inputEl.addClass('status-icon-input')
+    })
+  formActions(body, initial ? 'Save' : 'Create', save, { ...hooks, onSaved: () => {} }, store.readOnly)
 }
 
 /** StoryLine's CharacterForm, drawn into `body` (inline in the Characters tab, or in a modal). */

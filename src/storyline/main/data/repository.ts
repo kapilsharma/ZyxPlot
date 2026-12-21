@@ -1,7 +1,7 @@
 // Zyx Plot: `io` and `paths` replace Node's `fs` and `path` (see io.ts).
 import { io, isEnoent } from './io'
 import { basename, join } from './paths'
-import type { Board, Character, ColumnGroup, Note, Project, TimelineUnit, View } from '@shared/types'
+import type { Board, Character, ColumnGroup, Note, Place, Project, TimelineUnit, View } from '@shared/types'
 import { normalizeRowHeaderWidth } from '@shared/types'
 import { isEmptyEntityBody, normalizeEntityBody } from '@shared/entityBody'
 import { normalizeCardStatuses } from '@shared/cardStatus'
@@ -24,9 +24,11 @@ import {
   frontmatterToCharacter,
   frontmatterToColumnGroup,
   frontmatterToNote,
+  frontmatterToPlace,
   frontmatterToTimelineUnit,
   noteToFrontmatter,
   normalizeView,
+  placeToFrontmatter,
   timelineUnitToFrontmatter
 } from './mappers'
 import { withoutGroup } from '@shared/pool'
@@ -68,6 +70,8 @@ const notesDir = (root: string, boardId: string): string => join(boardDir(root, 
  * family, not one book, and every character is in the one pool.
  */
 const viewsDir = (root: string): string => join(root, 'views')
+/** Where cards happen (Zyx Plot #115): the project's. Made with the first place. */
+const placesDir = (root: string): string => join(root, 'places')
 /**
  * Images and other files referenced from the project's markdown (Issue #61).
  * One folder for the whole project since schema 5 (Zyx Plot #87), so a
@@ -76,6 +80,7 @@ const viewsDir = (root: string): string => join(root, 'views')
 export const assetsDir = (root: string): string => join(root, ASSETS_DIR)
 
 const charPath = (root: string, id: string): string => join(charsDir(root), `${id}.md`)
+const placePath = (root: string, id: string): string => join(placesDir(root), `${id}.md`)
 const viewPath = (root: string, id: string): string => join(viewsDir(root), `${id}.json`)
 const timelinePath = (root: string, boardId: string, id: string): string =>
   join(timelineDir(root, boardId), `${id}.md`)
@@ -250,6 +255,49 @@ export async function renameCharacterFile(root: string, oldId: string, newId: st
   await moveFile(charPath(root, oldId), charPath(root, newId))
 }
 
+// ── Places (the project's, Zyx Plot #115) ───────────────────────────────────────
+
+export async function readPlace(root: string, id: string): Promise<Loaded<Place>> {
+  const path = placePath(root, id)
+  const { text, mtimeMs } = await readText(path)
+  const { data, body } = parseFrontmatter(text)
+  const value = frontmatterToPlace(data, id)
+  if (!isEmptyEntityBody(body)) value.hasNote = true
+  return { value, mtimeMs, path }
+}
+
+/** Every place in the project, in id order; none when there is no `places/` folder. */
+export async function listPlaces(root: string): Promise<Place[]> {
+  const ids = await listStems(placesDir(root), '.md')
+  return Promise.all(ids.map(async (id) => (await readPlace(root, id)).value))
+}
+
+/**
+ * Write a place's name and icon. Its description and any keys Zyx Plot doesn't
+ * know come from the file on disk, the one copy that is always complete.
+ */
+export async function writePlace(root: string, place: Place): Promise<number> {
+  const path = placePath(root, place.id)
+  let body = ''
+  let extra = place.extra
+  if (await exists(path)) {
+    const parsed = parseFrontmatter((await readText(path)).text)
+    body = parsed.body
+    extra = frontmatterToPlace(parsed.data, place.id).extra
+  }
+  await io().mkdirp(placesDir(root))
+  return writeTextGuarded(path, serializeFrontmatter(placeToFrontmatter({ ...place, extra }), body))
+}
+
+/** To the trash where the file system has one, as a card's note (#97). */
+export async function deletePlaceFile(root: string, id: string): Promise<void> {
+  const fs = io()
+  const path = placePath(root, id)
+  if (!fs.trashFile) return removeFile(path)
+  await fs.trashFile(path)
+  recordTouch(path, 'unlink')
+}
+
 // ── Timeline units (per board) ──────────────────────────────────────────────────
 
 export function listTimelineIds(root: string, boardId: string): Promise<string[]> {
@@ -380,14 +428,16 @@ export function deleteColumnGroup(root: string, boardId: string, id: string): Pr
 
 // ── Entity body (character / timeline / colgroup markdown body, for the editor) ──
 
-type BodyKind = 'character' | 'timeline' | 'colgroup'
-/** A character is in the project's pool whatever board asks; columns and groups are the board's. */
+type BodyKind = 'character' | 'timeline' | 'colgroup' | 'place'
+/** A character or a place is the project's whatever board asks; columns and groups are the board's. */
 const entityPath = (root: string, boardId: string, kind: BodyKind, id: string): string =>
   kind === 'character'
     ? charPath(root, id)
-    : kind === 'timeline'
-      ? timelinePath(root, boardId, id)
-      : colGroupPath(root, boardId, id)
+    : kind === 'place'
+      ? placePath(root, id)
+      : kind === 'timeline'
+        ? timelinePath(root, boardId, id)
+        : colGroupPath(root, boardId, id)
 
 /** Read the markdown body (prose after frontmatter) of a character/timeline file. */
 export async function readEntityBody(

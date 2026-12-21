@@ -16,12 +16,14 @@ import {
   listCharacters,
   listColumnGroups,
   listNoteMetas,
+  listPlaces,
   listTimeline,
   listViews,
   readBoard,
   readCharacter,
   readColumnGroup,
   readNoteMeta,
+  readPlace,
   readProject,
   readTimelineUnit,
   readView,
@@ -143,7 +145,7 @@ export async function loadSnapshot(root: string, stampLastOpened = false): Promi
   const ordered = project.boards.filter((id) => onDisk.includes(id))
   const extra = onDisk.filter((id) => !ordered.includes(id))
   const boardIds = [...ordered, ...extra]
-  const [characters, views] = await Promise.all([listCharacters(root), listViews(root, project.views ?? [])])
+  const [characters, views, places] = await Promise.all([listCharacters(root), listViews(root, project.views ?? []), listPlaces(root)])
   // Family-graph problems (dangling parents, cycles, one-sided spouses) are
   // computed here rather than in the renderer so the same list is available to a
   // static export, which never runs the loader. One pool, so one list for all boards.
@@ -161,7 +163,7 @@ export async function loadSnapshot(root: string, stampLastOpened = false): Promi
     }
   }
 
-  return { root, project, characters, views, boards }
+  return { root, project, characters, views, places, boards }
 }
 
 /** True for a "the file is simply gone" error — the file was read after a delete. */
@@ -195,6 +197,16 @@ async function loadOp(root: string, change: ProjectChange): Promise<PatchOp | nu
         : { target: 'view', id, value: (await readView(root, id)).value }
     } catch (err) {
       if (isMissing(err)) return { target: kind, id, value: null }
+      throw err
+    }
+  }
+
+  if (kind === 'place') {
+    if (type === 'unlink') return { target: 'place', id, value: null }
+    try {
+      return { target: 'place', id, value: (await readPlace(root, id)).value }
+    } catch (err) {
+      if (isMissing(err)) return { target: 'place', id, value: null }
       throw err
     }
   }

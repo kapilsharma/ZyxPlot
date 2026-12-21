@@ -1,5 +1,5 @@
 import { App, Modal, Setting } from 'obsidian'
-import { DEFAULT_ROW_LABEL, DEFAULT_TIMELINE_LABEL, readMeta, type ProjectMeta } from '@shared/project'
+import { DEFAULT_ROW_LABEL, DEFAULT_TIMELINE_LABEL, levelLabel, readMeta, type ProjectMeta } from '@shared/project'
 import { DEFAULT_CARD_STATUSES } from '@shared/cardStatus'
 import type { ProjectKind } from '@shared/types'
 import { api } from '../../storyline/preload'
@@ -7,6 +7,8 @@ import type { ProjectStore } from '../store'
 import type ZyxPlotPlugin from '../main'
 import { NOTE_VIEW_DESC, NOTE_VIEW_OPTIONS, asNoteView } from '../settings'
 import { calendarProblems, serializeCalendars, type Calendar } from '../../core/calendars'
+import { cardsHiddenByLevel, hiddenCardsMessage } from '../../core/manuscriptLevelChange'
+import { confirmAction } from '../ui/prompt'
 
 /**
  * The Project section of StoryLine's Settings: name, column levels, the
@@ -98,8 +100,9 @@ export class ProjectSettingsModal extends Modal {
 
     new Setting(contentEl)
       .setName('Manuscript row')
-      .setDesc('A row on top of every board for the novel itself, one cell per column at this level. Show or hide it on a board with 👀 in that board’s toolbar.')
+      .setDesc('A row on top of every board for quick notes on the text and links to where it is written, one cell per column at this level. Show or hide it on a board with 👀 in that board’s toolbar.')
       .addDropdown((d) => {
+        d.selectEl.addClass('zyx-manuscript-level')
         d.addOption('', 'Off')
         for (const [i, label] of levels.entries()) {
           d.addOption(String(i), label.trim() || (i === levels.length - 1 ? DEFAULT_TIMELINE_LABEL : `Level ${i + 1}`))
@@ -177,11 +180,35 @@ export class ProjectSettingsModal extends Modal {
             this.problemEl?.scrollIntoView({ block: 'nearest' })
             return
           }
+          if (!(await this.confirmManuscriptLevel())) return
           await this.store.mutate((root) => api.saveProjectMeta(root, meta))
           if (serializeCalendars(this.calendars) !== serializeCalendars(this.store.calendars)) await this.store.saveCalendars(this.calendars)
           this.close()
         })
     )
+  }
+
+  /**
+   * Ask before saving a Manuscript level that would hide manuscript cards
+   * (#121). On Cancel nothing is saved and the dropdown goes back to the saved
+   * level; the other edits stay in the open dialog.
+   */
+  private async confirmManuscriptLevel(): Promise<boolean> {
+    const snapshot = this.store.snapshot
+    if (!snapshot) return true
+    const saved = readMeta(snapshot.project).manuscriptLevel
+    const count = cardsHiddenByLevel(snapshot.boards, saved, this.meta.manuscriptLevel)
+    if (saved === null || count === 0) return true
+    const ok = await confirmAction(this.app, {
+      title: 'Hide manuscript cards?',
+      message: hiddenCardsMessage(count, levelLabel(snapshot.project, saved)),
+      cta: 'Hide and save'
+    })
+    if (!ok) {
+      this.meta.manuscriptLevel = saved
+      this.draw()
+    }
+    return ok
   }
 
   /**

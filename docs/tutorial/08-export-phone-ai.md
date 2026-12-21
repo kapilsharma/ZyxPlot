@@ -1,6 +1,6 @@
 # 8. Export, phone and AI
 
-[← Links and notes](07-links-and-notes.md) · [Tutorial home](HOME.md)
+[← Links and notes](07-links-and-notes.md) · [Tutorial home](HOME.md) · Next: [Places →](09-places.md)
 
 ## Export a board
 
@@ -13,6 +13,7 @@ On the **Thettana** board of the example, press **📤** in the toolbar:
 - **Scenes**: the column tree, with each act's and short's own note under it.
 - **Plot rows**: each plot row's cards, in column order.
 - **Include note text**: off gives headings and titles only, an outline.
+- **Include places**: under each short, where its cards happen, such as **Place:** 🏠 Home. Shown when the project has places; chapter 9 is about them.
 
 Press **Export**. For a **PDF**, open the exported note and use Obsidian's **Export to PDF**.
 
@@ -22,6 +23,7 @@ Press **Export**. For a **PDF**, open the exported note and use Obsidian's **Exp
 - **Export CSV** writes plain text for any program.
 - **Copy as table** puts it on the clipboard, to paste straight into a spreadsheet.
 - **Only what the board shows** (on by default) leaves out hidden rows and columns, and what the filters hide.
+- **Include places** (off by default) puts the place after each title: *Library - Meet Korvaan (Library)*.
 
 Obsidian's file explorer shows `.xlsx` and `.csv` files only when **Settings → Files and links → Detect all file extensions** is on. You can always find them in your computer's file manager.
 
@@ -45,10 +47,4 @@ https://raw.githubusercontent.com/kapilsharma/ZyxPlot/main/llms.txt
 
 The guide explains the files, how to read the plot, and which small edits are safe. Before an assistant changes your files, make a copy of the project folder, or use a vault that is backed up.
 
-## What next
-
-- Start your own story: **Zyx Plot: Create project…**, or right-click a folder → **New Zyx Plot project here…**.
-- Keep [the tools](tools.md) at hand: every button, menu and command.
-- Found a problem or have an idea? Open an [issue on GitHub](https://github.com/kapilsharma/ZyxPlot/issues).
-
-[← Links and notes](07-links-and-notes.md) · [Tutorial home](HOME.md)
+[← Links and notes](07-links-and-notes.md) · [Tutorial home](HOME.md) · Next: [Places →](09-places.md)

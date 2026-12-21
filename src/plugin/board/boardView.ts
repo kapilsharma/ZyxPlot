@@ -6,6 +6,7 @@ import { cardStatuses } from '@shared/cardStatus'
 import { PROGRESS_STEPS } from '@shared/cardProgress'
 import type { CardMenuPatch } from '@shared/cardMenu'
 import { manuscriptLevel } from '@shared/manuscript'
+import { placePatch, type PlacePatch } from '@shared/places'
 import { rowLabel, timelineLevelLabels } from '@shared/project'
 import { stepZoom } from '@shared/menu'
 import { moveAfter, moveBefore } from '@renderer/lib/reorder'
@@ -218,7 +219,8 @@ export class BoardView extends ItemView {
     }
     this.renderTabs(store)
     if (data) {
-      if (this.ui.filtersOpen) renderFilterBar(this.headerEl, data, cardStatuses(snap.project), this.ui, words(snap.project))
+      this.ui.keepPlaces(snap.places.map((p) => p.id))
+      if (this.ui.filtersOpen) renderFilterBar(this.headerEl, data, cardStatuses(snap.project), snap.places, this.ui, words(snap.project))
       this.renderToolbar(store)
     } else {
       this.headerEl.createEl('p', { cls: 'muted placeholder', text: 'No boards. Create one with the + above.' })
@@ -260,6 +262,7 @@ export class BoardView extends ItemView {
         const p = this.store?.snapshot?.project
         return p ? cardStatuses(p) : []
       },
+      places: () => this.store?.snapshot?.places ?? [],
       prefs: (boardId) => this.calPrefs(boardId),
       savePrefs: (boardId, prefs) => this.saveCalPrefs(boardId, prefs),
       saveBoard: (b) => this.saveBoard(b),
@@ -804,7 +807,7 @@ export class BoardView extends ItemView {
   }
 
   /** Save a change to a card's note from the card menu (StoryLine #234, #235). */
-  private async saveNote(boardId: string, noteId: string, patch: CardMenuPatch & Pick<Partial<Note>, 'hover'> | DatePatch | Pick<Note, 'extra'>): Promise<void> {
+  private async saveNote(boardId: string, noteId: string, patch: CardMenuPatch & Pick<Partial<Note>, 'hover'> | DatePatch | PlacePatch | Pick<Note, 'extra'>): Promise<void> {
     // The board's notes have no body, so start from the full note or the save would empty it.
     const store = this.store
     if (!store) return
@@ -826,6 +829,15 @@ export class BoardView extends ItemView {
       manuscriptLevel: () => {
         const p = this.store?.snapshot?.project
         return p ? manuscriptLevel(p) : null
+      },
+      places: () => this.store?.snapshot?.places ?? [],
+      newPlace: (boardId, noteId) => {
+        const store = this.store
+        if (!store) return
+        this.plugin.forms.newPlace(store, (id) => {
+          const note = store.board(boardId)?.notes.find((n) => n.id === noteId)
+          if (id && note) void this.saveNote(boardId, noteId, placePatch(note, id))
+        })
       },
       words: () => words(this.store?.snapshot?.project),
       saveBoard: (b) => this.saveBoard(b),
@@ -894,9 +906,11 @@ export class BoardView extends ItemView {
  */
 class ExportModal extends Modal {
   private format: 'markdown' | 'csv' = 'markdown'
-  private readonly md = { scenes: true, plotRows: true, includeNotes: true }
+  private readonly md = { scenes: true, plotRows: true, includeNotes: true, includePlaces: true }
   /** Spreadsheet: only what the board shows now (hidden rows/columns, filters). */
   private visibleOnly = true
+  /** Spreadsheet: the place after each title (#127). Off, as cells are small. */
+  private sheetPlaces = false
 
   constructor(
     private readonly plugin: ZyxPlotPlugin,
@@ -929,6 +943,11 @@ class ExportModal extends Modal {
     else this.renderSpreadsheet(contentEl)
   }
 
+  /** Projects without places see no switch for them. */
+  private get hasPlaces(): boolean {
+    return (this.store.snapshot?.places.length ?? 0) > 0
+  }
+
   private renderMarkdown(contentEl: HTMLElement): void {
     const opts = this.md
     contentEl.createEl('p', {
@@ -938,6 +957,9 @@ class ExportModal extends Modal {
     new Setting(contentEl).setName('Scenes').setDesc('The column tree, each level’s own note under it.').addToggle((t) => t.setValue(opts.scenes).onChange((v) => (opts.scenes = v)))
     new Setting(contentEl).setName('Plot rows').setDesc('Each plot row’s cards in column order.').addToggle((t) => t.setValue(opts.plotRows).onChange((v) => (opts.plotRows = v)))
     new Setting(contentEl).setName('Include note text').setDesc('Off: headings and titles only (an outline).').addToggle((t) => t.setValue(opts.includeNotes).onChange((v) => (opts.includeNotes = v)))
+    if (this.hasPlaces) {
+      new Setting(contentEl).setName('Include places').setDesc('Where each scene and each plot-row card happens.').addToggle((t) => t.setValue(opts.includePlaces).onChange((v) => (opts.includePlaces = v)))
+    }
     new Setting(contentEl).addButton((b) =>
       b
         .setButtonText('Export')
@@ -970,6 +992,9 @@ class ExportModal extends Modal {
       .setName('Only what the board shows')
       .setDesc('Leave out hidden rows and columns, and what the filters hide. Off: every row and column on the board.')
       .addToggle((t) => t.setValue(this.visibleOnly).onChange((v) => (this.visibleOnly = v)))
+    if (this.hasPlaces) {
+      new Setting(contentEl).setName('Include places').setDesc('The place after each card’s title, as in “Meets Korvaan (Library)”.').addToggle((t) => t.setValue(this.sheetPlaces).onChange((v) => (this.sheetPlaces = v)))
+    }
     new Setting(contentEl)
       .addButton((b) => b.setButtonText('Copy as table').onClick(() => void this.copyTable()))
       .addButton((b) => b.setButtonText('Export CSV').onClick(() => void this.saveCsv()))
@@ -996,10 +1021,12 @@ class ExportModal extends Modal {
           colFilter: ui.colFilter,
           statusFilter: ui.statusFilter,
           progressFilter: ui.progressFilter,
-          statusIds: new Set(cardStatuses(snap.project).map((s) => s.id))
+          statusIds: new Set(cardStatuses(snap.project).map((s) => s.id)),
+          placeFilter: ui.placeFilter,
+          places: snap.places
         }
       : null
-    const layout = buildBoardLayout(data, boardForExport(data, filters), snap.project)
+    const layout = buildBoardLayout(data, boardForExport(data, filters), snap.project, this.sheetPlaces ? snap.places : [])
     return { layout, name: data.board.name }
   }
 

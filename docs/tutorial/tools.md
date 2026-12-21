@@ -9,7 +9,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | Do | How |
 | --- | --- |
 | Open a project | The ribbon icon (a grid of four squares), **Zyx Plot: Open project**, or click the project's `.zyxp` link file |
-| Switch views | The tabs at the top: **Boards**, **Characters**, **Family**, **Chapters** (your own name for columns) and **Settings** |
+| Switch views | The tabs at the top: **Boards**, **Characters**, **Family**, **Places**, **Chapters** (your own name for columns) and **Settings** |
 | Switch boards | The board tabs under them. **+** adds a board |
 | Zoom the board | **−** / **100%** / **+** in the toolbar, or **Ctrl** + scroll (**Cmd** on a Mac) |
 | Back to the board from a note | **Escape**, in a note opened from a board |
@@ -29,7 +29,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | ⤢ / ⤡ | Expand or collapse all cards |
 | ⇄ | Swap rows and columns: columns down the side, characters across the top |
 | 🗓 | The calendar view: the cards by their dates, time to scale. In it, **Fit** zooms to all the dates and **⚙** sets the rulers and folds |
-| 🔍 | Filters: characters, columns, status, % complete. They change what is shown, never the files |
+| 🔍 | Filters: characters, columns, status, % complete, and place when the project has places. They change what is shown, never the files |
 | 📤 | Export the board to a Markdown note or a spreadsheet |
 | ? (in a circle) | Help, always the last button: **Tutorial** (this tutorial), **README**, and **Report a problem or ask for a feature**. Each opens in your browser |
 
@@ -56,6 +56,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | Copy path / Copy path to heading… / Copy web link | A link to the card, for a note or for outside Obsidian |
 | Status… | Where the card stands: the project's statuses |
 | Complete… | % complete, in steps of 10, or Not tracked |
+| Place… | Where the card happens: one of the project's places, No place, or **New place…**. The card shows the place's icon; rest the mouse on the card to read the name. Not on Manuscript cards |
 | Colour… | A named colour, a custom colour, or none |
 | Set date… / Date… | When it happens, in any of the project's calendars, with an optional end |
 | Position… | Calendar rows only: how far into its first and last column a bar starts and ends |
@@ -76,6 +77,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | --- | --- |
 | Characters | The cast with search and filters, the form of the one you click, and their note. **+ Add**, **+ Add multiple** |
 | Family | Family trees: **Tree settings**, **+ Add person**, **Show missing people**, **Convert to timeline**. **+** makes another tree; right-click a tree's tab to rename, duplicate or delete it |
+| Places | Where the story happens: each place has a name, an icon and a note, and is shared by every board. The number is how many cards happen there. **+ Place** adds one. Two places can't have the same name. Deleting a place keeps its cards |
 | Chapters | The column tree and the form of the column or group you click. Drag to reorder or move into a group; ↑ / ↓ move within one. **+ Add**, **+ Add multiple** |
 | Settings | Note opened from a board, project name, column levels, Manuscript row, row label, project kind, card statuses, calendars |
 
@@ -90,7 +92,7 @@ Run them from the command palette (**Ctrl+P**, or **Cmd+P** on a Mac). Each star
 | Create example project… | Write the example, Zyx Stories, into a folder you choose |
 | Create link file for the open project | Make the `.zyxp` file beside the project folder |
 | Copy link to the open project | Copy an `obsidian://` link to it |
-| Show board / Show rows (characters) / Show timeline (columns) / Show family tree | Open that view |
+| Show board / Show rows (characters) / Show timeline (columns) / Show family tree / Show places | Open that view |
 | Switch how board notes open (new tab, popup, side tab) | Change **Note opened from a board** without opening Settings |
 | Project settings… | Open the project's settings |
 | Convert a date… | A year in every calendar of the project |

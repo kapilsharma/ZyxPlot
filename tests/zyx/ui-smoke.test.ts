@@ -50,6 +50,8 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
     },
     settings: () => DEFAULT_SETTINGS,
     statuses: () => cardStatuses(store.snapshot!.project),
+    places: () => store.snapshot!.places,
+    newPlace: (boardId, noteId) => opened.push(`new-place:${boardId}/${noteId}`),
     manuscriptLevel: () => manuscriptLevel(store.snapshot!.project),
     words: () => words(store.snapshot!.project),
     saveBoard: (b) => void store.mutate((r) => api.saveBoard(r, b)),
@@ -291,6 +293,7 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
       'Copy web link',
       'Status…',
       'Complete…',
+      'Place…',
       'Colour…',
       noteOf().date ? 'Date…' : 'Set date…',
       'Choose image…',
@@ -607,6 +610,7 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
       readOnly: false,
       calendars: () => calendars,
       statuses: () => cardStatuses(store.snapshot!.project),
+      places: () => store.snapshot!.places,
       prefs: () => ({ on: true }),
       savePrefs: () => {},
       saveBoard: () => {},
@@ -712,8 +716,14 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     const data = store.board(null)!
     const ui = new BoardUi()
     const host = document.createElement('div')
-    renderFilterBar(host, data, cardStatuses(store.snapshot!.project), ui)
+    const statuses = cardStatuses(store.snapshot!.project)
+    renderFilterBar(host, data, statuses, [], ui)
     expect(host.querySelectorAll('.filter-select').length).toBeGreaterThan(1)
+    // The Place filter is there only when the project has places (#115).
+    expect(host.textContent).not.toContain('Place')
+    host.empty()
+    renderFilterBar(host, data, statuses, [{ id: 'home', type: 'place', name: 'Home' }], ui)
+    expect(host.textContent).toContain('Place: All')
     const grid = new BoardGrid(document.createElement('div'), gridHost(store, []), ui)
     grid.setData(data)
     const rowsBefore = grid.scrollEl.querySelectorAll('.row-head').length

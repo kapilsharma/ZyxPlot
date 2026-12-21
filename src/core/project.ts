@@ -16,6 +16,7 @@ import { loadSnapshot } from '@main/projectService'
 import { isProject } from '@main/data/repository'
 import { io } from '@main/data/io'
 import { join } from '@main/data/paths'
+import { projectFileKind } from './projectFile'
 
 export interface OpenedProject {
   snapshot: ProjectSnapshot
@@ -23,6 +24,13 @@ export interface OpenedProject {
   readOnly: boolean
   /** The version on disk before any migration ran. */
   schemaVersionOnDisk: number
+}
+
+/** Refuse another program's `project.json` before anything is upgraded or written (#129). */
+export async function refuseForeign(root: string): Promise<void> {
+  if (projectFileKind(await io().readText(join(root, 'project.json'))) === 'foreign') {
+    throw new Error('its project.json belongs to another program, not to Zyx Plot. Nothing was changed.')
+  }
 }
 
 /** The `schemaVersion` stamped in `project.json` (1 when absent, as StoryLine reads it). */
@@ -40,6 +48,7 @@ export async function openProject(root: string, stampLastOpened = false): Promis
   if (!(await isProject(root))) {
     throw new Error(`"${root || '/'}" is not a Zyx Plot project (no project.json).`)
   }
+  await refuseForeign(root)
   const schemaVersionOnDisk = await readSchemaVersion(root)
   const readOnly = schemaVersionOnDisk > SCHEMA_VERSION
   // StoryLine's migrations only run for versions below SCHEMA_VERSION, so a

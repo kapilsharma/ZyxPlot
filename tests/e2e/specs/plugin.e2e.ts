@@ -37,6 +37,7 @@ describe('Zyx Plot loads', function () {
       'show-characters',
       'show-timeline',
       'show-family',
+      'show-places',
       'switch-note-view',
       // The board
       'new-board',

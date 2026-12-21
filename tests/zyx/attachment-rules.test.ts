@@ -16,6 +16,7 @@ describe('boardOfPath (Issue #4)', () => {
   it('finds the project of a character, with no board', () => {
     expect(boardOfPath('P/characters/mina.md')).toEqual({ root: 'P', boardId: '' })
     expect(boardOfPath('characters/mina.md')).toEqual({ root: '', boardId: '' })
+    expect(boardOfPath('P/places/library.md')).toEqual({ root: 'P', boardId: '' })
   })
 
   it('handles a project at the vault root', () => {

@@ -1,3 +1,5 @@
+import { FILTER_NONE } from '@renderer/components/board/grid-utils'
+
 /**
  * Transient board state: never written to disk, reset when the board changes.
  * Port of StoryLine's BoardUiContext (expanded cards and names, revision mode,
@@ -13,6 +15,7 @@ export class BoardUi {
   colFilter = new Set<string>()
   statusFilter = new Set<string>()
   progressFilter = new Set<string>()
+  placeFilter = new Set<string>()
   filtersOpen = false
 
   private listeners = new Set<() => void>()
@@ -68,14 +71,25 @@ export class BoardUi {
   }
 
   get filterActive(): boolean {
-    return this.rowFilter.size + this.colFilter.size + this.statusFilter.size + this.progressFilter.size > 0
+    return this.rowFilter.size + this.colFilter.size + this.statusFilter.size + this.progressFilter.size + this.placeFilter.size > 0
   }
   clearFilters(): void {
     this.rowFilter = new Set()
     this.colFilter = new Set()
     this.statusFilter = new Set()
     this.progressFilter = new Set()
+    this.placeFilter = new Set()
     this.changed()
+  }
+
+  /**
+   * Drop deleted places from the filter. With no places left it is cleared
+   * whole: its dropdown is gone, so "No place" couldn't be ticked again (#115).
+   */
+  keepPlaces(ids: string[]): void {
+    const known = new Set(ids.length > 0 ? [...ids, FILTER_NONE] : [])
+    if ([...this.placeFilter].every((id) => known.has(id))) return
+    this.placeFilter = new Set([...this.placeFilter].filter((id) => known.has(id)))
   }
 
   /** A new board: drop everything that named the old board's cards, rows or columns. */
@@ -87,6 +101,7 @@ export class BoardUi {
     this.colFilter = new Set()
     this.statusFilter = new Set()
     this.progressFilter = new Set()
+    this.placeFilter = new Set()
   }
 }
 

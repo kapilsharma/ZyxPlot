@@ -32,6 +32,7 @@ const snapshot = (boards: Board[]): ProjectSnapshot =>
     root: '/p',
     characters: [mina],
     views: [],
+    places: [],
     project: { schemaVersion: 5, name: 'P', timelineLabel: 'Chapter', boards: boards.map((b) => b.id), created: '', lastOpened: '', families: {} },
     boards: boards.map((b) => ({ board: b, characters: [mina], timeline: [], colGroups: [], notes: [], views: [], problems: [] }))
   }) as ProjectSnapshot

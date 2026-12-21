@@ -59,6 +59,9 @@ export const api: AppApi = {
   setChildren: (root, boardId, parentId, childIds) =>
     ipcRenderer.invoke('character:setChildren', root, boardId, parentId, childIds),
 
+  savePlace: (root, place) => ipcRenderer.invoke('place:save', root, place),
+  deletePlace: (root, id) => ipcRenderer.invoke('place:delete', root, id),
+
   saveTimelineUnit: (root, boardId, unit) => ipcRenderer.invoke('timeline:save', root, boardId, unit),
   deleteTimelineUnit: (root, boardId, id) => ipcRenderer.invoke('timeline:delete', root, boardId, id),
 

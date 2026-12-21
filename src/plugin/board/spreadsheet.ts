@@ -16,9 +16,10 @@
  * Pure: no Obsidian API, so the tests drive it directly. The Excel writer
  * (#19, ./xlsx) uses the same grid with merged cells: see buildBoardLayout.
  */
-import type { Board, Project } from '@shared/types'
+import type { Board, Place, Project } from '@shared/types'
 import type { BoardData } from '@shared/ipc'
 import { isManuscriptCard } from '@shared/manuscript'
+import { placeOf } from '@shared/places'
 import { cardColors, parseCardColor } from '../cardColor'
 import { levelLabel, rowLabel } from '@shared/project'
 import {
@@ -26,7 +27,8 @@ import {
   buildRowLayout,
   timelinePositions,
   withCardFilters,
-  withFilters
+  withFilters,
+  withPlaceFilter
 } from '@renderer/components/board/grid-utils'
 
 /** A sheet: rows of cells, every row the same length. */
@@ -74,6 +76,9 @@ export interface BoardFilters {
   progressFilter: Set<string>
   /** Status ids the project defines, so an unknown status counts as "none". */
   statusIds: Set<string>
+  placeFilter: Set<string>
+  /** The project's places, so one that no longer exists counts as "none" (#115). */
+  places: Place[]
 }
 
 /**
@@ -86,13 +91,14 @@ export function boardForExport(data: BoardData, filters: BoardFilters | null): B
   if (!filters) {
     return { ...board, hiddenRows: [], hiddenCols: [], hidePlotRows: false, hideCharacterRows: false }
   }
-  return withCardFilters(
+  const byStatus = withCardFilters(
     withFilters(board, filters.rowFilter, filters.colFilter),
     data.notes,
     filters.statusIds,
     filters.statusFilter,
     filters.progressFilter
   )
+  return withPlaceFilter(byStatus, data.notes, filters.places, filters.placeFilter)
 }
 
 type Labels = Pick<Project, 'rowLabel' | 'timelineLabel' | 'timelineLevelLabels'>
@@ -106,9 +112,10 @@ export function buildBoardSheet(data: BoardData, board: Board, project: Labels):
  * {@link buildBoardSheet}, with merges (#19). A column group merges over its
  * columns. A card spanning columns merges over them only when nothing else on
  * its row touches those cells: a merged block shows only its first cell, so
- * merging over another card would hide that card's title.
+ * merging over another card would hide that card's title. With `places` given,
+ * each title is followed by its card's place: "Meets Korvaan (Library)" (#127).
  */
-export function buildBoardLayout(data: BoardData, board: Board, project: Labels): SheetLayout {
+export function buildBoardLayout(data: BoardData, board: Board, project: Labels, places: Place[] = []): SheetLayout {
   const expanded: Board = { ...board, collapsedColGroups: [], collapsedRowGroups: [] }
   const cols = buildColumnLayout(expanded, data.timeline, data.colGroups)
   const rows = buildRowLayout(expanded, data.characters).lines.flatMap((l) => (l.kind === 'row' ? [l] : []))
@@ -159,7 +166,8 @@ export function buildBoardLayout(data: BoardData, board: Board, project: Labels)
       const slot = range.first
       spans.push(range)
       const note = titleOf.get(card.noteUid)
-      const title = note?.title?.trim() || (note?.image ? '(image)' : '(untitled)')
+      const place = placeOf(note, places)
+      const title = (note?.title?.trim() || (note?.image ? '(image)' : '(untitled)')) + (place?.known ? ` (${place.name})` : '')
       const list = cells.get(slot)
       if (list) list.push(title)
       else cells.set(slot, [title])

@@ -10,7 +10,7 @@
  * Both functions are pure — no filesystem, no IPC — so the planning rules and the
  * merge semantics are unit-tested directly.
  */
-import type { Board, Character, ColumnGroup, Note, Project, TimelineUnit, View } from './types'
+import type { Board, Character, ColumnGroup, Note, Place, Project, TimelineUnit, View } from './types'
 import type { BoardData, ProjectSnapshot, SnapshotReply } from './ipc'
 import type { ProjectChange } from './changes'
 import { buildGraph } from './graph'
@@ -31,6 +31,7 @@ export type PatchOp =
   | { target: 'colgroup'; boardId: string; id: string; value: ColumnGroup | null }
   | { target: 'note'; boardId: string; id: string; value: Note | null }
   | { target: 'view'; id: string; value: View | null }
+  | { target: 'place'; id: string; value: Place | null }
 
 export interface ProjectPatch {
   ops: PatchOp[]
@@ -55,8 +56,8 @@ export function planReload(snapshot: ProjectSnapshot, changes: ProjectChange[]):
 
   for (const change of changes) {
     if (change.kind === 'project') continue
-    // The pool and the trees are the project's (schema 5): always patchable.
-    if (change.kind === 'character' || change.kind === 'view') continue
+    // The pool, the trees and the places are the project's: always patchable.
+    if (change.kind === 'character' || change.kind === 'view' || change.kind === 'place') continue
     // A board whose folder appeared or vanished changes the board set itself.
     if (change.kind === 'board') {
       if (change.type === 'unlink') return { mode: 'full' }
@@ -125,6 +126,7 @@ export function applyProjectPatch(snapshot: ProjectSnapshot, patch: ProjectPatch
   let project = snapshot.project
   let pool = snapshot.characters
   let views = snapshot.views
+  let places = snapshot.places
   // Per board: the working copy, cloned lazily.
   const edited = new Map<string, BoardData>()
   // Boards whose board.json was re-read: their groups may have moved.
@@ -149,6 +151,9 @@ export function applyProjectPatch(snapshot: ProjectSnapshot, patch: ProjectPatch
         continue
       case 'view':
         views = upsert(views, op.id, op.value)
+        continue
+      case 'place':
+        places = upsert(places, op.id, op.value)
         continue
     }
     const bd = working(op.boardId)
@@ -185,13 +190,13 @@ export function applyProjectPatch(snapshot: ProjectSnapshot, patch: ProjectPatch
     if (viewsChanged) bd.views = views
   }
 
-  if (edited.size === 0 && project === snapshot.project) return snapshot
+  if (edited.size === 0 && project === snapshot.project && places === snapshot.places) return snapshot
 
   let boards = snapshot.boards.map((bd) => edited.get(bd.board.id) ?? bd)
   // A project.json edit can have reordered the boards.
   if (project !== snapshot.project) boards = reorderBoards(boards, project.boards)
 
-  return { ...snapshot, project, characters: pool, views, boards }
+  return { ...snapshot, project, characters: pool, views, places, boards }
 }
 
 /** The renderer's copy of the project, and which numbered state of it that is (#188). */

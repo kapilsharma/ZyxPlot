@@ -10,13 +10,14 @@ export const NAV_VIEWS = {
   boards: 'zyx-plot-board',
   characters: 'zyx-plot-characters',
   family: 'zyx-plot-family',
+  places: 'zyx-plot-places',
   timeline: 'zyx-plot-timeline'
 } as const
 export type NavTab = keyof typeof NAV_VIEWS | 'settings'
 
 /**
  * StoryLine's project header: the project name and the tabs Boards,
- * Characters, Family, Chapters and Settings (ProjectView.tsx). The axis tabs
+ * Characters, Family, Chapters and Settings (ProjectView.tsx), and Places (#115). The axis tabs
  * use the project's own labels; Family is hidden for a general project.
  * Notes is left out on purpose: notes are ordinary Obsidian files here.
  *
@@ -38,6 +39,7 @@ export function renderProjectNav(
     { key: 'boards', label: 'Boards' },
     { key: 'characters', label: pluralize(rowLabel(project)) },
     ...(hasFamilyFeatures(project) ? [{ key: 'family' as const, label: 'Family' }] : []),
+    { key: 'places', label: 'Places' },
     { key: 'timeline', label: pluralize(timelineLabel(project)) },
     { key: 'settings', label: 'Settings' }
   ]

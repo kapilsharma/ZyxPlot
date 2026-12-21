@@ -38,6 +38,7 @@ column), then write the files.
 <project>/
   project.json
   characters/<characterId>.md       ← one per row, shared by every board
+  places/<placeId>.md               ← one per place where cards happen (omit folder if none)
   boards/
     <boardId>/
       board.json
@@ -234,7 +235,8 @@ The beat in detail: what happens, why it matters, what changes.
 - `status` — optional; an id from the project's card statuses (built-in: `idea`,
   `doc`, `draft`, `stuck`, `done`). For a freshly plotted story, `idea` is apt.
 - `boards` — `[<boardId>]`. `created` — today, quoted.
-- Optional: `tags` (list), `related` (list of `{ file: other-note.md, comment: … }`),
+- Optional: `places` (a list with **one** place id: see Places below),
+  `tags` (list), `related` (list of `{ file: other-note.md, comment: … }`),
   `hover` (plain text, a sentence or two — shown as a tooltip when the mouse rests
   on the card; good for a one-line reminder of what the scene is for),
   `image` (`assets/<file>` — makes it an image card showing that picture from the
@@ -242,6 +244,33 @@ The beat in detail: what happens, why it matters, what changes.
 - Body — the detail. `[[other-note-id]]` links to another note on the same board.
 - **Use the keys above** for anything the app should show. Other keys are kept
   when the app saves the note, but it does nothing with them.
+
+### Places — `<project>/places/<placeId>.md` (optional)
+
+```markdown
+---
+id: the-vault
+type: place
+name: The Vault
+icon: 🏦
+---
+
+What it looks like, who can get in, what is kept there.
+```
+
+- For a story where it matters **where** things happen (needs Zyx Plot 2.5.0 or
+  later). Shared by every board. Skip the folder if places add nothing.
+- `name` must be unique in the project, ignoring case. `icon` is one emoji: give
+  each place a different one, because the card shows only the icon.
+- A card happens in a place when its **note** names the id:
+
+  ```yaml
+  places:
+    - the-vault
+  ```
+
+- One place per card. When two characters share a scene, set the place on both
+  their cards. Don't set places on Manuscript-row cards.
 
 ### Card — entry in `board.json` → `cards`
 
@@ -298,6 +327,7 @@ Before you finish, verify:
 - [ ] `timelineLevelLabels` has one entry per nesting depth, and its last entry equals `timelineLabel`.
 - [ ] Every row character is in its board's `members` and `rowOrder`; every `rowGroups` key is in that board's `members`.
 - [ ] Every card: `noteUid` matches exactly one note `uid`; `rowId` is in `members` (or is `@manuscript`, with a `cell`); `colStart`/`colEnd` are timeline unit ids.
+- [ ] Every id in a note's `places` has a file in `<project>/places/`, and no two places share a name.
 - [ ] Every note has a card (unless deliberately loose), and all `uid`s and card ids are unique.
 - [ ] Colours and dates are quoted in YAML.
 

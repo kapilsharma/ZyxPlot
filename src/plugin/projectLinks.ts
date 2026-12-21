@@ -119,7 +119,8 @@ export class ProjectLinks {
   }
 
   isProjectFolder(root: string): boolean {
-    return !!this.plugin.app.vault.getFileByPath(join(normalize(root), 'project.json'))
+    const at = normalize(root)
+    return !!this.plugin.app.vault.getFileByPath(join(at, 'project.json')) && !this.plugin.foreign.has(at)
   }
 
   /** The project a link file opens, or null when there is none beside it. */

@@ -30,6 +30,8 @@ export abstract class ProjectView extends ItemView {
   protected abstract readonly navTab: NavTab
   /** What the tab is called after the project name, e.g. "characters". */
   protected abstract readonly title: string
+  /** Offer the board picker. Off for a view that is the same on every board (Places). */
+  protected readonly perBoard: boolean = true
   /** Draw the view for a board. */
   protected abstract draw(container: HTMLElement, store: ProjectStore, data: BoardData): void
 
@@ -116,7 +118,7 @@ export abstract class ProjectView extends ItemView {
     renderProjectNav(this.bodyEl, { plugin: this.plugin, store, leaf: this.leaf, current: this.navTab, boardId: this.boardId })
     if (store.readOnly) this.bodyEl.createDiv({ cls: 'zyx-banner', text: 'Read-only: this project was saved by a newer version. Update Zyx Plot to edit it.' })
     if (store.error) this.bodyEl.createDiv({ cls: 'zyx-banner zyx-error', text: store.error })
-    if (snap.boards.length > 1) {
+    if (this.perBoard && snap.boards.length > 1) {
       const picker = this.bodyEl.createDiv({ cls: 'board-picker' })
       picker.createEl('label', { text: 'Board' })
       const sel = picker.createEl('select', { cls: 'dropdown' })

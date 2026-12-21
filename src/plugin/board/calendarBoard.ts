@@ -1,7 +1,8 @@
 import { Menu } from 'obsidian'
 import type { BoardData } from '@shared/ipc'
-import type { Board, CardStatus } from '@shared/types'
-import { withCardFilters, withFilters } from '@renderer/components/board/grid-utils'
+import type { Board, CardStatus, Place } from '@shared/types'
+import { placeOf } from '@shared/places'
+import { withCardFilters, withFilters, withPlaceFilter } from '@renderer/components/board/grid-utils'
 import type { Calendar } from '../../core/calendars'
 import { GREGORIAN, draggedSpan, fromOf, lifeOf, pointNear, preciseDrag, spanEndExcl, spanLines, spanPatch, toOf, type DatePoint, type DragMode } from '../../core/dates'
 import { ageAt, calendarLayout, lineCharacter, withCalendarRowsHidden, type CalItem, type CalLine, type CalendarLayout } from '../../core/calendarLayout'
@@ -18,6 +19,8 @@ export interface CalendarHost {
   readonly readOnly: boolean
   calendars(): Calendar[]
   statuses(): CardStatus[]
+  /** The project's places (#115), for the hover tip. */
+  places(): Place[]
   prefs(boardId: string): CalendarViewPrefs
   savePrefs(boardId: string, prefs: CalendarViewPrefs): void
   saveBoard(board: Board): void
@@ -111,7 +114,8 @@ export class CalendarBoard {
   private effectiveBoard(): Board {
     const { board, notes, characters } = this.data!
     const statusIds = new Set(this.host.statuses().map((s) => s.id))
-    const filtered = withCardFilters(withFilters(board, this.ui.rowFilter, this.ui.colFilter), notes, statusIds, this.ui.statusFilter, this.ui.progressFilter)
+    const byStatus = withCardFilters(withFilters(board, this.ui.rowFilter, this.ui.colFilter), notes, statusIds, this.ui.statusFilter, this.ui.progressFilter)
+    const filtered = withPlaceFilter(byStatus, notes, this.host.places(), this.ui.placeFilter)
     return this.host.prefs(board.id).hideCalendarRows ? withCalendarRowsHidden(filtered, characters) : filtered
   }
 
@@ -246,7 +250,8 @@ export class CalendarBoard {
     node.createSpan({ cls: 'zyx-cal-title', text: item.title })
     const lines = spanLines(item.span, this.host.calendars()).map((s) => `${s.name}: ${s.text}`)
     const age = ageAt(born, fromOf(item.span))
-    const tip = [item.title, ...lines, ...(age !== null && age >= 0 ? [`Age then: ${age}`] : [])].join('\n')
+    const place = placeOf(data.notes.find((n) => n.id === item.noteId), this.host.places())
+    const tip = [item.title, ...(place ? [`${place.icon} ${place.name}`] : []), ...lines, ...(age !== null && age >= 0 ? [`Age then: ${age}`] : [])].join('\n')
     node.addEventListener('mouseenter', () => showCardHoverTip(node, tip))
     node.addEventListener('mouseleave', hideCardHoverTip)
     node.addEventListener('pointerdown', hideCardHoverTip)
