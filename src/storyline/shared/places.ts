@@ -5,7 +5,7 @@
  */
 import type { ProjectSnapshot } from './ipc'
 import { isManuscriptCard } from './manuscript'
-import type { Place } from './types'
+import type { Note, Place } from './types'
 
 /** Shown for a place that has no icon of its own. */
 export const DEFAULT_PLACE_ICON = '📍'
@@ -36,6 +36,57 @@ export function placeNameProblem(places: Place[], name: string, id = ''): string
 /** Places in the order they are listed: by name. */
 export function sortedPlaces(places: Place[]): Place[] {
   return [...places].sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1))
+}
+
+/** A card's place as it is shown; `known` is false when no place has that id. */
+export interface CardPlace {
+  id: string
+  icon: string
+  name: string
+  known: boolean
+}
+
+/** Where a card happens: the first place its note names, or null. */
+export function placeOf(note: Pick<Note, 'places'> | null | undefined, places: Place[]): CardPlace | null {
+  const id = note?.places?.[0]
+  if (id === undefined) return null
+  const place = places.find((p) => p.id === id)
+  return place
+    ? { id, icon: placeIcon(place), name: place.name, known: true }
+    : { id, icon: DEFAULT_PLACE_ICON, name: `${id} (not found)`, known: false }
+}
+
+/** The change to a card's note that sets its one place, or takes it away. */
+export type PlacePatch = Pick<Note, 'places'> & Partial<Pick<Note, 'extra'>>
+
+/**
+ * Set a card's place (undefined = none). Replaces the whole list, and also a
+ * `places` value that couldn't be read, which is kept in `extra` until now.
+ */
+export function placePatch(note: Pick<Note, 'extra'>, id: string | undefined): PlacePatch {
+  const patch: PlacePatch = { places: id === undefined ? undefined : [id] }
+  if (note.extra && 'places' in note.extra) {
+    const { places: _unread, ...rest } = note.extra
+    patch.extra = Object.keys(rest).length > 0 ? rest : undefined
+  }
+  return patch
+}
+
+/** One entry of the Place menu and dropdown. `id` '' = no place. */
+export interface PlaceChoice {
+  id: string
+  label: string
+  checked: boolean
+}
+
+/** No place, every place by name, and the card's own place when it no longer exists. */
+export function placeChoices(note: Pick<Note, 'places'>, places: Place[]): PlaceChoice[] {
+  const now = placeOf(note, places)
+  return [
+    { id: '', label: 'No place', checked: now === null },
+    ...sortedPlaces(places).map((p) => ({ id: p.id, label: `${placeIcon(p)} ${p.name}`, checked: p.id === now?.id })),
+    ...(now && !now.known ? [{ id: now.id, label: now.name, checked: true }] : [])
+  ]
 }
 
 /** Cards that happen in a place, and on how many boards. */

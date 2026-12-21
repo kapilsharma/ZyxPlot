@@ -49,6 +49,12 @@ export class Forms {
       renderColumnGroupForm(el, store, boardId, initial, defaultParent, { onSaved: () => (close(), onDone?.()), onCancel: close, autofocus: true })
     ).open()
   }
+  /** A new place (#115). `onDone` gets its id, once the dialog has closed. */
+  newPlace(store: ProjectStore, onDone: (id: string) => void): void {
+    new FormModal(this.app, 'New place', (el, close) =>
+      renderPlaceForm(el, store, null, { onSaved: (id) => (close(), onDone(id)), onCancel: close, autofocus: true })
+    ).open()
+  }
   addCharacters(store: ProjectStore, boardId: string): void {
     new AddCharactersModal(this.app, store, boardId).open()
   }

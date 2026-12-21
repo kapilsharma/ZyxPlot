@@ -491,7 +491,8 @@
 }
 /* The card's status (issue #108). Full strength, unlike the 📝: it is the
    thing an author scans the board for. */
-.zyx-plot .card-status-icon {
+.zyx-plot .card-status-icon,
+.zyx-plot .card-place-icon {
   font-size: 0.9em;
 }
 .zyx-plot .card-meta-row {

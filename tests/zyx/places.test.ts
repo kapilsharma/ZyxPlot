@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { ProjectSnapshot } from '@shared/ipc'
 import { SCHEMA_VERSION, type Note, type Place } from '@shared/types'
-import { deletePlaceMessage, placeIcon, placeNameProblem, placeUses, sortedPlaces } from '@shared/places'
+import { deletePlaceMessage, placeChoices, placeIcon, placeNameProblem, placeOf, placePatch, placeUses, sortedPlaces } from '@shared/places'
 import { frontmatterToNote, frontmatterToPlace, noteToFrontmatter, placeToFrontmatter } from '@main/data/mappers'
 import { classify } from '@main/data/watcher'
 import { replyReader } from '../storyline/replies'
@@ -78,6 +78,35 @@ describe('a card’s places', () => {
       expect(frontmatterToNote({ title: 'T', places }, 'n', '').places).toBeUndefined()
       expect(roundTrip({ title: 'T', places })).toEqual({ title: 'T', places })
     }
+  })
+})
+
+describe('setting a card’s place', () => {
+  const places = [place('office', 'Office'), place('library', 'Library', '📚')]
+
+  it('shows the first place, and one that no longer exists', () => {
+    expect(placeOf({ places: ['library', 'office'] }, places)).toEqual({ id: 'library', icon: '📚', name: 'Library', known: true })
+    expect(placeOf({ places: ['gone'] }, places)).toEqual({ id: 'gone', icon: '📍', name: 'gone (not found)', known: false })
+    expect(placeOf({}, places)).toBeNull()
+    expect(placeOf(undefined, places)).toBeNull()
+  })
+
+  it('lists No place, then the places by name, with the card’s ticked', () => {
+    expect(placeChoices({ places: ['office'] }, places)).toEqual([
+      { id: '', label: 'No place', checked: false },
+      { id: 'library', label: '📚 Library', checked: false },
+      { id: 'office', label: '📍 Office', checked: true }
+    ])
+    expect(placeChoices({}, places)[0].checked).toBe(true)
+    expect(placeChoices({ places: ['gone'] }, places).at(-1)).toEqual({ id: 'gone', label: 'gone (not found)', checked: true })
+  })
+
+  it('replaces the list, and a value that couldn’t be read, but no other property', () => {
+    expect(placePatch({}, 'library')).toEqual({ places: ['library'] })
+    expect(placePatch({ extra: { aliases: ['x'] } }, 'library')).toEqual({ places: ['library'] })
+    const note = frontmatterToNote({ title: 'T', places: 'somewhere', aliases: ['x'] }, 'n', '')
+    expect(noteToFrontmatter({ ...note, ...placePatch(note, 'library') })).toEqual({ title: 'T', places: ['library'], aliases: ['x'] })
+    expect(noteToFrontmatter({ ...note, ...placePatch(note, undefined) })).toEqual({ title: 'T', aliases: ['x'] })
   })
 })
 

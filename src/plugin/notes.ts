@@ -4,10 +4,13 @@ import type { EntityBodyKind } from '@shared/ipc'
 import { cardStatuses, findCardStatus } from '@shared/cardStatus'
 import { PROGRESS_STEPS } from '@shared/cardProgress'
 import { isImageAsset } from '@shared/assets'
+import { isManuscriptCard } from '@shared/manuscript'
+import { placeChoices, placePatch } from '@shared/places'
 import { join } from '@main/data/paths'
 import { api } from '../storyline/preload'
 import type { ProjectStore } from './store'
 import { askHoverText, askText } from './ui/prompt'
+import { Forms } from './forms'
 import { classifyLink } from './linkTarget'
 import { isLinkPath } from './projectLink'
 import { findHeading } from './deepLink'
@@ -305,6 +308,25 @@ class NotePopup extends Modal {
         .setDisabled(ro)
         .onChange((v) => void save({ progress: v === '' ? undefined : Number(v) }))
     })
+    // Where it happens (#115). Not for a manuscript card's note: that is about the text.
+    const cards = store.board(boardId)?.board.cards.filter((c) => c.noteUid === note.uid) ?? []
+    if (!cards.some(isManuscriptCard)) {
+      meta.addDropdown((d) => {
+        const NEW = '\u0000new'
+        const choices = placeChoices(note, store.snapshot?.places ?? [])
+        for (const c of choices) d.addOption(c.id, c.id === '' ? '— No place —' : c.label)
+        d.addOption(NEW, 'New place…')
+        const current = choices.find((c) => c.checked)?.id ?? ''
+        d.selectEl.addClass('zyx-note-place')
+        d.setValue(current)
+          .setDisabled(ro)
+          .onChange((v) => {
+            if (v !== NEW) return void save(placePatch(note, v || undefined))
+            d.setValue(current)
+            new Forms(this.app).newPlace(store, (id) => void (id && save(placePatch(note, id))))
+          })
+      })
+    }
     // The card's background colour (#38).
     meta.addDropdown((d) => {
       const CUSTOM = '\u0000custom'

@@ -1,10 +1,21 @@
 import { browser, expect } from '@wdio/globals'
-import { ACTIVE, PROJECT, afterOwnWrite, clickButton, clickText, command, contextMenu, freshStart, openBoard, readVaultFile, zyxErrors } from '../helpers'
+import { ACTIVE, PROJECT, afterOwnWrite, clickButton, clickCard, clickText, command, contextMenu, freshStart, openBoard, readVaultFile, zyxErrors } from '../helpers'
 
 /** Set E2E_SHOTS to a folder to look at the tab. */
 const SHOTS = process.env.E2E_SHOTS
 const NAME = `${ACTIVE} .zyx-place-name`
 const NOTE = `${PROJECT}/boards/dracula/notes/a-boy-born-on-the-day.md`
+
+/** The card the place is set on, as in the colour spec. */
+const CARD = 'Leaves the West behind'
+const CARD_NOTE = `${PROJECT}/boards/dracula/notes/leaves-the-west-behind.md`
+
+/** The place icon on the card called `title`, or null. */
+const iconOf = (title: string): Promise<string | null> =>
+  browser.execute((t) => {
+    const card = [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .board-card')].find((c) => c.innerText.includes(t))
+    return card?.querySelector('.card-place-icon')?.textContent?.trim() ?? null
+  }, title)
 
 /** The list as shown: "icon name count". */
 const listed = (): Promise<string[]> =>
@@ -101,6 +112,52 @@ describe('Places', function () {
     const note = await readVaultFile(NOTE)
     expect(note).toContain('title:')
     expect(note).not.toContain('places:')
+  })
+
+  it('sets a place on a card from its menu, and shows its icon', async function () {
+    await openBoard()
+    await contextMenu('.board-card', CARD, 'Place…', '📍 The Castle')
+    await browser.waitUntil(async () => (await readVaultFile(CARD_NOTE))?.includes('places:\n  - castle-dracula') ?? false, { timeoutMsg: 'the place was not saved' })
+    await browser.waitUntil(async () => (await iconOf(CARD)) === '📍', { timeoutMsg: 'no icon on the card' })
+    // The rest of the note is still there.
+    expect((await readVaultFile(CARD_NOTE))!.length).toBeGreaterThan(200)
+  })
+
+  it('makes a new place from the card menu', async function () {
+    await contextMenu('.board-card', CARD, 'Place…', 'New place…')
+    const name = browser.$('.modal-container .zyx-place-name')
+    await name.waitForDisplayed()
+    await name.setValue('the castle')
+    await clickButton('Create')
+    await browser.waitUntil(async () => (await browser.$('.modal-container .zyx-place-problem').getText()).includes('already a place'), { timeoutMsg: 'no error in the dialog' })
+    await name.setValue('Borgo Pass')
+    await clickButton('Create')
+    await browser.$('.modal-container').waitForExist({ reverse: true })
+    await browser.waitUntil(async () => (await readVaultFile(CARD_NOTE))?.includes('places:\n  - borgo-pass') ?? false, { timeoutMsg: 'the new place was not set' })
+    if (SHOTS) await browser.saveScreenshot(`${SHOTS}/place-card.png`)
+  })
+
+  it('changes the place in the note popup', async function () {
+    await browser.executeObsidian(({ plugins }) => {
+      plugins.zyxPlot.prefs.boardNoteView = 'popup'
+    })
+    await clickCard(CARD)
+    const select = browser.$('.zyx-note-popup .zyx-note-place')
+    await select.waitForDisplayed()
+    expect(await select.getValue()).toBe('borgo-pass')
+    await select.selectByAttribute('value', 'castle-dracula')
+    await browser.waitUntil(async () => (await readVaultFile(CARD_NOTE))?.includes('places:\n  - castle-dracula') ?? false, { timeoutMsg: 'the popup did not save the place' })
+    await browser.keys('Escape')
+    await browser.$('.zyx-note-popup').waitForExist({ reverse: true })
+    await browser.executeObsidian(({ plugins }) => {
+      plugins.zyxPlot.prefs.boardNoteView = 'tab'
+    })
+  })
+
+  it('takes the place off again', async function () {
+    await contextMenu('.board-card', CARD, 'Place…', 'No place')
+    await browser.waitUntil(async () => !(await readVaultFile(CARD_NOTE))?.includes('places:'), { timeoutMsg: 'the place is still in the note' })
+    await browser.waitUntil(async () => (await iconOf(CARD)) === null, { timeoutMsg: 'the icon is still on the card' })
   })
 
   it('opens from its command', async function () {

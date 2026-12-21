@@ -6,6 +6,7 @@ import { cardStatuses } from '@shared/cardStatus'
 import { PROGRESS_STEPS } from '@shared/cardProgress'
 import type { CardMenuPatch } from '@shared/cardMenu'
 import { manuscriptLevel } from '@shared/manuscript'
+import { placePatch, type PlacePatch } from '@shared/places'
 import { rowLabel, timelineLevelLabels } from '@shared/project'
 import { stepZoom } from '@shared/menu'
 import { moveAfter, moveBefore } from '@renderer/lib/reorder'
@@ -260,6 +261,7 @@ export class BoardView extends ItemView {
         const p = this.store?.snapshot?.project
         return p ? cardStatuses(p) : []
       },
+      places: () => this.store?.snapshot?.places ?? [],
       prefs: (boardId) => this.calPrefs(boardId),
       savePrefs: (boardId, prefs) => this.saveCalPrefs(boardId, prefs),
       saveBoard: (b) => this.saveBoard(b),
@@ -804,7 +806,7 @@ export class BoardView extends ItemView {
   }
 
   /** Save a change to a card's note from the card menu (StoryLine #234, #235). */
-  private async saveNote(boardId: string, noteId: string, patch: CardMenuPatch & Pick<Partial<Note>, 'hover'> | DatePatch | Pick<Note, 'extra'>): Promise<void> {
+  private async saveNote(boardId: string, noteId: string, patch: CardMenuPatch & Pick<Partial<Note>, 'hover'> | DatePatch | PlacePatch | Pick<Note, 'extra'>): Promise<void> {
     // The board's notes have no body, so start from the full note or the save would empty it.
     const store = this.store
     if (!store) return
@@ -826,6 +828,15 @@ export class BoardView extends ItemView {
       manuscriptLevel: () => {
         const p = this.store?.snapshot?.project
         return p ? manuscriptLevel(p) : null
+      },
+      places: () => this.store?.snapshot?.places ?? [],
+      newPlace: (boardId, noteId) => {
+        const store = this.store
+        if (!store) return
+        this.plugin.forms.newPlace(store, (id) => {
+          const note = store.board(boardId)?.notes.find((n) => n.id === noteId)
+          if (id && note) void this.saveNote(boardId, noteId, placePatch(note, id))
+        })
       },
       words: () => words(this.store?.snapshot?.project),
       saveBoard: (b) => this.saveBoard(b),

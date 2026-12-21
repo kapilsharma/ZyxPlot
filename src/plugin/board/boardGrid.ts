@@ -1,5 +1,5 @@
 import { Menu, Notice } from 'obsidian'
-import type { Board, Card, Character, Note } from '@shared/types'
+import type { Board, Card, Character, Note, Place } from '@shared/types'
 import { ROW_HEADER_W_DEFAULT, ROW_HEADER_W_MAX_FRACTION, ROW_HEADER_W_MIN, isCalendarRow } from '@shared/types'
 import type { BoardData, NewCardInput } from '@shared/ipc'
 import type { AppSettings } from '@shared/config'
@@ -7,6 +7,7 @@ import type { CardStatus } from '@shared/types'
 import { findCardStatus } from '@shared/cardStatus'
 import { cardImageActions, cardMenuGroups, type CardMenuGroup, type CardMenuPatch } from '@shared/cardMenu'
 import { MANUSCRIPT_ROW_ID, cellKey, isManuscriptCard } from '@shared/manuscript'
+import { placeChoices, placeOf, placePatch, type PlacePatch } from '@shared/places'
 import {
   boardMembers,
   buildBoardLayout,
@@ -98,6 +99,10 @@ export interface GridHost {
   /** StoryLine's settings, plus Zyx Plot's own progress bar thickness (#26). */
   settings(): AppSettings & { progressBarHeight?: number }
   statuses(): CardStatus[]
+  /** The project's places (#115). */
+  places(): Place[]
+  /** Make a new place and set it on a card's note (#115). */
+  newPlace(boardId: string, noteId: string): void
   manuscriptLevel(): number | null
   /** What the project calls rows and columns (#94). */
   words(): Words
@@ -109,7 +114,7 @@ export interface GridHost {
   deleteCardAndNote(boardId: string, noteId: string): void
   openNote(boardId: string, noteId: string): void
   /** Save a change to a card's note, from the card menu (StoryLine #234). */
-  saveNote(boardId: string, noteId: string, patch: CardMenuPatch): Promise<void>
+  saveNote(boardId: string, noteId: string, patch: CardMenuPatch | PlacePatch): Promise<void>
   /** Open the image chooser for a card's note, from the card menu (StoryLine #235). */
   chooseImage(boardId: string, noteId: string, current: string | undefined): void
   /** Ask for and save a card's hover text, from the card menu (#13). */
@@ -1141,6 +1146,8 @@ export class BoardGrid {
     const note = pc.note
     const masked = this.ui.revising && !this.ui.isRevealed(card.id)
     const status = findCardStatus(this.host.statuses(), note?.status)
+    // Where it happens (#115): an icon before the title, its name in the hover tip.
+    const place = masked || isManuscriptCard(card) ? null : placeOf(note, this.host.places())
     const image = note?.image ? this.host.resolveAsset(this.board.id, note.image) : undefined
     const imageTitle = this.host.settings().cardImageTitle
     const fixed = isManuscriptCard(card)
@@ -1161,7 +1168,7 @@ export class BoardGrid {
     const problemTip = band ? dateProblems.map((p) => `⚠️ ${p.message}`).join('\n') : ''
     // #75: what the card depends on; ⚠ where its bar starts before the other ends.
     const depsTip = masked || !note ? '' : this.dependsTip(card.id, note)
-    const hoverText = masked ? undefined : [band ? title : '', note?.hover, dateTip, problemTip, depsTip].filter(Boolean).join('\n\n') || undefined
+    const hoverText = masked ? undefined : [band ? title : '', note?.hover, place ? `${place.icon} ${place.name}` : '', dateTip, problemTip, depsTip].filter(Boolean).join('\n\n') || undefined
     const hasBody = !!note?.hasBody
     const hasLinks = !!note?.related && note.related.length > 0
     const pictured = !!image && !masked && !band
@@ -1176,6 +1183,7 @@ export class BoardGrid {
       if (band) return [title]
       const parts: (Node | string)[] = []
       if (status?.icon) parts.push(el('span', { cls: 'card-status-icon', text: `${status.icon} `, title: status.label }))
+      if (place) parts.push(el('span', { cls: 'card-place-icon', text: `${place.icon} ` }))
       if (hasBody) parts.push(el('span', { cls: 'card-note-icon', text: '📝 ', title: 'Has note details' }))
       if (dateProblems.length) parts.push(el('span', { cls: 'card-date-problem', text: '⚠️ ', title: `${dateProblems.map((p) => p.message).join('\n')}\nFix it with Date… in the card menu.` }))
       if (!(pictured && imageTitle === 'none')) parts.push(title)
@@ -1270,7 +1278,7 @@ export class BoardGrid {
       const body = el('div', { cls: `card-image-body title-${imageTitle}` })
       body.append(el('img', { cls: 'card-image', attr: { src: image, alt: '', loading: 'lazy', draggable: 'false' } }))
       if (imageTitle !== 'none') body.append(el('div', { cls: 'card-title' }, titleContent()))
-      if (imageTitle === 'none' && (!!status?.icon || hasBody || hasLinks || dateProblems.length > 0)) body.append(el('div', { cls: 'card-image-badges' }, titleContent()))
+      if (imageTitle === 'none' && (!!status?.icon || !!place || hasBody || hasLinks || dateProblems.length > 0)) body.append(el('div', { cls: 'card-image-badges' }, titleContent()))
       if (dateLine && imageTitle !== 'none') body.append(el('div', { cls: 'card-date', text: dateLine }))
       node.append(body)
     } else {
@@ -1625,6 +1633,22 @@ export class BoardGrid {
     menu.showAtPosition(at)
   }
 
+  /** Where a card happens (#115): no place, one of the project's, or a new one. */
+  private openPlaceMenu(note: Note, at: { x: number; y: number }): void {
+    const menu = new Menu()
+    for (const c of placeChoices(note, this.host.places())) {
+      menu.addItem((i) =>
+        i
+          .setTitle(c.label)
+          .setChecked(c.checked)
+          .onClick(() => void this.host.saveNote(this.board.id, note.id, placePatch(note, c.id || undefined)))
+      )
+    }
+    menu.addSeparator()
+    menu.addItem((i) => i.setTitle('New place…').onClick(() => this.host.newPlace(this.board.id, note.id)))
+    menu.showAtPosition(at)
+  }
+
   /**
    * A card's colour (#38): none, a named colour, or any colour typed in. One
    * pick, ticked where the note is now, saved at once.
@@ -1683,6 +1707,15 @@ export class BoardGrid {
               .setIcon(group.id === 'status' ? 'circle-dot' : 'percent')
               // After this menu has closed, or the same click closes the new one.
               .onClick(() => window.setTimeout(() => this.openChoiceMenu(group, note.id, at), 0))
+          )
+        }
+        // Where it happens (#115). A manuscript card is about the text, so it has no place.
+        if (!isManuscriptCard(card)) {
+          menu.addItem((i) =>
+            i
+              .setTitle('Place…')
+              .setIcon('map-pin')
+              .onClick(() => window.setTimeout(() => this.openPlaceMenu(note, at), 0))
           )
         }
         // The card's background colour (#38).
