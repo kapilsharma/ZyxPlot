@@ -861,7 +861,7 @@ export class BoardGrid {
               cls: ['cell manuscript-cell', !writable && 'read-only'],
               attr: { 'data-cell': writable ? c.key : undefined },
               style: { gridColumn: `${c.startSlot + 2} / ${c.endSlot + 3}`, gridRow: String(gridRow) },
-              title: writable ? `Start writing ${c.label}` : undefined
+              title: writable ? `Add a note on ${c.label}` : undefined
             })
           )
         }

@@ -280,7 +280,7 @@
   border-bottom: 2px solid var(--manuscript-colour);
 }
 .zyx-plot .manuscript-cell:hover::after {
-  content: '+ Write';
+  content: '+ Note';
   color: var(--manuscript-colour);
   font-size: 13.6px;
 }
