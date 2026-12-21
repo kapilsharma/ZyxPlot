@@ -29,8 +29,10 @@
  * note/entity bodies (they are lazy in the live snapshot) and hands them in, so
  * this is a plain string transform the unit tests can drive directly.
  */
-import type { Card, Character, ColumnGroup, Note, TimelineUnit } from './types'
+import type { Card, Character, ColumnGroup, Note, Place, TimelineUnit } from './types'
 import { isPlotRow } from './types'
+import { isManuscriptCard } from './manuscript'
+import { placeIcon, placeOf, sortedPlaces } from './places'
 import { buildColumnTree, orderedLeaves } from './columns'
 import { isEmptyEntityBody } from './entityBody'
 
@@ -42,6 +44,8 @@ export interface MarkdownExportOptions {
   plotRows: boolean
   /** Emit note bodies, not just the headings/titles. */
   includeNotes: boolean
+  /** Say where things happen (Zyx Plot #127): under each scene, and each plot-row card. */
+  includePlaces?: boolean
 }
 
 /** Everything the assembler needs, all resolved up front by the caller. */
@@ -57,6 +61,8 @@ export interface MarkdownExportInput {
   groupBodies: Record<string, string>
   /** Timeline-unit id → its note body. Only read when `scenes` is on. */
   unitBodies: Record<string, string>
+  /** The project's places. Only read when `includePlaces` is on. */
+  places?: Place[]
 }
 
 /** Markdown caps at six `#`; deeper tiers all render at the deepest level. */
@@ -114,6 +120,25 @@ export function shiftHeadings(body: string, parentLevel: number): string {
     .join('\n')
 }
 
+/**
+ * Where the cards of each column happen, whatever their row; a card that spans
+ * columns counts in each. Manuscript cards and places not found are left out.
+ */
+function unitPlaces(input: MarkdownExportInput, places: Place[]): Map<string, Set<string>> {
+  const units = orderedLeaves(input.colGroups, input.timeline).map((u) => u.id)
+  const at = new Map(units.map((id, i) => [id, i]))
+  const noteByUid = new Map(input.notes.map((n) => [n.uid, n]))
+  const found = new Map<string, Set<string>>()
+  for (const card of input.cards) {
+    const place = isManuscriptCard(card) ? null : placeOf(noteByUid.get(card.noteUid), places)
+    const a = at.get(card.colStart)
+    const b = at.get(card.colEnd)
+    if (!place?.known || a === undefined || b === undefined) continue
+    for (const id of units.slice(Math.min(a, b), Math.max(a, b) + 1)) found.set(id, (found.get(id) ?? new Set()).add(place.id))
+  }
+  return found
+}
+
 export function buildMarkdownExport(
   input: MarkdownExportInput,
   options: MarkdownExportOptions
@@ -135,7 +160,14 @@ export function buildMarkdownExport(
     if (trimmed) blocks.push(shiftHeadings(trimmed, parentLevel))
   }
 
+  const places = options.includePlaces ? sortedPlaces(input.places ?? []) : []
+  const pushPlaces = (label: string, ids: Set<string>): void => {
+    const names = places.filter((p) => ids.has(p.id)).map((p) => `${placeIcon(p)} ${p.name}`)
+    if (names.length > 0) blocks.push(`**${label}:** ${names.join(', ')}`)
+  }
+
   if (options.scenes) {
+    const placesOfUnit = places.length > 0 ? unitPlaces(input, places) : new Map<string, Set<string>>()
     blocks.push(heading(2, 'Scenes'))
     const before = blocks.length
     const tree = buildColumnTree(input.colGroups, input.timeline)
@@ -148,6 +180,8 @@ export function buildMarkdownExport(
           walk(item.node.id, depth + 1)
         } else {
           blocks.push(heading(level, item.unit.label))
+          const here = placesOfUnit.get(item.unit.id) ?? new Set<string>()
+          pushPlaces(here.size === 1 ? 'Place' : 'Places', here)
           if (options.includeNotes) pushEntityBody(input.unitBodies[item.unit.id], level)
         }
       }
@@ -183,6 +217,8 @@ export function buildMarkdownExport(
           const title = note?.title?.trim() || '(untitled)'
           const scene = unitLabel.get(card.colStart)?.trim()
           blocks.push(heading(4, scene ? `${title} — ${scene}` : title))
+          const place = placeOf(note, places)
+          if (place) pushPlaces('Place', new Set([place.id]))
           if (options.includeNotes) pushNoteBody(note?.body, 4)
         }
       }

@@ -98,13 +98,20 @@ describe('Calendar view', function () {
 
   it('drags a card in time and saves Gregorian years, same length (#61)', async function () {
     await toolbar('Calendar view')
-    await browser.execute(() => {
-      const bar = [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .zyx-cal-item.is-bar')].find((e) => e.innerText.includes('Sends his own coach'))
-      bar?.setAttribute('data-e2e', 'coach')
-    })
-    const bar = browser.$('[data-e2e="coach"]')
-    await bar.waitForDisplayed()
+    await browser.waitUntil(async () => (await count('.zyx-cal-item')) === 3, { timeoutMsg: 'the dated cards are not on the calendar' })
     await afterOwnWrite()
+    // Marked just before the drag, and again if a redraw replaced it: every redraw makes new bars.
+    await browser.waitUntil(
+      () =>
+        browser.execute(() => {
+          const found = [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .zyx-cal-item.is-bar')].find((e) => e.innerText.includes('Sends his own coach'))
+          const settled = found?.dataset.e2e === 'coach'
+          found?.setAttribute('data-e2e', 'coach')
+          return settled
+        }),
+      { timeoutMsg: 'no bar for "Sends his own coach"', interval: 300 }
+    )
+    const bar = browser.$('[data-e2e="coach"]')
     await browser.action('pointer').move({ origin: bar }).down().move({ origin: 'pointer', x: 120, y: 0, duration: 200 }).up().perform()
     // AD years are saved as text, so YAML may quote them: date: "1910".
     await browser.waitUntil(async () => !/^date: "?1893"?$/m.test(await read(COACH)), { timeoutMsg: 'the dragged date was not saved' })

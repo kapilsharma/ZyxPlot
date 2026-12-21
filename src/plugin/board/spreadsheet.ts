@@ -19,6 +19,7 @@
 import type { Board, Place, Project } from '@shared/types'
 import type { BoardData } from '@shared/ipc'
 import { isManuscriptCard } from '@shared/manuscript'
+import { placeOf } from '@shared/places'
 import { cardColors, parseCardColor } from '../cardColor'
 import { levelLabel, rowLabel } from '@shared/project'
 import {
@@ -111,9 +112,10 @@ export function buildBoardSheet(data: BoardData, board: Board, project: Labels):
  * {@link buildBoardSheet}, with merges (#19). A column group merges over its
  * columns. A card spanning columns merges over them only when nothing else on
  * its row touches those cells: a merged block shows only its first cell, so
- * merging over another card would hide that card's title.
+ * merging over another card would hide that card's title. With `places` given,
+ * each title is followed by its card's place: "Meets Korvaan (Library)" (#127).
  */
-export function buildBoardLayout(data: BoardData, board: Board, project: Labels): SheetLayout {
+export function buildBoardLayout(data: BoardData, board: Board, project: Labels, places: Place[] = []): SheetLayout {
   const expanded: Board = { ...board, collapsedColGroups: [], collapsedRowGroups: [] }
   const cols = buildColumnLayout(expanded, data.timeline, data.colGroups)
   const rows = buildRowLayout(expanded, data.characters).lines.flatMap((l) => (l.kind === 'row' ? [l] : []))
@@ -164,7 +166,8 @@ export function buildBoardLayout(data: BoardData, board: Board, project: Labels)
       const slot = range.first
       spans.push(range)
       const note = titleOf.get(card.noteUid)
-      const title = note?.title?.trim() || (note?.image ? '(image)' : '(untitled)')
+      const place = placeOf(note, places)
+      const title = (note?.title?.trim() || (note?.image ? '(image)' : '(untitled)')) + (place?.known ? ` (${place.name})` : '')
       const list = cells.get(slot)
       if (list) list.push(title)
       else cells.set(slot, [title])

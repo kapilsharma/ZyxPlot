@@ -1015,7 +1015,8 @@ export function registerIpc(_window?: unknown): void {
         cards: boardData.board.cards,
         notes,
         groupBodies,
-        unitBodies
+        unitBodies,
+        places: snapshot.places
       },
       options
     )

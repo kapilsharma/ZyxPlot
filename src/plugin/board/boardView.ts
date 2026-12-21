@@ -906,9 +906,11 @@ export class BoardView extends ItemView {
  */
 class ExportModal extends Modal {
   private format: 'markdown' | 'csv' = 'markdown'
-  private readonly md = { scenes: true, plotRows: true, includeNotes: true }
+  private readonly md = { scenes: true, plotRows: true, includeNotes: true, includePlaces: true }
   /** Spreadsheet: only what the board shows now (hidden rows/columns, filters). */
   private visibleOnly = true
+  /** Spreadsheet: the place after each title (#127). Off, as cells are small. */
+  private sheetPlaces = false
 
   constructor(
     private readonly plugin: ZyxPlotPlugin,
@@ -941,6 +943,11 @@ class ExportModal extends Modal {
     else this.renderSpreadsheet(contentEl)
   }
 
+  /** Projects without places see no switch for them. */
+  private get hasPlaces(): boolean {
+    return (this.store.snapshot?.places.length ?? 0) > 0
+  }
+
   private renderMarkdown(contentEl: HTMLElement): void {
     const opts = this.md
     contentEl.createEl('p', {
@@ -950,6 +957,9 @@ class ExportModal extends Modal {
     new Setting(contentEl).setName('Scenes').setDesc('The column tree, each level’s own note under it.').addToggle((t) => t.setValue(opts.scenes).onChange((v) => (opts.scenes = v)))
     new Setting(contentEl).setName('Plot rows').setDesc('Each plot row’s cards in column order.').addToggle((t) => t.setValue(opts.plotRows).onChange((v) => (opts.plotRows = v)))
     new Setting(contentEl).setName('Include note text').setDesc('Off: headings and titles only (an outline).').addToggle((t) => t.setValue(opts.includeNotes).onChange((v) => (opts.includeNotes = v)))
+    if (this.hasPlaces) {
+      new Setting(contentEl).setName('Include places').setDesc('Where each scene and each plot-row card happens.').addToggle((t) => t.setValue(opts.includePlaces).onChange((v) => (opts.includePlaces = v)))
+    }
     new Setting(contentEl).addButton((b) =>
       b
         .setButtonText('Export')
@@ -982,6 +992,9 @@ class ExportModal extends Modal {
       .setName('Only what the board shows')
       .setDesc('Leave out hidden rows and columns, and what the filters hide. Off: every row and column on the board.')
       .addToggle((t) => t.setValue(this.visibleOnly).onChange((v) => (this.visibleOnly = v)))
+    if (this.hasPlaces) {
+      new Setting(contentEl).setName('Include places').setDesc('The place after each card’s title, as in “Meets Korvaan (Library)”.').addToggle((t) => t.setValue(this.sheetPlaces).onChange((v) => (this.sheetPlaces = v)))
+    }
     new Setting(contentEl)
       .addButton((b) => b.setButtonText('Copy as table').onClick(() => void this.copyTable()))
       .addButton((b) => b.setButtonText('Export CSV').onClick(() => void this.saveCsv()))
@@ -1013,7 +1026,7 @@ class ExportModal extends Modal {
           places: snap.places
         }
       : null
-    const layout = buildBoardLayout(data, boardForExport(data, filters), snap.project)
+    const layout = buildBoardLayout(data, boardForExport(data, filters), snap.project, this.sheetPlaces ? snap.places : [])
     return { layout, name: data.board.name }
   }
 

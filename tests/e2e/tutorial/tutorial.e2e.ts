@@ -326,6 +326,19 @@ describe('Tutorial', function () {
       await browser.keys('Escape')
       await browser.$('.modal-container').waitForExist({ reverse: true })
     })
+
+    it('exports a Markdown note that says where each short happens', async function () {
+      await clickText(`${ACTIVE} .board-toolbar button`, '📤')
+      await browser.$('.modal-container').waitForDisplayed()
+      await clickText('.modal-container button', 'Export')
+      await browser.$('.modal-container').waitForExist({ reverse: true })
+      await browser.waitUntil(async () => (await readVaultFile('Zyx Stories - Thettana.md'))?.includes('The Last Calculation\n\n**Place:** 🏠 Home') ?? false, {
+        timeoutMsg: 'the exported note does not give the place'
+      })
+      await command('open-project')
+      await clickText('.prompt .suggestion-item', 'Zyx Stories')
+      await browser.$(`${ACTIVE} .board-card`).waitForExist()
+    })
   })
 
   describe('9. Places', function () {

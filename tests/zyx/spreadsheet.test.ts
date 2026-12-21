@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Board, Card, Character, ColumnGroup, Note, TimelineUnit } from '@shared/types'
+import type { Board, Card, Character, ColumnGroup, Note, Place, TimelineUnit } from '@shared/types'
 import { MANUSCRIPT_ROW_ID } from '@shared/types'
 import type { BoardData } from '@shared/ipc'
 import { FILTER_NONE } from '@renderer/components/board/grid-utils'
@@ -136,6 +136,15 @@ describe('buildBoardSheet', () => {
     const filters = { ...noFilters(), places: [{ id: 'home', type: 'place' as const, name: 'Home' }] }
     expect(sheetOf(d, { ...filters, placeFilter: new Set(['home']) })[2]).toEqual(['Aria', '', 'Nowhere', '', ''])
     expect(sheetOf(d, { ...filters, placeFilter: new Set([FILTER_NONE]) })[2]).toEqual(['Aria', 'At home', '', '', ''])
+  })
+
+  it('adds the place after a title when asked to (#127)', () => {
+    const d = data(
+      board({ cards: [card('a', 's1', 's1', 'Meets Bob', { places: ['home'] }), card('a', 's2', 's2', 'Walks'), card('a', 's3', 's3', 'Lost', { places: ['gone'] })] })
+    )
+    const row = (places: Place[]): string[] => buildBoardLayout(d, boardForExport(d, null), project, places).cells[2]
+    expect(row([])).toEqual(['Aria', 'Meets Bob', 'Walks', 'Lost', ''])
+    expect(row([{ id: 'home', type: 'place', name: 'Home', icon: '🏠' }])).toEqual(['Aria', 'Meets Bob (Home)', 'Walks', 'Lost', ''])
   })
 
   it('leaves out the Manuscript row and names untitled and image cards', () => {

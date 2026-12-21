@@ -54,7 +54,7 @@ Only the cards in Senkor's office are left, plus the Manuscript row, which this 
 
 Tick only **No place** instead to find the cards you haven't placed yet. **Clear filters ✕** brings everything back.
 
-The filter works in the calendar view too, and a spreadsheet export follows it when **Only what the board shows** is on.
+The filter works in the calendar view too, and a spreadsheet export follows it when **Only what the board shows** is on. To read the places in an exported file, turn on **Include places** in the export window.
 
 ## Rename or delete a place
 
