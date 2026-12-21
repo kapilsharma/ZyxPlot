@@ -45,7 +45,7 @@ Reference: [the tools](tools.md), every button, menu and command.
 | Column | A moment of the timeline: a chapter, a scene, a short story |
 | Column level | What the columns are called, outermost first. With two levels, **Act** and **Short**, the acts group the shorts |
 | Card | What happens where a row meets a column. Each card is a note in the board's `notes/` folder |
-| Manuscript row | A row along the top for the text itself: one card per chapter, for the prose and where it stands |
+| Manuscript row | A row along the top about the text: one card per chapter, for quick notes, a link to where it is written, and where it stands |
 | Calendar | Your story's own way of counting years, such as the Visok Calendar (`VC`). Zyx Plot always saves dates as Gregorian years and works out the others |
 | Link file | A small `.zyxp` file beside the project folder. Click it, or link to it from a note, to open the project |
 

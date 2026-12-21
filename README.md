@@ -6,6 +6,8 @@ Main board is a **characters × timeline** plot grid, with family trees and note
 
 A project is a plain folder of Markdown and JSON inside your vault, so your plot stays readable and editable with any tool.
 
+**For planning, not writing.** Zyx Plot is built to plan a story: who does what, when, and how everyone is related, across books and even across thousands of years. It is not a writing tool, and it is not trying to become one. The Manuscript row is for quick notes on the text and for links to where the text is written. It does not compile a book, and Zyx Plot will not export to Word or PDF. Write in the tool you like, such as Longform, Scrivener or plain notes, and plan here.
+
 > Zyx (pronounced *Ziks*) is one of the nicknames of [Zoey Nyxx](https://zoeynyxx.com), the lead character of Kapil Sharma's novels.
 
 ## Screenshots
