@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { ProjectSnapshot } from '@shared/ipc'
-import { SCHEMA_VERSION, type Note, type Place } from '@shared/types'
+import { SCHEMA_VERSION, type Board, type Note, type Place } from '@shared/types'
 import { deletePlaceMessage, placeChoices, placeIcon, placeNameProblem, placeOf, placePatch, placeUses, sortedPlaces } from '@shared/places'
+import { FILTER_NONE, withPlaceFilter } from '@renderer/components/board/grid-utils'
+import { BoardUi } from '../../src/plugin/board/boardUi'
 import { frontmatterToNote, frontmatterToPlace, noteToFrontmatter, placeToFrontmatter } from '@main/data/mappers'
 import { classify } from '@main/data/watcher'
 import { replyReader } from '../storyline/replies'
@@ -20,6 +22,42 @@ import { registerIpc } from '@main/ipc'
 import { createProject, loadSnapshot } from '@main/projectService'
 
 const place = (id: string, name: string, icon?: string): Place => ({ id, type: 'place', name, ...(icon ? { icon } : {}) })
+
+describe('the Place filter', () => {
+  const places = [place('home', 'Home'), place('office', 'Office')]
+  const notes = Object.entries({ h: ['home'], o: ['office', 'home'], none: undefined, lost: ['gone'], m: undefined }).map(
+    ([uid, at]) => ({ id: uid, uid, title: uid, body: '', places: at }) as Note
+  )
+  const board = {
+    cards: ['h', 'o', 'none', 'lost', 'm'].map((n) => ({ id: n, noteUid: n, rowId: n === 'm' ? '@manuscript' : 'x', colStart: 'a', colEnd: 'a' }))
+  } as unknown as Board
+  const shown = (...hidden: string[]): string[] => withPlaceFilter(board, notes, places, new Set(hidden)).cards.map((c) => c.id)
+
+  it('gives back the same board when nothing is filtered', () => {
+    expect(withPlaceFilter(board, notes, places, new Set())).toBe(board)
+  })
+
+  it('hides the cards of a place, by the place each card shows', () => {
+    expect(shown('home')).toEqual(['o', 'none', 'lost', 'm'])
+  })
+
+  it('counts a place not found as No place, and never hides manuscript cards', () => {
+    expect(shown(FILTER_NONE)).toEqual(['h', 'o', 'm'])
+    expect(shown('home', 'office', FILTER_NONE)).toEqual(['m'])
+  })
+
+  it('forgets deleted places, and everything once no place is left', () => {
+    const ui = new BoardUi()
+    ui.placeFilter = new Set(['home', FILTER_NONE])
+    ui.keepPlaces(['home', 'office'])
+    expect([...ui.placeFilter]).toEqual(['home', FILTER_NONE])
+    ui.keepPlaces(['office'])
+    expect([...ui.placeFilter]).toEqual([FILTER_NONE])
+    expect(ui.filterActive).toBe(true)
+    ui.keepPlaces([])
+    expect(ui.filterActive).toBe(false)
+  })
+})
 
 describe('place names', () => {
   const places = [place('home', 'Home'), place('directors-office', "Director's office")]

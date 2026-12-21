@@ -2,7 +2,7 @@ import { Menu } from 'obsidian'
 import type { BoardData } from '@shared/ipc'
 import type { Board, CardStatus, Place } from '@shared/types'
 import { placeOf } from '@shared/places'
-import { withCardFilters, withFilters } from '@renderer/components/board/grid-utils'
+import { withCardFilters, withFilters, withPlaceFilter } from '@renderer/components/board/grid-utils'
 import type { Calendar } from '../../core/calendars'
 import { GREGORIAN, draggedSpan, fromOf, lifeOf, pointNear, preciseDrag, spanEndExcl, spanLines, spanPatch, toOf, type DatePoint, type DragMode } from '../../core/dates'
 import { ageAt, calendarLayout, lineCharacter, withCalendarRowsHidden, type CalItem, type CalLine, type CalendarLayout } from '../../core/calendarLayout'
@@ -114,7 +114,8 @@ export class CalendarBoard {
   private effectiveBoard(): Board {
     const { board, notes, characters } = this.data!
     const statusIds = new Set(this.host.statuses().map((s) => s.id))
-    const filtered = withCardFilters(withFilters(board, this.ui.rowFilter, this.ui.colFilter), notes, statusIds, this.ui.statusFilter, this.ui.progressFilter)
+    const byStatus = withCardFilters(withFilters(board, this.ui.rowFilter, this.ui.colFilter), notes, statusIds, this.ui.statusFilter, this.ui.progressFilter)
+    const filtered = withPlaceFilter(byStatus, notes, this.host.places(), this.ui.placeFilter)
     return this.host.prefs(board.id).hideCalendarRows ? withCalendarRowsHidden(filtered, characters) : filtered
   }
 

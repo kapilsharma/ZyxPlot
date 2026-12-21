@@ -219,7 +219,8 @@ export class BoardView extends ItemView {
     }
     this.renderTabs(store)
     if (data) {
-      if (this.ui.filtersOpen) renderFilterBar(this.headerEl, data, cardStatuses(snap.project), this.ui, words(snap.project))
+      this.ui.keepPlaces(snap.places.map((p) => p.id))
+      if (this.ui.filtersOpen) renderFilterBar(this.headerEl, data, cardStatuses(snap.project), snap.places, this.ui, words(snap.project))
       this.renderToolbar(store)
     } else {
       this.headerEl.createEl('p', { cls: 'muted placeholder', text: 'No boards. Create one with the + above.' })
@@ -1007,7 +1008,9 @@ class ExportModal extends Modal {
           colFilter: ui.colFilter,
           statusFilter: ui.statusFilter,
           progressFilter: ui.progressFilter,
-          statusIds: new Set(cardStatuses(snap.project).map((s) => s.id))
+          statusIds: new Set(cardStatuses(snap.project).map((s) => s.id)),
+          placeFilter: ui.placeFilter,
+          places: snap.places
         }
       : null
     const layout = buildBoardLayout(data, boardForExport(data, filters), snap.project)

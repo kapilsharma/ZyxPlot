@@ -716,8 +716,14 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     const data = store.board(null)!
     const ui = new BoardUi()
     const host = document.createElement('div')
-    renderFilterBar(host, data, cardStatuses(store.snapshot!.project), ui)
+    const statuses = cardStatuses(store.snapshot!.project)
+    renderFilterBar(host, data, statuses, [], ui)
     expect(host.querySelectorAll('.filter-select').length).toBeGreaterThan(1)
+    // The Place filter is there only when the project has places (#115).
+    expect(host.textContent).not.toContain('Place')
+    host.empty()
+    renderFilterBar(host, data, statuses, [{ id: 'home', type: 'place', name: 'Home' }], ui)
+    expect(host.textContent).toContain('Place: All')
     const grid = new BoardGrid(document.createElement('div'), gridHost(store, []), ui)
     grid.setData(data)
     const rowsBefore = grid.scrollEl.querySelectorAll('.row-head').length

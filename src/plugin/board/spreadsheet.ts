@@ -16,7 +16,7 @@
  * Pure: no Obsidian API, so the tests drive it directly. The Excel writer
  * (#19, ./xlsx) uses the same grid with merged cells: see buildBoardLayout.
  */
-import type { Board, Project } from '@shared/types'
+import type { Board, Place, Project } from '@shared/types'
 import type { BoardData } from '@shared/ipc'
 import { isManuscriptCard } from '@shared/manuscript'
 import { cardColors, parseCardColor } from '../cardColor'
@@ -26,7 +26,8 @@ import {
   buildRowLayout,
   timelinePositions,
   withCardFilters,
-  withFilters
+  withFilters,
+  withPlaceFilter
 } from '@renderer/components/board/grid-utils'
 
 /** A sheet: rows of cells, every row the same length. */
@@ -74,6 +75,9 @@ export interface BoardFilters {
   progressFilter: Set<string>
   /** Status ids the project defines, so an unknown status counts as "none". */
   statusIds: Set<string>
+  placeFilter: Set<string>
+  /** The project's places, so one that no longer exists counts as "none" (#115). */
+  places: Place[]
 }
 
 /**
@@ -86,13 +90,14 @@ export function boardForExport(data: BoardData, filters: BoardFilters | null): B
   if (!filters) {
     return { ...board, hiddenRows: [], hiddenCols: [], hidePlotRows: false, hideCharacterRows: false }
   }
-  return withCardFilters(
+  const byStatus = withCardFilters(
     withFilters(board, filters.rowFilter, filters.colFilter),
     data.notes,
     filters.statusIds,
     filters.statusFilter,
     filters.progressFilter
   )
+  return withPlaceFilter(byStatus, data.notes, filters.places, filters.placeFilter)
 }
 
 type Labels = Pick<Project, 'rowLabel' | 'timelineLabel' | 'timelineLevelLabels'>

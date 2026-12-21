@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Board, Card, Character, ColumnGroup, Note, TimelineUnit } from '@shared/types'
 import { MANUSCRIPT_ROW_ID } from '@shared/types'
 import type { BoardData } from '@shared/ipc'
+import { FILTER_NONE } from '@renderer/components/board/grid-utils'
 import {
   boardForExport,
   buildBoardLayout,
@@ -67,7 +68,9 @@ const noFilters = (): BoardFilters => ({
   colFilter: new Set(),
   statusFilter: new Set(),
   progressFilter: new Set(),
-  statusIds: new Set()
+  statusIds: new Set(),
+  placeFilter: new Set(),
+  places: []
 })
 
 /** The sheet of what the board shows, with no filter bar in use. */
@@ -126,6 +129,13 @@ describe('buildBoardSheet', () => {
     const d = data(board({ cards: [card('a', 's1', 's1', 'Done', { status: 'done' }), card('a', 's2', 's2', 'Draft')] }))
     const filters = { ...noFilters(), statusIds: new Set(['done']), statusFilter: new Set(['done']) }
     expect(sheetOf(d, filters)[2]).toEqual(['Aria', '', 'Draft', '', ''])
+  })
+
+  it('applies the place filter to single cards (#115)', () => {
+    const d = data(board({ cards: [card('a', 's1', 's1', 'At home', { places: ['home'] }), card('a', 's2', 's2', 'Nowhere')] }))
+    const filters = { ...noFilters(), places: [{ id: 'home', type: 'place' as const, name: 'Home' }] }
+    expect(sheetOf(d, { ...filters, placeFilter: new Set(['home']) })[2]).toEqual(['Aria', '', 'Nowhere', '', ''])
+    expect(sheetOf(d, { ...filters, placeFilter: new Set([FILTER_NONE]) })[2]).toEqual(['Aria', 'At home', '', '', ''])
   })
 
   it('leaves out the Manuscript row and names untitled and image cards', () => {

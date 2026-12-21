@@ -71,7 +71,7 @@ describe('row and column words (#94)', () => {
 
   it('labels the filter bar with the project words', () => {
     const host = document.createElement('div')
-    renderFilterBar(host, data(), [], new BoardUi(), words(topics))
+    renderFilterBar(host, data(), [], [], new BoardUi(), words(topics))
     const text = host.textContent ?? ''
     expect(text).toContain('Topics')
     expect(text).toContain('Dates')

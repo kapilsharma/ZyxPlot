@@ -17,6 +17,13 @@ const iconOf = (title: string): Promise<string | null> =>
     return card?.querySelector('.card-place-icon')?.textContent?.trim() ?? null
   }, title)
 
+/** Whether the board draws a card called `title`. */
+const cardShown = (title: string): Promise<boolean> =>
+  browser.execute((t) => [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .board-card')].some((c) => c.innerText.includes(t)), title)
+const waitForCard = (title: string, shown: boolean): Promise<unknown> =>
+  browser.waitUntil(async () => (await cardShown(title)) === shown, { timeoutMsg: `"${title}" should ${shown ? '' : 'not '}be on the board` })
+const cardCount = (): Promise<number> => browser.execute(() => document.querySelectorAll('.workspace-leaf.mod-active .board-card').length)
+
 /** The list as shown: "icon name count". */
 const listed = (): Promise<string[]> =>
   browser.execute(() =>
@@ -152,6 +159,47 @@ describe('Places', function () {
     await browser.executeObsidian(({ plugins }) => {
       plugins.zyxPlot.prefs.boardNoteView = 'tab'
     })
+  })
+
+  it('filters the board by place', async function () {
+    await command('toggle-filters')
+    await browser.$(`${ACTIVE} .board-filter-bar`).waitForExist()
+    await clickText(`${ACTIVE} .filter-select-btn`, 'Place: All ▾')
+    const options = await browser.execute(() => [...document.querySelectorAll('.workspace-leaf.mod-active .filter-popover-list .filter-check')].map((c) => c.textContent))
+    expect(options).toEqual(['📍 Borgo Pass', '📍 The Castle', 'No place'])
+
+    // The list floats over the board, inside the tab.
+    const list = await browser.execute(() => {
+      const leaf = document.querySelector('.workspace-leaf.mod-active')!
+      const pop = leaf.querySelector('.filter-popover')!.getBoundingClientRect()
+      const bar = leaf.querySelector('.board-filter-bar')!.getBoundingClientRect()
+      return { floats: pop.bottom > bar.bottom, inside: pop.right <= bar.right && pop.left >= bar.left }
+    })
+    expect(list).toEqual({ floats: true, inside: true })
+
+    // Another card near the top: the board draws only the cards on screen.
+    const other = await browser.execute(
+      (t) => [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .board-card')].map((c) => c.innerText.trim()).find((x) => x && !x.includes(t))!.split('\n').at(-1)!,
+      CARD
+    )
+
+    // Only the cards with no place.
+    await clickText(`${ACTIVE} .filter-check`, '📍 The Castle')
+    await waitForCard(CARD, false)
+    expect(await cardShown(other)).toBe(true)
+
+    // Only the cards in one place.
+    await clickText(`${ACTIVE} .filter-popover-actions button`, 'Clear')
+    await browser.waitUntil(async () => (await cardCount()) === 0, { timeoutMsg: 'Clear left cards on the board' })
+    await clickText(`${ACTIVE} .filter-check`, '📍 The Castle')
+    await waitForCard(CARD, true)
+    expect(await cardCount()).toBe(1)
+    if (SHOTS) await browser.saveScreenshot(`${SHOTS}/place-filter.png`)
+
+    await clickText(`${ACTIVE} .board-filter-bar .chip`, 'Clear filters ✕')
+    await waitForCard(other, true)
+    await waitForCard(CARD, true)
+    await command('toggle-filters')
   })
 
   it('takes the place off again', async function () {

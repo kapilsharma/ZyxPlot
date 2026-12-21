@@ -1,8 +1,9 @@
-import type { Board, Card, Character, ColumnGroup, Note, Project, TimelineUnit } from '@shared/types'
+import type { Board, Card, Character, ColumnGroup, Note, Place, Project, TimelineUnit } from '@shared/types'
 import { timelineLevelLabels } from '@shared/project'
 import { isCalendarRow, isPlotRow } from '@shared/types'
 import { buildColumnTree, orderedLeaves } from '@shared/columns'
 import { normalizeProgress } from '@shared/cardProgress'
+import { placeOf } from '@shared/places'
 import { withRowGroup } from '@shared/pool'
 import {
   MANUSCRIPT_ROW_ID,
@@ -219,6 +220,24 @@ export function withCardFilters(
     cards: board.cards.filter((c) => {
       const keys = cardFilterKeys(byUid.get(c.noteUid), statusIds)
       return !statusFilter.has(keys.status) && !progressFilter.has(keys.progress)
+    })
+  }
+}
+
+/**
+ * The board minus the cards whose place is filtered out (Zyx Plot #115). A place
+ * that no longer exists counts as none. Manuscript cards have no place, so they
+ * always stay. Returns the same board object when nothing is filtered.
+ */
+export function withPlaceFilter(board: Board, notes: Note[], places: Place[], placeFilter: Set<string>): Board {
+  if (placeFilter.size === 0) return board
+  const byUid = new Map(notes.map((n) => [n.uid, n]))
+  return {
+    ...board,
+    cards: board.cards.filter((c) => {
+      if (isManuscriptCard(c)) return true
+      const place = placeOf(byUid.get(c.noteUid), places)
+      return !placeFilter.has(place?.known ? place.id : FILTER_NONE)
     })
   }
 }

@@ -23,6 +23,7 @@ import {
   reorderRowMember,
   rowWindow,
   withCardFilters,
+  withPlaceFilter,
   withFilters,
   type BoardLayout,
   type PlacedCard,
@@ -429,13 +430,14 @@ export class BoardGrid {
   private effectiveBoard(): Board {
     const { board, notes } = this.data!
     const statusIds = new Set(this.host.statuses().map((s) => s.id))
-    const filtered = withCardFilters(
+    const byStatus = withCardFilters(
       withFilters(board, this.ui.rowFilter, this.ui.colFilter),
       notes,
       statusIds,
       this.ui.statusFilter,
       this.ui.progressFilter
     )
+    const filtered = withPlaceFilter(byStatus, notes, this.host.places(), this.ui.placeFilter)
     const p = this.preview
     // #60: calendar rows hidden on this board (a Zyx Plot setting, not in board.json).
     const shown = this.host.hideCalendarRows(board.id) ? withCalendarRowsHidden(filtered, this.data!.characters) : filtered
@@ -465,6 +467,8 @@ export class BoardGrid {
       this.ui.statusFilter,
       this.ui.progressFilter,
       this.host.statuses().map((s) => s.id).join('\n'),
+      this.ui.placeFilter,
+      this.host.places().map((p) => p.id).join('\n'),
       this.host.hideCalendarRows(d.board.id),
       this.showDates()
     ]
