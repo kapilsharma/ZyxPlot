@@ -1737,6 +1737,21 @@
   overflow: auto;
   min-height: 0;
 }
+/* Places (#115): a narrow form keeps its labels whole; the count reads on the selected row. */
+.zyx-plot .places-layout .setting-item-info {
+  min-width: 56px;
+}
+.zyx-plot .places-layout .setting-item-control,
+.zyx-plot .places-layout .zyx-place-name {
+  min-width: 0;
+}
+.zyx-plot .places-layout .entity-row.active .small {
+  color: inherit;
+}
+.zyx-plot .zyx-place-problem {
+  color: var(--text-error);
+  font-size: 13px;
+}
 .zyx-plot .entity-form h3 {
   margin-top: 0;
 }

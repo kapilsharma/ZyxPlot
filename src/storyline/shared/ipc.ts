@@ -16,6 +16,7 @@ import type {
   ColumnGroup,
   ManuscriptCellRef,
   Note,
+  Place,
   Problem,
   Project,
   TimelineUnit,
@@ -36,8 +37,9 @@ import type { MarkdownExportOptions } from './exportMarkdown'
 /**
  * Entities whose markdown body the dedicated editor can edit (notes use
  * getNote/saveNote). A `colgroup`'s body is the note of that tier (Issue #104).
+ * A `place`'s body is its description (Zyx Plot #115); it belongs to no board.
  */
-export type EntityBodyKind = 'character' | 'timeline' | 'colgroup'
+export type EntityBodyKind = 'character' | 'timeline' | 'colgroup' | 'place'
 
 /**
  * A board and the entities it owns. Since v2 (schemaVersion 2), characters,
@@ -87,6 +89,8 @@ export interface ProjectSnapshot {
    * board's `views` is this same list.
    */
   views: View[]
+  /** The project's places (Zyx Plot #115), in id order. */
+  places: Place[]
   boards: BoardData[]
 }
 
@@ -187,6 +191,12 @@ export interface AppApi {
     parentId: string,
     childIds: string[]
   ): Promise<SnapshotReply>
+
+  // ── Places (the project's, Zyx Plot #115) ──
+  /** Create (empty `id`) or update a place. Rejects a name another place has. */
+  savePlace(root: string, place: Place): Promise<SnapshotReply>
+  /** Takes the place off every card, then moves its note to the trash. The cards stay. */
+  deletePlace(root: string, id: string): Promise<SnapshotReply>
 
   // ── Timeline units (per board) ──
   saveTimelineUnit(root: string, boardId: string, unit: TimelineUnit): Promise<SnapshotReply>

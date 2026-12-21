@@ -73,6 +73,7 @@ const snapshot = (boards: BoardData[], project: Partial<Project> = {}): ProjectS
     },
     characters,
     views,
+    places: [],
     boards: boards.map((bd) => ({ ...bd, characters, views }))
   }
 }

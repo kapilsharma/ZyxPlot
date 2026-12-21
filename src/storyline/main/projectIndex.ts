@@ -141,6 +141,7 @@ function changePath(root: string, change: ProjectChange): string {
   // The pool and the trees are the project's (schema 5).
   if (kind === 'character') return join(root, 'characters', `${id}.md`)
   if (kind === 'view') return join(root, 'views', `${id}.json`)
+  if (kind === 'place') return join(root, 'places', `${id}.md`)
   const board = join(root, 'boards', boardId ?? '')
   if (kind === 'board') return join(board, 'board.json')
   const folder = { timeline: 'timeline', colgroup: 'colgroups', note: 'notes' }[kind]
@@ -152,6 +153,7 @@ function held(snapshot: ProjectSnapshot, change: ProjectChange): boolean {
   if (change.kind === 'project') return true
   if (change.kind === 'character') return snapshot.characters.some((c) => c.id === change.id)
   if (change.kind === 'view') return snapshot.views.some((v) => v.id === change.id)
+  if (change.kind === 'place') return snapshot.places.some((p) => p.id === change.id)
   const bd = snapshot.boards.find((b) => b.board.id === change.boardId)
   if (!bd) return false
   const list = {

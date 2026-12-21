@@ -161,7 +161,7 @@ describe('Tutorial', function () {
       expect(await readVaultFile('Thettana/project.json')).not.toBeNull()
       expect(await readVaultFile('Thettana.zyxp')).not.toBeNull()
       const tabs = await browser.execute(() => [...document.querySelectorAll('.workspace-leaf.mod-active nav.tabs .tab')].map((e) => e.textContent))
-      expect(tabs).toEqual(['Boards', 'Characters', 'Family', 'Chapters', 'Settings'])
+      expect(tabs).toEqual(['Boards', 'Characters', 'Family', 'Places', 'Chapters', 'Settings'])
     })
   })
 

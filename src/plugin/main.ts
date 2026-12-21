@@ -22,6 +22,7 @@ import { NoteOpener } from './notes'
 import { Forms } from './forms'
 import { BOARD_VIEW, BoardView } from './board/boardView'
 import { CHARACTERS_VIEW, CharactersView } from './views/charactersView'
+import { PLACES_VIEW, PlacesView } from './views/placesView'
 import { TIMELINE_VIEW, TimelineView } from './views/timelineView'
 import { FAMILY_VIEW, FamilyView } from './views/familyView'
 import { ProjectSettingsModal } from './views/projectSettings'
@@ -77,6 +78,7 @@ export default class ZyxPlotPlugin extends Plugin {
 
     this.registerView(BOARD_VIEW, (leaf) => new BoardView(leaf, this))
     this.registerView(CHARACTERS_VIEW, (leaf) => new CharactersView(leaf, this))
+    this.registerView(PLACES_VIEW, (leaf) => new PlacesView(leaf, this))
     this.registerView(TIMELINE_VIEW, (leaf) => new TimelineView(leaf, this))
     this.registerView(FAMILY_VIEW, (leaf) => new FamilyView(leaf, this))
     this.links = new ProjectLinks(this)
@@ -329,7 +331,7 @@ export default class ZyxPlotPlugin extends Plugin {
     }
     const next = this.store ? moved(this.store.root) : null
     if (next === null) return
-    for (const type of [BOARD_VIEW, CHARACTERS_VIEW, TIMELINE_VIEW, FAMILY_VIEW]) {
+    for (const type of [BOARD_VIEW, CHARACTERS_VIEW, PLACES_VIEW, TIMELINE_VIEW, FAMILY_VIEW]) {
       for (const leaf of this.app.workspace.getLeavesOfType(type)) {
         const view = leaf.view as unknown as { root?: string | null; getState(): Record<string, unknown> }
         const root = typeof view.root === 'string' ? moved(view.root) : null
@@ -400,6 +402,7 @@ export default class ZyxPlotPlugin extends Plugin {
     this.addCommand({ id: 'copy-project-link', name: 'Copy link to the open project', callback: withProject((root) => void this.links.copyUri(root)) })
     this.addCommand({ id: 'show-board', name: 'Show board', callback: withProject((root) => void this.openView(BOARD_VIEW, root)) })
     this.addCommand({ id: 'show-characters', name: 'Show rows (characters)', callback: withProject((root) => void this.openView(CHARACTERS_VIEW, root)) })
+    this.addCommand({ id: 'show-places', name: 'Show places', callback: withProject((root) => void this.openView(PLACES_VIEW, root)) })
     this.addCommand({ id: 'show-timeline', name: 'Show timeline (columns)', callback: withProject((root) => void this.openView(TIMELINE_VIEW, root)) })
     this.addCommand({ id: 'show-family', name: 'Show family tree', callback: withProject((root) => void this.openView(FAMILY_VIEW, root)) })
     // New tab, popup or side tab, without going to Settings (#9, #47). No default
@@ -570,8 +573,8 @@ export default class ZyxPlotPlugin extends Plugin {
       }
       // A folder under boards/ changing can add or remove many entities at once:
       // report it as its board going away, so the store reloads in full (StoryLine's folderBoard rule).
-      // So does the project's characters or trees folder as a whole (schema 5).
-      if (rel === 'characters' || rel === 'views') {
+      // So does the project's characters, trees or places folder as a whole.
+      if (rel === 'characters' || rel === 'views' || rel === 'places') {
         noteExternalChange()
         store.externalChange({ kind: 'board', id: '*', boardId: '*', type: 'unlink' })
         return

@@ -15,6 +15,7 @@ const sep = '/'
  *   project.json
  *   characters/<file>.md                   ← the project's pool of rows
  *   views/<file>.json                      ← family trees
+ *   places/<file>.md                       ← where cards happen (Zyx Plot #115)
  *   boards/<id>/board.json
  *   boards/<id>/{timeline,colgroups,notes}/<file>.md
  */
@@ -25,6 +26,7 @@ export function classify(rel: string, type: ChangeType): ProjectChange | null {
   if (parts.length === 2) {
     const [sub, file] = parts
     if (sub === 'characters' && file.endsWith('.md')) return { kind: 'character', id: basename(file, '.md'), type }
+    if (sub === 'places' && file.endsWith('.md')) return { kind: 'place', id: basename(file, '.md'), type }
     if (sub === 'views' && file.endsWith('.json')) return { kind: 'view', id: basename(file, '.json'), type }
   }
   // Everything else lives under boards/<boardId>/…
@@ -50,7 +52,7 @@ export function classify(rel: string, type: ChangeType): ProjectChange | null {
 }
 
 /** Project-level folders of entities (schema 5). */
-const PROJECT_FOLDERS = new Set(['characters', 'views'])
+const PROJECT_FOLDERS = new Set(['characters', 'views', 'places'])
 
 /** Dot-folders (`.git`, `.zn-story-line-backup-*`, …) are never project content. */
 export const hidden = (rel: string): boolean => rel.split(sep).some((seg) => seg.startsWith('.') && seg.length > 1)

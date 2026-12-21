@@ -18,10 +18,11 @@ import { noteDateNotices } from '../core/boardDates'
 
 /**
  * Vault path of a note or entity file inside a project. Characters are the
- * project's since schema 5 (#83): `boardId` is not part of their path.
+ * project's since schema 5 (#83), and so are places (#115): `boardId` is not part of their path.
  */
 export function entityPath(root: string, boardId: string, kind: 'note' | EntityBodyKind, id: string): string {
   if (kind === 'character') return normalizePath(join(root, 'characters', `${id}.md`))
+  if (kind === 'place') return normalizePath(join(root, 'places', `${id}.md`))
   const folder = kind === 'note' ? 'notes' : kind === 'timeline' ? 'timeline' : 'colgroups'
   return normalizePath(join(root, 'boards', boardId, folder, `${id}.md`))
 }
@@ -463,7 +464,9 @@ class EntityPopup extends Modal {
         ? data?.characters.find((c) => c.id === id)?.name
         : kind === 'timeline'
           ? data?.timeline.find((t) => t.id === id)?.label
-          : data?.colGroups.find((g) => g.id === id)?.label
+          : kind === 'place'
+            ? store.snapshot?.places.find((p) => p.id === id)?.name
+            : data?.colGroups.find((g) => g.id === id)?.label
     this.setTitle(label ?? id)
     const path = entityPath(store.root, boardId, kind, id)
     new Setting(this.contentEl).addButton((b) =>
