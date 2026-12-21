@@ -2,16 +2,18 @@ import { App, FuzzySuggestModal, Modal, Setting, TFolder, normalizePath } from '
 
 /**
  * Finding and choosing projects in the vault. A project is any folder holding
- * a `project.json` (StoryLine's rule); the vault root itself can be one.
+ * a `project.json` (StoryLine's rule) that isn't another program's (#129); the
+ * vault root itself can be one.
  */
 
 /** Roots (vault-relative folder paths, `''` = vault root) of every project in the vault. */
-export function findProjectRoots(app: App): string[] {
+export function findProjectRoots(app: App, isForeign: (root: string) => boolean): string[] {
   return app.vault
     .getFiles()
     .filter((f) => f.name === 'project.json')
     .map((f) => f.parent?.path ?? '')
     .map((root) => (root === '/' ? '' : root))
+    .filter((root) => !isForeign(root))
     .sort((a, b) => a.localeCompare(b))
 }
 

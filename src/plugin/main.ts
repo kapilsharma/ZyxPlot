@@ -11,7 +11,8 @@ import { basename, dirname, normalize } from '@main/data/paths'
 import { setDocumentSink } from '@main/electronShim'
 import { disposeIpc, noteExternalChange, registerIpc } from '@main/ipc'
 import { setApiHost } from '../storyline/preload'
-import { readSchemaVersion } from '../core/project'
+import { readSchemaVersion, refuseForeign } from '../core/project'
+import { ForeignProjects } from './foreignProjects'
 import { CALENDARS_FILE } from '../core/calendars'
 import { SCHEMA_VERSION } from '@shared/types'
 import { createVaultIo } from './vaultIo'
@@ -46,6 +47,8 @@ export default class ZyxPlotPlugin extends Plugin {
   forms!: Forms
   /** `.zyxp` link files and `obsidian://zyxplot` links (#28). */
   links!: ProjectLinks
+  /** `project.json` files that belong to other programs (#129). */
+  foreign!: ForeignProjects
   /** The open project (one at a time, as in StoryLine). */
   store: ProjectStore | null = null
   private opening: Promise<ProjectStore | null> | null = null
@@ -81,10 +84,12 @@ export default class ZyxPlotPlugin extends Plugin {
     this.registerView(PLACES_VIEW, (leaf) => new PlacesView(leaf, this))
     this.registerView(TIMELINE_VIEW, (leaf) => new TimelineView(leaf, this))
     this.registerView(FAMILY_VIEW, (leaf) => new FamilyView(leaf, this))
+    this.foreign = new ForeignProjects(this.app)
+    this.foreign.register(this)
     this.links = new ProjectLinks(this)
     this.links.register()
     this.addSettingTab(new ZyxSettingTab(this.app, this))
-    this.addRibbonIcon('layout-grid', 'Zyx Plot: open project', () => this.pickAndOpen())
+    this.addRibbonIcon('layout-grid', 'Zyx Plot: open project', () => void this.pickAndOpen())
     this.registerCommands()
     this.registerLiveReload()
     this.registerEscapeToClose()
@@ -92,12 +97,12 @@ export default class ZyxPlotPlugin extends Plugin {
     // Pictures pasted or dropped into a project note go to the board's assets (#4).
     this.registerEvent(
       this.app.workspace.on('editor-paste', (evt, editor, info) =>
-        handleEditorFiles(this.app, evt, evt.clipboardData?.files, editor, info, true)
+        handleEditorFiles(this.app, evt, evt.clipboardData?.files, editor, info, true, this.foreign)
       )
     )
     this.registerEvent(
       this.app.workspace.on('editor-drop', (evt, editor, info) =>
-        handleEditorFiles(this.app, evt, evt.dataTransfer?.files, editor, info, false)
+        handleEditorFiles(this.app, evt, evt.dataTransfer?.files, editor, info, false, this.foreign)
       )
     )
 
@@ -106,6 +111,7 @@ export default class ZyxPlotPlugin extends Plugin {
       this.app.workspace.on('file-menu', (menu, file) => {
         if (file instanceof TFile && file.name === 'project.json') {
           const root = file.parent && !file.parent.isRoot() ? file.parent.path : ''
+          if (this.foreign.has(root)) return
           menu.addItem((item) => item.setTitle('Open as Zyx Plot project').setIcon('layout-grid').onClick(() => this.open(root)))
           return
         }
@@ -116,7 +122,7 @@ export default class ZyxPlotPlugin extends Plugin {
         }
         if (!(file instanceof TFolder)) return
         const root = file.isRoot() ? '' : file.path
-        const hasProject = file.children.some((c) => c.name === 'project.json')
+        const hasProject = file.children.some((c) => c.name === 'project.json') && !this.foreign.has(root)
         menu.addItem((item) =>
           hasProject
             ? item.setTitle('Open as Zyx Plot project').setIcon('layout-grid').onClick(() => this.open(root))
@@ -172,6 +178,7 @@ export default class ZyxPlotPlugin extends Plugin {
     this.opening = (async () => {
       try {
         if (!(await isProject(root))) throw new Error(`"${rootLabel(root)}" is not a Zyx Plot project (no project.json).`)
+        await refuseForeign(root)
         const version = await readSchemaVersion(root)
         // An older format is upgraded only when the author says so (#82): after it,
         // Zyx Plot 1.x opens the project read-only.
@@ -204,8 +211,9 @@ export default class ZyxPlotPlugin extends Plugin {
     if (problem) new Notice(`${problem} Showing Gregorian years only until it is fixed.`, 10000)
   }
 
-  private pickAndOpen(): void {
-    const roots = findProjectRoots(this.app)
+  private async pickAndOpen(): Promise<void> {
+    await this.foreign.refresh()
+    const roots = findProjectRoots(this.app, (root) => this.foreign.has(root))
     if (roots.length === 0) {
       void this.openWelcome()
       return
@@ -246,7 +254,12 @@ export default class ZyxPlotPlugin extends Plugin {
   async create(root: string): Promise<void> {
     try {
       if (await isProject(root)) {
-        new Notice(`"${rootLabel(root)}" already holds a project.`)
+        await this.foreign.refresh()
+        new Notice(
+          this.foreign.has(root)
+            ? `"${rootLabel(root)}" already has a project.json from another program. Choose another name.`
+            : `"${rootLabel(root)}" already holds a project.`
+        )
         return
       }
       await createProject(root)
@@ -380,7 +393,7 @@ export default class ZyxPlotPlugin extends Plugin {
   // ── Commands ─────────────────────────────────────────────────────────────
 
   private registerCommands(): void {
-    this.addCommand({ id: 'open-project', name: 'Open project', callback: () => this.pickAndOpen() })
+    this.addCommand({ id: 'open-project', name: 'Open project', callback: () => void this.pickAndOpen() })
     this.addCommand({
       id: 'create-project',
       name: 'Create project…',
@@ -389,7 +402,7 @@ export default class ZyxPlotPlugin extends Plugin {
     this.addCommand({ id: 'create-example-project', name: 'Create example project…', callback: () => this.pickCreateExample() })
     const withProject = (fn: (root: string) => void) => () => {
       if (!this.store) {
-        this.pickAndOpen()
+        void this.pickAndOpen()
         return
       }
       fn(this.store.root)

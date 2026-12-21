@@ -18,13 +18,16 @@ export function handleEditorFiles(
   files: FileList | null | undefined,
   editor: Editor,
   info: MarkdownView | MarkdownFileInfo,
-  pasted: boolean
+  pasted: boolean,
+  foreign?: { has(root: string): boolean }
 ): void {
   if (evt.defaultPrevented || !files || files.length === 0) return
   const path = info.file?.path
   const board = path ? boardOfPath(path) : null
   if (!board) return
   if (!app.vault.getFileByPath(normalizePath(join(board.root, 'project.json')))) return
+  // Another program's project (#129).
+  if (foreign?.has(board.root)) return
   const list = Array.from(files)
   // All or nothing: with a file StoryLine doesn't take in the mix, Obsidian handles them all.
   if (!list.every((f) => isAllowedAsset(f.name))) return
