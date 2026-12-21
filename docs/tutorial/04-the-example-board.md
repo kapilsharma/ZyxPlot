@@ -23,7 +23,7 @@ Your first cards are there too, in the same places: *She first find the issue, s
 
 **Row groups.** Kenera is under **Family**; Senkor and Vaeli under **Researchers**; Korvaan and Olwen Drask under **Others**. A character's group is set in their form (**Group**), and each board keeps its own groups. Click a group's name to fold it; **⊟** in the toolbar folds or opens them all.
 
-**The Manuscript row.** Along the top, **📖 Manuscript** holds one card per short: the text itself, not what happens in it. Its cards show where each short stands: ✅ the published ones, 🚩 *Warning* (stuck, at 50%), 🌓 *The Leak* (a draft at 10%). An empty cell offers **+ Write**.
+**The Manuscript row.** Along the top, **📖 Manuscript** holds one card per short: about the text, not what happens in it. A card is for quick notes on the text and a link to where it is written; Zyx Plot plans stories, so write the book itself in the tool you like. Its cards show where each short stands: ✅ the published ones, 🚩 *Warning* (stuck, at 50%), 🌓 *The Leak* (a draft at 10%). An empty cell offers **+ Write**.
 
 To give your own project one: **Settings → Manuscript row** and pick the level the text is written at, **Short**. **👀** in the toolbar hides it on a board.
 
