@@ -32,7 +32,7 @@ Read the reading guide before answering questions about a project. Where it says
 
 ## 3. What is different inside Obsidian
 
-- **Notes are ordinary Obsidian notes.** Card notes (`notes/*.md`), characters, timeline units and column groups are Markdown files in the vault, so Obsidian search, backlinks, the graph and other plugins see them. `[[wiki-links]]` in their bodies are normal Obsidian links. To link to a place on the board rather than to a note file, use the project's link file with `#` parts: `[[Thettana.zyxp#<board>#card:<note title>#<heading>]]` (`chapter:<column or group label>`, `character:<name>`; ids work in place of names). Clicking it opens the board at that card. In Zyx Plot, right-click → **Copy path** writes these links.
+- **Notes are ordinary Obsidian notes.** Card notes (`notes/*.md`), characters, places, timeline units and column groups are Markdown files in the vault, so Obsidian search, backlinks, the graph and other plugins see them. `[[wiki-links]]` in their bodies are normal Obsidian links. To link to a place on the board rather than to a note file, use the project's link file with `#` parts: `[[Thettana.zyxp#<board>#card:<note title>#<heading>]]` (`chapter:<column or group label>`, `character:<name>`; ids work in place of names). Clicking it opens the board at that card. In Zyx Plot, right-click → **Copy path** writes these links.
 - **Card hover text and tags** are edited in Obsidian's Properties panel: `hover:` and `tags:` in the note's frontmatter.
 - **Edits on disk show up live.** Zyx Plot listens to vault changes and reloads the board, so your file edits appear while Obsidian is open. The author should not edit the same card in Obsidian at the same time.
 - **Plugin settings are not part of the project.** They live in `.obsidian/plugins/zyx-plot/data.json` (card size, image cards, progress colours, family-tree sizes). Don't edit them unless asked. Per-project settings are in `project.json`.
@@ -40,7 +40,7 @@ Read the reading guide before answering questions about a project. Where it says
 
 ## 4. Frontmatter Obsidian users add
 
-Obsidian users often add their own properties (`aliases`, `cssclasses`, or made-up keys). Zyx Plot keeps them on every kind of file: notes, column groups, characters and timeline units. Leave them in place. They are kept, but it doesn't show them on the board, so put anything the author should see on the board in the known fields or the body.
+Obsidian users often add their own properties (`aliases`, `cssclasses`, or made-up keys). Zyx Plot keeps them on every kind of file: notes, column groups, characters, places and timeline units. Leave them in place. They are kept, but it doesn't show them on the board, so put anything the author should see on the board in the known fields or the body.
 
 ## 5. Helping the author in Obsidian
 

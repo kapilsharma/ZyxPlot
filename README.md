@@ -48,6 +48,12 @@ Keep the board short and high level, and put the details in the note. Because ca
 - Keep notes about the character next to the form.
 - Characters belong to the project, so one character can be a row on several boards (books of a series, say) without being typed twice. Each board picks its own rows: **Add to this board** and **Remove from this board** (allowed once the row has no cards there). A row's group is set per board. **Delete everywhere** removes a character from the whole project, and **Merge into…** folds a duplicate into the character you keep.
 
+### Places
+
+- Add the places of your story in the **Places** tab, each with an icon and its own note. Every board shares them.
+- Right-click a card → **Place…** to say where it happens. The card shows the place's icon.
+- Filter the board by place to see only what happens there, or the cards that have no place yet.
+
 ### Family tree
 
 ![A family tree drawn from character properties](./images/04-family-tree.png)
@@ -76,7 +82,7 @@ Each project has its own settings (above): column levels, row labels, card statu
 
 ## Status
 
-**Early but working (version 2).** Boards, cards, filters, presets, revision mode, the Manuscript and plot rows, Characters, Chapters, family trees, Markdown export and spreadsheet export (Excel and CSV) all work. It has not yet had much real-world use, so keep a backup of projects you care about.
+**Early but working (version 2).** Boards, cards, filters, presets, revision mode, the Manuscript and plot rows, Characters, Places, Chapters, family trees, Markdown export and spreadsheet export (Excel and CSV) all work. It has not yet had much real-world use, so keep a backup of projects you care about.
 
 ### Good to know
 - **Notes are ordinary Obsidian notes:** search, backlinks, graph and other plugins work on them.

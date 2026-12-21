@@ -7,6 +7,8 @@ hover: |-
 boards:
   - thettana
 created: 2026-12-18
+places:
+  - home
 ---
 # Main change
 - Establish `Aeri` is a dragon, and a researcher

@@ -1,6 +1,6 @@
 # 8. Export, phone and AI
 
-[← Links and notes](07-links-and-notes.md) · [Tutorial home](HOME.md)
+[← Links and notes](07-links-and-notes.md) · [Tutorial home](HOME.md) · Next: [Places →](09-places.md)
 
 ## Export a board
 
@@ -45,10 +45,4 @@ https://raw.githubusercontent.com/kapilsharma/ZyxPlot/main/llms.txt
 
 The guide explains the files, how to read the plot, and which small edits are safe. Before an assistant changes your files, make a copy of the project folder, or use a vault that is backed up.
 
-## What next
-
-- Start your own story: **Zyx Plot: Create project…**, or right-click a folder → **New Zyx Plot project here…**.
-- Keep [the tools](tools.md) at hand: every button, menu and command.
-- Found a problem or have an idea? Open an [issue on GitHub](https://github.com/kapilsharma/ZyxPlot/issues).
-
-[← Links and notes](07-links-and-notes.md) · [Tutorial home](HOME.md)
+[← Links and notes](07-links-and-notes.md) · [Tutorial home](HOME.md) · Next: [Places →](09-places.md)

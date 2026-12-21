@@ -55,6 +55,7 @@ row** to get each character's arc.
 <project>/
   project.json                     ← project settings, list of boards, tree order
   characters/<characterId>.md      ← every row of every board (frontmatter + note body)
+  places/<placeId>.md              ← where cards happen, shared by every board (optional)
   views/<viewId>.json              ← family-tree layouts (rarely plot-relevant)
   assets/                          ← images referenced from any Markdown file
   boards/
@@ -269,6 +270,7 @@ takes the same route in the opposite direction.
 | `status` | Id of a card status (§8). Absent = no status. |
 | `hover` | Hover text: a short plain-text reminder shown when the mouse rests on the card (line breaks kept). Absent = none. A quick summary of the scene when present. |
 | `image` | Makes the card an **image card**: `assets/<file>`, a picture in the board's `assets/` folder (png, jpg, gif, webp, svg or avif), drawn on the card. Absent = an ordinary text card. Anything that is not an `assets/<file>` path is ignored. |
+| `places` | Where the card happens: a list holding **one** place id (§7a), from Zyx Plot 2.5.0. Absent = no place. If a list has several, the app uses the first and keeps the rest. Not used on Manuscript-row cards. |
 | `tags` | Free tags, as a list. A single string (`tags: draft`) is read as one tag. |
 | `boards` | Board ids the note belongs to. |
 | `related` | Links to other notes **by filename** (`x.md`), with an optional comment. |
@@ -333,6 +335,30 @@ Character note: who she is, her arc, voice, secrets…
 - The body is the character's note. Empty, or only empty `## Notes` /
   `## Research` headings = no note.
 
+## 7a. Places (`<project>/places/*.md`)
+
+Where cards happen (Zyx Plot 2.5.0 or later). Places belong to the project and are
+shared by every board. A project without places has no `places/` folder.
+
+```markdown
+---
+id: castle-dracula
+type: place
+name: Castle Dracula
+icon: 🏰
+---
+
+What the place is like: layout, mood, who may enter, what is hidden there.
+```
+
+- `name` is unique in the project (ignoring case and extra spaces). `icon` is an
+  optional emoji; without one the app shows 📍. The body is the place's note.
+- A card's note names its place by id: `places:` with one `- castle-dracula` line.
+- An id with no matching file means the place is gone: read it as "no place", and
+  leave the line as it is unless asked.
+- To answer *"what happens in the castle?"*, collect the cards on every board whose
+  note names it, in column order.
+
 ## 8. Card status — how far along each scene is
 
 `project.json` → `cardStatuses` is an ordered list of `{ id, icon, label }`.
@@ -364,7 +390,8 @@ trees; otherwise skip.
 1. Read `project.json`: title, level names, board order, status list.
 2. Read **every** file in the project's `characters/` once.
 3. For each board (in order), read `board.json`, then **every** file in its
-   `timeline/`, `colgroups/` and `notes/`. Index notes by `uid`.
+   `timeline/`, `colgroups/` and `notes/`. Index notes by `uid`. Read `places/`
+   too, if the project has it.
 4. Build the column sequence (§5) and the row list: the board's `members`,
    ordered by `rowOrder`, then grouped by the board's `rowGroups` in
    `rowGroupOrder`.
@@ -413,7 +440,7 @@ to **not edit the same card in the app at the same time** — or close the app.
 - Change or duplicate a note's `uid`, or a card's `noteUid`, unless you are
   creating a new card.
 - Rename a file. Cards are safe (they use `uid`), but `[[wiki-links]]`,
-  `related:`, `rowId`, `parent`, `father`/`mother`/`spouse`, `members`,
+  `related:`, `rowId`, `parent`, `father`/`mother`/`spouse`, `places`, `members`,
   `rowOrder`, and presets all use ids or filenames and will break.
 - Touch `.zn-story-line-backup-*` folders, or change `schemaVersion`.
 - Put a card on a column group id — only timeline unit ids are valid columns.
@@ -424,6 +451,8 @@ to **not edit the same card in the app at the same time** — or close the app.
 |---|---|
 | Rewrite a scene / card text | Note's body, and/or `title` (keep it one short line — it is the card). |
 | Set a scene's progress | Note's `status:` to an id from §8. Remove the line for "no status". |
+| Set where a card happens | Note's `places:`, a list with one id from `places/`. Remove the key for no place. |
+| Add a place | New `<project>/places/<slug-of-name>.md` with `id` (= filename stem), `type: place`, `name`, optional `icon`. The name must not be in use already. |
 | Add a quick reminder to a card | Note's `hover:` — a sentence or two of plain text. Remove the line for none. |
 | Turn a card into an image card | Put the picture in the project's `assets/` folder and set the note's `image: assets/<file>`. Remove the line to make it a text card again. |
 | Move a card | In `board.json`, change its `rowId` and/or `colStart`/`colEnd`. `colStart` must not come after `colEnd` in the column sequence; `rowId` must be in `members`. |

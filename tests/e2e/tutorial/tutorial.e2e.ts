@@ -2,7 +2,7 @@ import { browser, expect } from '@wdio/globals'
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
-import { ACTIVE, afterOwnWrite, clickText, command, freshStart, menuItem, readVaultFile, rightClick, saveDate, zyxErrors } from '../helpers'
+import { ACTIVE, afterOwnWrite, clickButton, clickText, command, contextMenu, freshStart, menuItem, readVaultFile, rightClick, saveDate, zyxErrors } from '../helpers'
 
 /**
  * The tutorial (docs/tutorial/, #99), step by step, in a throwaway vault. Each
@@ -324,6 +324,70 @@ describe('Tutorial', function () {
       await browser.$('.modal-container').waitForDisplayed()
       await shot('08-export')
       await browser.keys('Escape')
+      await browser.$('.modal-container').waitForExist({ reverse: true })
+    })
+  })
+
+  describe('9. Places', function () {
+    const NOTES = 'Zyx Stories/boards/thettana/notes'
+    const placed = (note: string, id: string): Promise<unknown> =>
+      browser.waitUntil(async () => (await readVaultFile(`${NOTES}/${note}.md`))?.includes(`places:\n  - ${id}`) ?? false, { timeoutMsg: `${note} is not in ${id}` })
+    const titles = (): Promise<string[]> =>
+      browser.execute(() =>
+        [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .board-card')].filter((c) => c.querySelector('.card-place-icon')).map((c) => c.innerText.replace(/\s+/g, ' '))
+      )
+
+    it('the example has five places', async function () {
+      await clickText(`${ACTIVE} nav.tabs .tab`, 'Places')
+      await clickText(`${ACTIVE} .places-layout .entity-row span`, "Senkor's office")
+      await browser.waitUntil(async () => (await browser.$(`${ACTIVE} .zyx-place-name`).isExisting()) && (await browser.$(`${ACTIVE} .zyx-place-name`).getValue()) === "Senkor's office")
+      expect(await browser.$$(`${ACTIVE} .places-layout .entity-row`).length).toBe(5)
+      await shot('09-places')
+    })
+
+    it('Place… on Senkor’s card', async function () {
+      await clickText(`${ACTIVE} nav.tabs .tab`, 'Boards')
+      await clickText(`${ACTIVE} .board-tab`, 'Thettana')
+      await browser.$(`${ACTIVE} .board-card`).waitForExist()
+      await contextMenu('.board-card', 'Asked to review data', 'Place…', "📲 Senkor's office")
+      await placed('asked-to-review-data-of-last-7-years', 'senkor-s-office')
+    })
+
+    it('New place… from a card', async function () {
+      await browser.execute(() => {
+        const board = document.querySelector<HTMLElement>('.workspace-leaf.mod-active .board-scroll')!
+        board.scrollLeft = board.scrollWidth
+      })
+      await contextMenu('.board-card', 'Presentation in council meeting', 'Place…', 'New place…')
+      const name = browser.$('.modal-container .zyx-place-name')
+      await name.waitForDisplayed()
+      await name.setValue('Council hall')
+      // WebDriver can't type every emoji, so set it as a paste would.
+      await browser.execute(() => {
+        const input = document.querySelector<HTMLInputElement>('.modal-container .status-icon-input')!
+        input.value = '🏛️'
+        input.dispatchEvent(new Event('input'))
+      })
+      await clickButton('Create')
+      await browser.$('.modal-container').waitForExist({ reverse: true })
+      await placed('presentation-in-council-meeting', 'council-hall')
+      expect(await readVaultFile('Zyx Stories/places/council-hall.md')).toContain('icon: 🏛️')
+    })
+
+    it('the filter shows what happens in Senkor’s office', async function () {
+      await browser.execute(() => {
+        document.querySelector<HTMLElement>('.workspace-leaf.mod-active .board-scroll')!.scrollLeft = 0
+      })
+      await clickText(`${ACTIVE} .board-toolbar button`, '🔍')
+      await clickText(`${ACTIVE} .filter-select-btn`, 'Place: All ▾')
+      await clickText(`${ACTIVE} .filter-popover-actions button`, 'Clear')
+      await clickText(`${ACTIVE} .filter-check`, "📲 Senkor's office")
+      await browser.waitUntil(async () => (await titles()).length > 0 && (await titles()).every((t) => t.includes('📲')), { timeoutMsg: 'cards of other places are shown' })
+      expect((await titles()).join('|')).toContain('Asked to review data')
+      // The Manuscript row is left alone.
+      expect(await browser.execute(() => document.querySelector('.workspace-leaf.mod-active .board-grid')?.textContent?.includes('Status Report'))).toBe(true)
+      await shot('09b-place-filter')
+      await clickText(`${ACTIVE} .board-filter-bar .chip`, 'Clear filters ✕')
     })
   })
 

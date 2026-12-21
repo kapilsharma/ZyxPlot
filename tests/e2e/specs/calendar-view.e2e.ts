@@ -1,5 +1,5 @@
 import { browser, expect } from '@wdio/globals'
-import { PROJECT, addFrontmatterLines, afterOwnWrite, freshStart, openBoard, readVaultFile, showMenu, toolbar, zyxErrors } from '../helpers'
+import { ACTIVE, PROJECT, addFrontmatterLines, afterOwnWrite, clickText, command, freshStart, openBoard, readVaultFile, showMenu, toolbar, zyxErrors } from '../helpers'
 
 const BOARD = `${PROJECT}/boards/dracula`
 const SHOTS = process.env.E2E_SHOTS
@@ -65,6 +65,30 @@ describe('Calendar view', function () {
     await browser.waitUntil(async () => (await count('.zyx-cal-pinned')) === 0, { timeoutMsg: 'the calendar row stayed' })
     await showMenu('Calendar rows')
     await browser.waitUntil(async () => (await count('.zyx-cal-pinned')) === 1, { timeoutMsg: 'the calendar row did not come back' })
+    await toolbar('Back to the grid')
+  })
+
+  it('filters by place (#115)', async function () {
+    await browser.executeObsidian(async ({ app }, dir) => {
+      await app.vault.adapter.mkdir(dir)
+      await app.vault.adapter.write(`${dir}/train.md`, '---\nid: train\ntype: place\nname: Train\n---\n')
+    }, `${PROJECT}/places`)
+    await addFrontmatterLines(`${BOARD}/notes/leaves-the-west-behind.md`, 'title', 'places:\n  - train')
+    await toolbar('Calendar view')
+    await browser.waitUntil(async () => (await count('.zyx-cal-item')) === 3, { timeoutMsg: 'the dated cards are not on the calendar' })
+    await command('toggle-filters')
+    await clickText(`${ACTIVE} .filter-select-btn`, 'Place: All ▾')
+    await clickText(`${ACTIVE} .filter-check`, '📍 Train')
+    await browser.waitUntil(async () => (await count('.zyx-cal-item')) === 2, { timeoutMsg: 'the card in the place is still shown' })
+    await clickText(`${ACTIVE} .filter-popover-actions button`, 'Clear')
+    await clickText(`${ACTIVE} .filter-check`, '📍 Train')
+    await browser.waitUntil(async () => (await count('.zyx-cal-item')) === 1, { timeoutMsg: 'not only the card in the place is shown' })
+    expect(await browser.$(`${ACTIVE} .zyx-cal-item`).getText()).toContain('Leaves the West behind')
+    // The cards without a date are filtered too.
+    expect(await count('.zyx-cal-tray-label')).toBe(0)
+    await clickText(`${ACTIVE} .board-filter-bar .chip`, 'Clear filters ✕')
+    await browser.waitUntil(async () => (await count('.zyx-cal-item')) === 3, { timeoutMsg: 'the cards did not come back' })
+    await command('toggle-filters')
     await toolbar('Back to the grid')
   })
 
