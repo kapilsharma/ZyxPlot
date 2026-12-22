@@ -20,7 +20,8 @@ export default defineConfig([
     'wdio.conf.mts',
     'wdio.mobile.conf.mts',
     'wdio.tutorial.conf.mts',
-    'wdio.earliest.conf.mts'
+    'wdio.earliest.conf.mts',
+    'wdio.demo.conf.mts'
   ]),
   ...obsidianmd.configs.recommended,
   {

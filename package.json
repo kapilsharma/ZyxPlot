@@ -16,7 +16,8 @@
     "test:watch": "vitest",
     "lint": "eslint . && tsc --noEmit -p tests/e2e/tsconfig.json",
     "example:sync": "node scripts/sync-example.mjs",
-    "tutorial:shots": "npm run build && wdio run ./wdio.tutorial.conf.mts"
+    "tutorial:shots": "npm run build && wdio run ./wdio.tutorial.conf.mts",
+    "demo:video": "npm run build && wdio run ./wdio.demo.conf.mts && node scripts/demo-video.mjs"
   },
   "author": "Kapil Sharma",
   "license": "MIT",
