@@ -34,7 +34,7 @@ export interface ShowContext {
   hasColumnDates: boolean
   /** This board hides the Dates row (a Zyx Plot setting). */
   hideDatesRow: boolean
-  /** The project has places (#115): there is a Place row (#122). Absent = none. */
+  /** A card on this board has a place (#115): there is a Place row (#122). Absent = none. */
   hasPlaces?: boolean
   /** This board hides the Place row (a Zyx Plot setting). */
   hidePlaceRow?: boolean

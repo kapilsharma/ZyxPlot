@@ -26,7 +26,6 @@ Press the board tab **World**:
 
 - **Earth Calendar** and **Visok Calendar** are **calendar rows**. They sit at the top of the board as thin bars, one per period: the **timeline band**. Each bar shows its date, and resting the mouse on it shows it in every calendar.
 - **Plot** is a plot row: what happens in the world, from *Dragons reached Thettana* to *Book 1*.
-- **📍 Places**, at the very top, is empty here: no card on this board has a place yet. Chapter 9 is about places.
 - The columns are the world's history: the arrival, then **Thettana** (the short stories), then **Zoey Nyxx** (the novels).
 
 To make a calendar row in your own project: in a row's form, set **Row type** to **Calendar (periods)**.

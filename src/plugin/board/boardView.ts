@@ -13,6 +13,7 @@ import { moveAfter, moveBefore } from '@renderer/lib/reorder'
 import { boardTabTitle } from './boardTab'
 import {
   addBoardMember,
+  boardHasPlacedCards,
   colGroupLevels,
   columnLevelItems,
   nonMembers,
@@ -678,7 +679,7 @@ export class BoardView extends ItemView {
       board,
       hasColumnDates: anyColumnDated(data.timeline, data.colGroups),
       hideDatesRow: cal.hideDatesRow === true,
-      hasPlaces: snap.places.length > 0,
+      hasPlaces: boardHasPlacedCards(board, data.characters, data.notes, snap.places),
       hidePlaceRow: cal.hidePlaceRow === true,
       hasDependsOn: dependsOnBars(data),
       hideDependsLines: cal.hideDependsLines === true,

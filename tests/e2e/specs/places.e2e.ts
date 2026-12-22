@@ -243,12 +243,11 @@ describe('Places', function () {
     await browser.$(`${ACTIVE} .board-grid.swapped`).waitForExist({ reverse: true })
   })
 
-  it('takes the place off again, leaving the Place row empty', async function () {
+  it('takes the place off again, and the Place row goes: no card on the board has a place', async function () {
     await contextMenu('.board-card', CARD, 'Place…', 'No place')
     await browser.waitUntil(async () => !(await readVaultFile(CARD_NOTE))?.includes('places:'), { timeoutMsg: 'the place is still in the note' })
     await browser.waitUntil(async () => (await iconOf(CARD)) === null, { timeoutMsg: 'the icon is still on the card' })
-    await browser.waitUntil(async () => (await placeCells()).every((c) => c.text === ''), { timeoutMsg: 'the Place row still names a place' })
-    expect(await browser.$(`${ACTIVE} .places-head`).isExisting()).toBe(true)
+    await browser.waitUntil(async () => !(await browser.$(`${ACTIVE} .places-head`).isExisting()), { timeoutMsg: 'the Place row stayed' })
   })
 
   it('opens from its command', async function () {

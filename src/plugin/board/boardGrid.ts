@@ -9,6 +9,7 @@ import { cardImageActions, cardMenuGroups, type CardMenuGroup, type CardMenuPatc
 import { MANUSCRIPT_ROW_ID, cellKey, isManuscriptCard } from '@shared/manuscript'
 import { placeChoices, placeOf, placePatch, sortedPlaces, type PlacePatch } from '@shared/places'
 import {
+  boardHasPlacedCards,
   boardMembers,
   buildBoardLayout,
   columnWindow,
@@ -492,10 +493,14 @@ export class BoardGrid {
     return this.layout
   }
 
-  /** The Place row (#122): the project's places in name order, or null when it has none or this board hides the row. */
+  /**
+   * The Place row (#122): the project's places in name order, or null when no
+   * card on this board has a place, or this board hides the row.
+   */
   private placeRowPlaces(): Place[] | null {
+    const d = this.data!
     const places = this.host.places()
-    return places.length > 0 && this.host.placeRow(this.data!.board.id) ? sortedPlaces(places) : null
+    return this.host.placeRow(d.board.id) && boardHasPlacedCards(d.board, d.characters, d.notes, places) ? sortedPlaces(places) : null
   }
 
   /** The Dates row (#73): shown when a column or group has dates, unless hidden on this board. */

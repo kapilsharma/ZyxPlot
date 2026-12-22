@@ -748,6 +748,19 @@ export interface PlaceRowLayout {
   cells: PlaceRowCell[]
 }
 
+/**
+ * Whether the Place row (Zyx Plot #122) has anything to show on this board: a
+ * card with a place the project has. All the board's cards count, not only those
+ * on screen, so filtering never makes the row come and go. Manuscript cards and
+ * calendar-row bars are left out, as in the row.
+ */
+export function boardHasPlacedCards(board: Board, characters: Character[], notes: Note[], places: Place[]): boolean {
+  if (places.length === 0) return false
+  const byUid = new Map(notes.map((n) => [n.uid, n]))
+  const calendar = new Set(characters.filter(isCalendarRow).map((c) => c.id))
+  return board.cards.some((c) => !isManuscriptCard(c) && !calendar.has(c.rowId) && placeOf(byUid.get(c.noteUid), places)?.known === true)
+}
+
 /** The text of a Place row cell: "🏠 Home, 📚 Library". */
 export function placeRowText(cell: Pick<PlaceRowCell, 'places'>): string {
   return cell.places.map((p) => `${placeIcon(p)} ${p.name}`).join(', ')

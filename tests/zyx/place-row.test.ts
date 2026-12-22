@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Board, Card, Character, ColumnGroup, Note, Place, TimelineUnit } from '@shared/types'
 import { MANUSCRIPT_ROW_ID } from '@shared/types'
 import { sortedPlaces } from '@shared/places'
-import { buildBoardLayout, isBandLine, placeRowText, placeRowTip, type BoardLayout } from '@renderer/components/board/grid-utils'
+import { boardHasPlacedCards, buildBoardLayout, isBandLine, placeRowText, placeRowTip, type BoardLayout } from '@renderer/components/board/grid-utils'
 import { showSections } from '../../src/plugin/board/showMenu'
 import { normalizeCalendarView } from '../../src/plugin/settings'
 
@@ -124,6 +124,23 @@ describe('the Place row', () => {
   it('says who is where in the hover tip', () => {
     const first = layout().placeRow!.cells[0]
     expect(placeRowTip(first)).toBe('🏠 Home: Wakes up (Aeri)\n🏣 Office: Meeting (Bo)')
+  })
+})
+
+describe('which boards have a Place row', () => {
+  const has = (cs: Card[], ps: Place[] = places): boolean => boardHasPlacedCards(board({ cards: cs }), chars, notes, ps)
+
+  it('one with a card in a place, counting cards hidden or filtered out too', () => {
+    expect(has(cards)).toBe(true)
+    expect(boardHasPlacedCards(board({ hiddenRows: ['aeri', 'bo'] }), chars, notes, places)).toBe(true)
+  })
+
+  it('not one whose only places are on calendar bars, manuscript cards or places that are gone', () => {
+    expect(has(cards.filter((c) => ['c4', 'c5', 'c6', 'c7'].includes(c.id)))).toBe(false)
+  })
+
+  it('not one in a project without places', () => {
+    expect(has(cards, [])).toBe(false)
   })
 })
 

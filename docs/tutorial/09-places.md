@@ -41,7 +41,7 @@ Look at the top of the board, under the column names: the **Places** row. Each c
 - A cell is empty when no card in its column has a place.
 - **You can't edit the row.** It is worked out from the cards: to change it, change a card's place.
 - It counts only the cards you see, so hiding a row or filtering changes it too.
-- **👀 → Place row** hides it on this board, and shows it again. The row is there only when the project has places.
+- The row is there only on a board where some card has a place. **👀 → Place row** hides it on that board, and shows it again.
 
 If the place doesn't exist yet, make it from the same menu. Scroll right to the last act:
 
