@@ -3,7 +3,7 @@ import { timelineLevelLabels } from '@shared/project'
 import { isCalendarRow, isPlotRow } from '@shared/types'
 import { buildColumnTree, orderedLeaves } from '@shared/columns'
 import { normalizeProgress } from '@shared/cardProgress'
-import { placeOf } from '@shared/places'
+import { placeIcon, placeOf } from '@shared/places'
 import { withRowGroup } from '@shared/pool'
 import {
   MANUSCRIPT_ROW_ID,
@@ -512,6 +512,8 @@ export type RowLine =
   | { kind: 'manuscript'; index: number }
   /** Zyx Plot #73: the Dates row, each column's dates; line 0, atop the timeline band. */
   | { kind: 'dates'; index: number }
+  /** Zyx Plot #122: the Place row, where each column happens; under the Dates row. */
+  | { kind: 'places'; index: number }
   | { kind: 'groupHeader'; index: number; group: string }
   | { kind: 'groupRow'; index: number; group: string; members: Character[] }
 
@@ -532,7 +534,7 @@ export interface RowLayout {
  * row group of calendar rows.
  */
 export function isBandLine(line: RowLine): boolean {
-  if (line.kind === 'dates') return true
+  if (line.kind === 'dates' || line.kind === 'places') return true
   if (line.kind === 'row') return isCalendarRow(line.char)
   if (line.kind === 'groupRow') return isCalendarRow(line.members[0])
   return false
@@ -721,6 +723,41 @@ export interface BoardLayout {
   imageLines: Set<number>
   /** The Manuscript row's cells (#204); null when the row isn't shown. */
   manuscript: ManuscriptLayout | null
+  /** The Place row (Zyx Plot #122); null when it isn't shown. */
+  placeRow: PlaceRowLayout | null
+}
+
+/** A card counted in a Place row cell: its title and the row it is on. */
+export interface PlaceRowCard {
+  title: string
+  row: string
+}
+
+/** One column's (or folded group's) Place row cell (Zyx Plot #122). */
+export interface PlaceRowCell {
+  slot: number
+  /** The places of the cards in it, each once, in the order of the project's list. */
+  places: Place[]
+  /** For each of those places, the cards there, in board order. */
+  cards: Map<string, PlaceRowCard[]>
+}
+
+export interface PlaceRowLayout {
+  lineIndex: number
+  /** Only the slots with a place; the rest are empty cells. */
+  cells: PlaceRowCell[]
+}
+
+/** The text of a Place row cell: "🏠 Home, 📚 Library". */
+export function placeRowText(cell: Pick<PlaceRowCell, 'places'>): string {
+  return cell.places.map((p) => `${placeIcon(p)} ${p.name}`).join(', ')
+}
+
+/** A Place row cell's hover tip: who is where, a line per place. */
+export function placeRowTip(cell: PlaceRowCell): string {
+  return cell.places
+    .map((p) => `${placeIcon(p)} ${p.name}: ${(cell.cards.get(p.id) ?? []).map((c) => (c.row ? `${c.title} (${c.row})` : c.title)).join(', ')}`)
+    .join('\n')
 }
 
 /** A Manuscript-row cell placed on the board's slots (#204). */
@@ -764,6 +801,13 @@ function withManuscriptLine(rows: RowLayout): RowLayout {
   const lineOfChar = new Map([...rows.lineOfChar].map(([id, i]) => [id, shift(i)]))
   lineOfChar.set(MANUSCRIPT_ROW_ID, at)
   return { lines, lineOfChar, hasGroups: rows.hasGroups, bandLines: rows.bandLines }
+}
+
+/** Zyx Plot #122: put the Place row on line 0, atop the timeline band, shifting every line down one. */
+function withPlacesLine(rows: RowLayout): RowLayout {
+  const lines: RowLine[] = [{ kind: 'places', index: 0 }, ...rows.lines.map((line) => ({ ...line, index: line.index + 1 }))]
+  const lineOfChar = new Map([...rows.lineOfChar].map(([id, i]) => [id, i + 1]))
+  return { lines, lineOfChar, hasGroups: rows.hasGroups, bandLines: rows.bandLines + 1 }
 }
 
 /** Zyx Plot #73: put the Dates row on line 0, atop the timeline band, shifting every line down one. */
@@ -832,13 +876,17 @@ export function buildBoardLayout(
   colGroups: ColumnGroup[] = [],
   manuscriptLevel: number | null = null,
   /** Zyx Plot #73: draw the Dates row. */
-  datesRow = false
+  datesRow = false,
+  /** Zyx Plot #122: the project's places, to draw the Place row; null leaves it out. */
+  placeRow: Place[] | null = null
 ): BoardLayout {
   const cols = buildColumnLayout(board, timeline, colGroups)
   const showManuscript = manuscriptLevel !== null && !board.hideManuscriptRow
   const baseRows = buildRowLayout(board, characters)
   const withMs = showManuscript ? withManuscriptLine(baseRows) : baseRows
-  const rows = datesRow ? withDatesLine(withMs) : withMs
+  // The Dates row goes on top, the Place row just under it.
+  const withPlaces = placeRow ? withPlacesLine(withMs) : withMs
+  const rows = datesRow ? withDatesLine(withPlaces) : withPlaces
   const cells = showManuscript ? manuscriptCells(colGroups, timeline, manuscriptLevel) : []
   const cellByKey = new Map(cells.map((c) => [cellKey(c.ref), c]))
   const positions = timelinePositions(timeline, colGroups)
@@ -864,6 +912,8 @@ export function buildBoardLayout(
   }
   /** Cards that fell into collapsed cells, with the collapsed slots they cover. */
   const collapsedHits: { card: Card; lineIndex: number; slots: number[] }[] = []
+  /** Zyx Plot #122: the cards on screen with a place, and the slots each covers. */
+  const placeHits: { card: Card; slots: number[] }[] = []
 
   for (const stored of board.cards) {
     // A manuscript card spans its cell as the columns stand now, not where it
@@ -884,6 +934,9 @@ export function buildBoardLayout(
     if (slotIdxs.length === 0) continue
     const startSlot = Math.min(...slotIdxs)
     const endSlot = Math.max(...slotIdxs)
+    // Calendar rows are periods, not events, and manuscript cards are prose: neither is somewhere.
+    const rowChar = charById.get(card.rowId)
+    if (placeRow && !manuscript && !(rowChar && isCalendarRow(rowChar))) placeHits.push({ card, slots: [...new Set(slotIdxs)] })
 
     const rowCollapsed = rows.lines[lineIndex].kind === 'groupRow'
     // A manuscript cell is coarser than a collapse inside it (a Novel over a
@@ -996,7 +1049,41 @@ export function buildBoardLayout(
   for (const pc of fullCards) if (pc.note?.image) imageLines.add(pc.lineIndex)
   for (const pc of loneCards) if (pc.note?.image) imageLines.add(pc.lineIndex)
 
-  return { cols, rows, fullCards, markers, loneCards, stackDepth, imageLines, manuscript: manuscriptLayout }
+  let placeRowLayout: PlaceRowLayout | null = null
+  if (placeRow) {
+    const order = new Map(placeRow.map((p, i) => [p.id, i]))
+    const bySlot = new Map<number, Map<string, PlaceRowCard[]>>()
+    for (const hit of placeHits) {
+      // The place the card shows, as the card icon and the filter take it: its
+      // first. One the project no longer has is no place.
+      const place = placeOf(noteByUid.get(hit.card.noteUid), placeRow)
+      if (!place?.known) continue
+      const ids = [place.id]
+      const entry: PlaceRowCard = {
+        title: noteByUid.get(hit.card.noteUid)?.title ?? '',
+        row: charById.get(hit.card.rowId)?.name ?? ''
+      }
+      for (const slot of hit.slots) {
+        let at = bySlot.get(slot)
+        if (!at) bySlot.set(slot, (at = new Map<string, PlaceRowCard[]>()))
+        for (const id of ids) {
+          const list = at.get(id)
+          if (list) list.push(entry)
+          else at.set(id, [entry])
+        }
+      }
+    }
+    const cells: PlaceRowCell[] = [...bySlot]
+      .sort((a, b) => a[0] - b[0])
+      .map(([slot, cards]) => ({
+        slot,
+        places: [...cards.keys()].sort((a, b) => order.get(a)! - order.get(b)!).map((id) => placeRow[order.get(id)!]),
+        cards
+      }))
+    placeRowLayout = { lineIndex: rows.lines.find((l) => l.kind === 'places')!.index, cells }
+  }
+
+  return { cols, rows, fullCards, markers, loneCards, stackDepth, imageLines, manuscript: manuscriptLayout, placeRow: placeRowLayout }
 }
 
 // ── Reordering (custom row/group sort, persisted in board JSON) ──────────────

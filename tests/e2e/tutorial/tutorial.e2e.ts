@@ -366,6 +366,16 @@ describe('Tutorial', function () {
       await placed('asked-to-review-data-of-last-7-years', 'senkor-s-office')
     })
 
+    it('the Place row says where each column happens (#122)', async function () {
+      const cells = (): Promise<{ text: string; tip: string }[]> =>
+        browser.execute(() => [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .places-cell')].map((c) => ({ text: c.innerText.trim(), tip: c.title })))
+      await browser.waitUntil(async () => (await cells()).some((c) => c.tip.includes('Asked to review data')), { timeoutMsg: 'Senkor’s card is not in the Place row' })
+      const office = (await cells()).find((c) => c.tip.includes('Asked to review data'))!
+      expect(office.text).toContain("📲 Senkor's office")
+      expect(office.tip).toContain('Summoned by Senkor (Aeri)')
+      await shot('09c-place-row')
+    })
+
     it('New place… from a card', async function () {
       await browser.execute(() => {
         const board = document.querySelector<HTMLElement>('.workspace-leaf.mod-active .board-scroll')!

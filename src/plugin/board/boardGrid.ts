@@ -7,7 +7,7 @@ import type { CardStatus } from '@shared/types'
 import { findCardStatus } from '@shared/cardStatus'
 import { cardImageActions, cardMenuGroups, type CardMenuGroup, type CardMenuPatch } from '@shared/cardMenu'
 import { MANUSCRIPT_ROW_ID, cellKey, isManuscriptCard } from '@shared/manuscript'
-import { placeChoices, placeOf, placePatch, type PlacePatch } from '@shared/places'
+import { placeChoices, placeOf, placePatch, sortedPlaces, type PlacePatch } from '@shared/places'
 import {
   boardMembers,
   buildBoardLayout,
@@ -18,6 +18,8 @@ import {
   markerKey,
   noteForCard,
   orderedColumnIds,
+  placeRowText,
+  placeRowTip,
   removeBoardMember,
   reorderRowBlocks,
   reorderRowMember,
@@ -130,6 +132,8 @@ export interface GridHost {
   editCardDate(boardId: string, noteId: string): void
   /** Whether this board shows the Dates row (#73) when a column is dated; false when hidden from the show/hide menu. */
   datesRow(boardId: string): boolean
+  /** Whether this board shows the Place row (#122) when the project has places; false when hidden from the show/hide menu. */
+  placeRow(boardId: string): boolean
   /** Whether this board draws depends-on lines (#75); false when hidden from the show/hide menu. */
   dependsLines(boardId: string): boolean
   /** Pick the bars a card's note depends on (#75). */
@@ -468,9 +472,10 @@ export class BoardGrid {
       this.ui.progressFilter,
       this.host.statuses().map((s) => s.id).join('\n'),
       this.ui.placeFilter,
-      this.host.places().map((p) => p.id).join('\n'),
+      this.host.places().map((p) => `${p.id}\t${p.name}\t${p.icon ?? ''}`).join('\n'),
       this.host.hideCalendarRows(d.board.id),
-      this.showDates()
+      this.showDates(),
+      this.host.placeRow(d.board.id)
     ]
     if (this.layout && key.every((k, i) => k === this.layoutKey[i])) return this.layout
     this.layoutKey = key
@@ -481,9 +486,16 @@ export class BoardGrid {
       d.notes,
       d.colGroups ?? [],
       this.host.manuscriptLevel(),
-      this.showDates()
+      this.showDates(),
+      this.placeRowPlaces()
     )
     return this.layout
+  }
+
+  /** The Place row (#122): the project's places in name order, or null when it has none or this board hides the row. */
+  private placeRowPlaces(): Place[] | null {
+    const places = this.host.places()
+    return places.length > 0 && this.host.placeRow(this.data!.board.id) ? sortedPlaces(places) : null
   }
 
   /** The Dates row (#73): shown when a column or group has dates, unless hidden on this board. */
@@ -844,6 +856,11 @@ export class BoardGrid {
         continue
       }
 
+      if (line.kind === 'places') {
+        grid.append(...this.renderPlacesLine(gridRow, visibleSlots))
+        continue
+      }
+
       if (line.kind === 'manuscript') {
         if (!manuscript) continue
         grid.append(
@@ -1072,6 +1089,42 @@ export class BoardGrid {
             }
           }
         }, [el('span', { cls: 'dates-text', text })])
+      )
+    }
+    return out
+  }
+
+  /**
+   * The Place row (#122): a cell per column on screen naming the places of its
+   * cards. View only: worked out from the cards, so there is nothing to edit.
+   */
+  private renderPlacesLine(gridRow: number, slots: BoardLayout['cols']['slots']): HTMLElement[] {
+    const bySlot = new Map((this.layout!.placeRow?.cells ?? []).map((c) => [c.slot, c]))
+    const out: HTMLElement[] = [
+      el(
+        'div',
+        {
+          cls: 'row-head band-head places-head',
+          style: { gridColumn: '1', gridRow: String(gridRow) },
+          title: "Where each column happens: the places of its cards. Set a card's place from its menu."
+        },
+        [el('span', { cls: 'dates-icon', text: '📍', attr: { 'aria-hidden': 'true' } }), el('span', { cls: 'row-name' }, [el('span', { cls: 'row-name-text', text: 'Places' })])]
+      )
+    ]
+    for (const slot of slots) {
+      const cell = bySlot.get(slot.index)
+      const label = slot.kind === 'col' ? slot.unit.label : slot.node.label
+      out.push(
+        el(
+          'div',
+          {
+            cls: 'cell places-cell',
+            attr: { 'data-slot': String(slot.index) },
+            style: { gridColumn: String(slot.index + 2), gridRow: String(gridRow) },
+            title: cell ? `${label}\n${placeRowTip(cell)}` : undefined
+          },
+          [el('span', { cls: 'places-text', text: cell ? placeRowText(cell) : '' })]
+        )
       )
     }
     return out

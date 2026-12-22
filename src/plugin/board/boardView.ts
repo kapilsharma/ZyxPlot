@@ -305,9 +305,10 @@ export class BoardView extends ItemView {
       this.saveBoard(next)
       return
     }
-    // The Dates row (#73) and calendar rows (#60): Zyx Plot settings per board, not in board.json.
+    // The Dates row (#73), the Place row (#122) and calendar rows (#60): Zyx Plot settings per board, not in board.json.
     const prefs = this.calPrefs(board.id)
     if (item.key === 'datesRow') this.saveCalPrefs(board.id, { ...prefs, hideDatesRow: item.shown })
+    else if (item.key === 'placeRow') this.saveCalPrefs(board.id, { ...prefs, hidePlaceRow: item.shown })
     else if (item.key === 'dependsLines') this.saveCalPrefs(board.id, { ...prefs, hideDependsLines: item.shown })
     else this.saveCalPrefs(board.id, { ...prefs, hideCalendarRows: item.shown })
   }
@@ -677,6 +678,8 @@ export class BoardView extends ItemView {
       board,
       hasColumnDates: anyColumnDated(data.timeline, data.colGroups),
       hideDatesRow: cal.hideDatesRow === true,
+      hasPlaces: snap.places.length > 0,
+      hidePlaceRow: cal.hidePlaceRow === true,
       hasDependsOn: dependsOnBars(data),
       hideDependsLines: cal.hideDependsLines === true,
       hasCalendarRows: data.characters.some(isCalendarRow),
@@ -864,6 +867,7 @@ export class BoardView extends ItemView {
       editCardDate: (boardId, noteId) => void this.editCardDate(boardId, noteId),
       hideCalendarRows: (boardId) => this.calPrefs(boardId).hideCalendarRows === true,
       datesRow: (boardId) => this.calPrefs(boardId).hideDatesRow !== true,
+      placeRow: (boardId) => this.calPrefs(boardId).hidePlaceRow !== true,
       editColumnDate: (boardId, kind, id) => this.editColumnDate(boardId, kind, id),
       askPosition: (opts) => askPosition(this.app, opts),
       dependsLines: (boardId) => this.calPrefs(boardId).hideDependsLines !== true,

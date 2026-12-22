@@ -3,7 +3,7 @@
  * `<project>/places/`, shared by every board; a card's note names it in
  * `places`. Pure, no filesystem and no UI.
  */
-import type { ProjectSnapshot } from './ipc'
+import type { BoardData } from './ipc'
 import { isManuscriptCard } from './manuscript'
 import type { Note, Place } from './types'
 
@@ -99,7 +99,7 @@ export interface PlaceUse {
  * How many cards name each place, over all boards, by place id. Manuscript
  * cards are left out: they are about the text, so they have no place.
  */
-export function placeUses(snapshot: Pick<ProjectSnapshot, 'boards'>): Map<string, PlaceUse> {
+export function placeUses(snapshot: { boards: Pick<BoardData, 'board' | 'notes'>[] }): Map<string, PlaceUse> {
   const uses = new Map<string, PlaceUse>()
   for (const { board, notes } of snapshot.boards) {
     const placesOf = new Map(notes.map((n) => [n.uid, n.places ?? []]))

@@ -1,5 +1,5 @@
 import { browser, expect } from '@wdio/globals'
-import { ACTIVE, PROJECT, afterOwnWrite, clickButton, clickCard, clickText, command, contextMenu, freshStart, openBoard, readVaultFile, zyxErrors } from '../helpers'
+import { ACTIVE, PROJECT, afterOwnWrite, clickButton, clickCard, clickText, command, contextMenu, freshStart, menuItem, openBoard, readVaultFile, toolbar, zyxErrors } from '../helpers'
 
 /** Set E2E_SHOTS to a folder to look at the tab. */
 const SHOTS = process.env.E2E_SHOTS
@@ -22,6 +22,9 @@ const cardShown = (title: string): Promise<boolean> =>
   browser.execute((t) => [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .board-card')].some((c) => c.innerText.includes(t)), title)
 const waitForCard = (title: string, shown: boolean): Promise<unknown> =>
   browser.waitUntil(async () => (await cardShown(title)) === shown, { timeoutMsg: `"${title}" should ${shown ? '' : 'not '}be on the board` })
+/** The Place row's cells (#122), as shown: text and hover tip. */
+const placeCells = (): Promise<{ text: string; tip: string }[]> =>
+  browser.execute(() => [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .places-cell')].map((c) => ({ text: c.innerText.trim(), tip: c.title })))
 const cardCount = (): Promise<number> => browser.execute(() => document.querySelectorAll('.workspace-leaf.mod-active .board-card').length)
 
 /** The list as shown: "icon name count". */
@@ -202,10 +205,50 @@ describe('Places', function () {
     await command('toggle-filters')
   })
 
-  it('takes the place off again', async function () {
+  it('shows where each column happens in the Place row (#122)', async function () {
+    await browser.waitUntil(async () => (await placeCells()).some((c) => c.text === '📍 The Castle'), { timeoutMsg: 'no place in the Place row' })
+    const cell = (await placeCells()).find((c) => c.text === '📍 The Castle')!
+    expect(cell.tip).toContain(`📍 The Castle: ${CARD} (`)
+    // Only the card's column: no other card has a place.
+    expect((await placeCells()).filter((c) => c.text).length).toBe(1)
+    // On top of the band, as a thin row, view only.
+    const head = await browser.execute(() => {
+      const grid = document.querySelector('.workspace-leaf.mod-active .board-grid')!
+      // Only the Dates row may come before it.
+      const first = grid.querySelector('.row-head.band-head:not(.dates-head)')
+      const place = grid.querySelector<HTMLElement>('.places-head')!
+      const anyRow = grid.querySelector<HTMLElement>('.row-head[data-rowid]:not(.band-head)')!
+      return { first: first === place, thinner: place.getBoundingClientRect().height < anyRow.getBoundingClientRect().height }
+    })
+    expect(head).toEqual({ first: true, thinner: true })
+    if (SHOTS) await browser.saveScreenshot(`${SHOTS}/place-row.png`)
+  })
+
+  it('hides the Place row from the show/hide menu, and shows it again (#122)', async function () {
+    await toolbar('Show or hide rows')
+    await menuItem('Place row')
+    await browser.waitUntil(async () => !(await browser.$(`${ACTIVE} .places-head`).isExisting()), { timeoutMsg: 'the Place row stayed' })
+    await toolbar('Show or hide rows')
+    await menuItem('Place row')
+    await browser.waitUntil(async () => await browser.$(`${ACTIVE} .places-head`).isExisting(), { timeoutMsg: 'the Place row did not come back' })
+  })
+
+  it('draws the Place row as a thin column on a swapped board (#122)', async function () {
+    await toolbar('Swap rows and columns')
+    await browser.waitUntil(async () => (await placeCells()).length > 0 && (await browser.$(`${ACTIVE} .board-grid.swapped`).isExisting()), { timeoutMsg: 'not swapped' })
+    expect((await placeCells()).some((c) => c.text === '📍 The Castle')).toBe(true)
+    const w = await browser.execute(() => document.querySelector<HTMLElement>('.workspace-leaf.mod-active .places-cell')!.getBoundingClientRect().width)
+    expect(w).toBeLessThan(40)
+    await toolbar('Show characters as rows again')
+    await browser.$(`${ACTIVE} .board-grid.swapped`).waitForExist({ reverse: true })
+  })
+
+  it('takes the place off again, leaving the Place row empty', async function () {
     await contextMenu('.board-card', CARD, 'Place…', 'No place')
     await browser.waitUntil(async () => !(await readVaultFile(CARD_NOTE))?.includes('places:'), { timeoutMsg: 'the place is still in the note' })
     await browser.waitUntil(async () => (await iconOf(CARD)) === null, { timeoutMsg: 'the icon is still on the card' })
+    await browser.waitUntil(async () => (await placeCells()).every((c) => c.text === ''), { timeoutMsg: 'the Place row still names a place' })
+    expect(await browser.$(`${ACTIVE} .places-head`).isExisting()).toBe(true)
   })
 
   it('opens from its command', async function () {

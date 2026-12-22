@@ -71,6 +71,7 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
     editCardDate: (boardId, noteId) => opened.push(`date:${boardId}/${noteId}`),
     hideCalendarRows: () => false,
     datesRow: () => true,
+    placeRow: () => true,
     askPosition: async () => ({ startAt: 60, endAt: 30 }),
     dependsLines: () => true,
     editDependsOn: (boardId, noteId) => opened.push(`depends:${boardId}/${noteId}`),
