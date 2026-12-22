@@ -825,7 +825,8 @@ export class BoardView extends ItemView {
   async deleteBoard(b: Board): Promise<void> {
     const ok = await confirmAction(this.app, {
       title: 'Delete board',
-      message: `Delete board "${b.name}"? Card placements are lost; notes are kept.`,
+      // #131: the folder goes to the trash, so say what goes with it.
+      message: `Delete board "${b.name}"? Its cards, notes, columns and column groups go to the trash, where you can get them back. Characters, places and family trees stay in the project.`,
       cta: 'Delete',
       danger: true
     })

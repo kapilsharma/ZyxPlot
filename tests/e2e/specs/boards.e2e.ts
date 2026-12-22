@@ -41,15 +41,25 @@ describe('Boards', function () {
     await browser.waitUntil(async () => JSON.stringify(await savedOrder()) === '["dracula","second-book"]', { timeoutMsg: 'the order was not saved back' })
   })
 
-  it('deletes a board after a warning, leaving the other as it was', async function () {
+  it('deletes a board after a warning, sending its notes and columns to the trash (#131)', async function () {
     const before = await readVaultFile(`${PROJECT}/boards/dracula/board.json`)
+    // A note on the board, and deleted files kept in the vault's .trash folder, to look in.
+    await browser.executeObsidian(async ({ app }, dir) => {
+      ;(app.vault as unknown as { setConfig(key: string, value: unknown): void }).setConfig('trashOption', 'local')
+      if (!app.vault.getAbstractFileByPath(`${dir}/notes`)) await app.vault.createFolder(`${dir}/notes`)
+      await app.vault.create(`${dir}/notes/a-draft.md`, '---\nuid: n_draft\ntitle: A draft\n---\nWritten before the board went.\n')
+    }, `${PROJECT}/boards/second-book`)
     await contextMenu('.board-tab', 'Second book', 'Delete')
-    await browser.$('.modal-container').waitForDisplayed()
-    expect(await browser.$('.modal-container').getText()).toContain('Delete board "Second book"?')
+    const message = browser.$('.zyx-confirm-message')
+    await message.waitForDisplayed()
+    expect(await message.getText()).toContain('Delete board "Second book"? Its cards, notes, columns and column groups go to the trash')
     await clickButton('Delete')
     await dialogClosed()
     await browser.waitUntil(async () => JSON.stringify(await savedOrder()) === '["dracula"]', { timeoutMsg: 'the board is still in project.json' })
     expect(await readVaultFile(`${PROJECT}/boards/second-book/board.json`)).toBeNull()
+    // In the trash, note and all, not gone for good.
+    expect(await readVaultFile('.trash/second-book/notes/a-draft.md')).toContain('Written before the board went.')
+    expect(await readVaultFile('.trash/second-book/board.json')).toContain('"name": "Second book"')
     await browser.waitUntil(async () => JSON.stringify(await tabs()) === '["Dracula"]', { timeoutMsg: 'the tab is still there' })
     expect(await readVaultFile(`${PROJECT}/boards/dracula/board.json`)).toBe(before)
   })

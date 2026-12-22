@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createProject, loadSnapshot } from '@main/projectService'
 import { SCHEMA_VERSION } from '@shared/types'
 
-// #118: opening a project stamps lastOpened in project.json, but never one saved
+// #132: opening a project stamps lastOpened in project.json, but never one saved
 // by a newer version, which opens read-only.
 
 let root: string

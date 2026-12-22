@@ -228,7 +228,7 @@ export class TimelineView extends ProjectView {
     if (this.form?.key !== key) {
       const formEl = createDiv()
       // The form is kept while its column stays selected, so a button looks the
-      // column up when pressed: a rename since then shows in its warning (#118).
+      // column up when pressed: a rename since then shows in its warning (#133).
       const nowData = (): BoardData => store.board(boardId) ?? data
       const nowGroup = (g: ColumnGroup): ColumnGroup => nowData().colGroups?.find((x) => x.id === g.id) ?? g
       const nowUnit = (u: TimelineUnit): TimelineUnit => nowData().timeline.find((x) => x.id === u.id) ?? u
