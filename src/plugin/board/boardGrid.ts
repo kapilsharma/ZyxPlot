@@ -231,6 +231,14 @@ export class BoardGrid {
   /** The depends-on lines of this draw (#75): the hover tips say which ones run late. */
   private depLines: DependsLine[] = []
 
+  /**
+   * The document the board is drawn in: the main window's, or a popout window's
+   * when the board was moved to one (#120). Not the global `document`.
+   */
+  private get doc(): Document {
+    return this.scrollEl.ownerDocument
+  }
+
   constructor(
     parent: HTMLElement,
     private readonly host: GridHost,
@@ -1272,7 +1280,7 @@ export class BoardGrid {
     const color = band ? null : parseCardColor(note?.color)
     if (band) {
       // Fill and border the same colour, so the card reads as a bar (#71).
-      const solid = solidColors(note?.color, pc.colour, document.body.classList.contains('theme-dark') ? 'dark' : 'light')
+      const solid = solidColors(note?.color, pc.colour, this.doc.body.classList.contains('theme-dark') ? 'dark' : 'light')
       style['--card-border'] = solid.fill
       style['--card-bg'] = solid.fill
       style.color = solid.text
@@ -1413,15 +1421,15 @@ export class BoardGrid {
       return top + gap + pc.stackIndex * (h + gap) + h / 2
     }
     const xy = (t: number, l: number): string => (swapped ? `${l},${t}` : `${t},${l}`)
-    const svg = document.createElementNS(NS, 'svg')
+    const svg = this.doc.createElementNS(NS, 'svg')
     svg.setAttribute('class', 'zyx-depends')
     const total = { t: this.slotTops[this.slotTops.length - 1], l: this.lineTops[this.lineTops.length - 1] }
     svg.setAttribute('width', String(swapped ? total.l : total.t))
     svg.setAttribute('height', String(swapped ? total.t : total.l))
     svg.setAttribute('aria-hidden', 'true')
-    const defs = document.createElementNS(NS, 'defs')
+    const defs = this.doc.createElementNS(NS, 'defs')
     for (const kind of ['ok', 'late']) {
-      const marker = document.createElementNS(NS, 'marker')
+      const marker = this.doc.createElementNS(NS, 'marker')
       marker.setAttribute('id', `zyx-dep-arrow-${kind}`)
       marker.setAttribute('viewBox', '0 0 8 8')
       marker.setAttribute('refX', '7')
@@ -1429,7 +1437,7 @@ export class BoardGrid {
       marker.setAttribute('markerWidth', '7')
       marker.setAttribute('markerHeight', '7')
       marker.setAttribute('orient', 'auto-start-reverse')
-      const head = document.createElementNS(NS, 'path')
+      const head = this.doc.createElementNS(NS, 'path')
       head.setAttribute('d', 'M0,0 L8,4 L0,8 z')
       head.setAttribute('class', `zyx-dep-head ${kind}`)
       marker.append(head)
@@ -1442,7 +1450,7 @@ export class BoardGrid {
       const t2 = startAt(line.to)
       const l2 = middle(line.to)
       const bend = Math.max(24, Math.abs(t2 - t1) / 2)
-      const path = document.createElementNS(NS, 'path')
+      const path = this.doc.createElementNS(NS, 'path')
       path.setAttribute('d', `M${xy(t1, l1)} C${xy(t1 + bend, l1)} ${xy(t2 - bend, l2)} ${xy(t2, l2)}`)
       path.setAttribute('class', ['zyx-dep-line', line.late ? 'late' : 'ok'].join(' '))
       path.setAttribute('marker-end', `url(#zyx-dep-arrow-${line.late ? 'late' : 'ok'})`)
