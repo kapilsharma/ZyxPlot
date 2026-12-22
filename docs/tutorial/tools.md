@@ -23,7 +23,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | + Column / + Row | A new column or row, with its full form |
 | Add character… | Put a character who is already in the project onto this board. Shown when someone isn't on it |
 | Hidden: | Hidden rows and columns. Click one to show it again |
-| 👀 | Show or hide rows: the Dates row, calendar rows and depends-on lines (the timeline band), the Manuscript row, plot rows and character rows |
+| 👀 | Show or hide rows: the Dates row, the Place row, calendar rows and depends-on lines (the timeline band), the Manuscript row, plot rows and character rows |
 | 🎓 | Revision mode: card titles hidden until you click them. 👁 reveals all, ⊘ hides all again |
 | ⊟ | Fold or open all row groups, or show the columns at one level |
 | ⤢ / ⤡ | Expand or collapse all cards |

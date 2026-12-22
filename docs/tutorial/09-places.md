@@ -30,6 +30,19 @@ Senkor is in the same scene, but his card has no place yet.
 
 The card shows 📲 too.
 
+## The Place row
+
+Look at the top of the board, under the column names: the **Places** row. Each cell names the places of the cards in that column, so you can read where the story goes without opening a card. In the column of *Summoned by Senkor* it now reads **📲 Senkor's office**.
+
+![The Place row](images/09c-place-row.png)
+
+- **Rest the mouse on a cell** to see which card is where, such as *Summoned by Senkor (Aeri)*.
+- When the cards of one column happen in different places, the cell lists them all: *🏠 Home, 📚 Library*.
+- A cell is empty when no card in its column has a place.
+- **You can't edit the row.** It is worked out from the cards: to change it, change a card's place.
+- It counts only the cards you see, so hiding a row or filtering changes it too.
+- **👀 → Place row** hides it on this board, and shows it again. The row is there only when the project has places.
+
 If the place doesn't exist yet, make it from the same menu. Scroll right to the last act:
 
 1. Right-click Aeri's card **Presentation in council meeting** → **Place…** → **New place…**.

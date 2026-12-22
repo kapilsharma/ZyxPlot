@@ -27,7 +27,7 @@ Your first cards are there too, in the same places: *She first find the issue, s
 
 To give your own project one: **Settings → Manuscript row** and pick the level the text is written at, **Short**. If you change it later, cards at the old level are hidden until you switch back; Zyx Plot tells you how many before it saves, and deletes nothing. **👀** in the toolbar hides it on a board.
 
-**Places.** An icon such as 🏠 or 🏣 before a card's title says where it happens: at Aeri's home, in the office. Rest the mouse on the card to read the place's name. Chapter 9 is about places.
+**Places.** An icon such as 🏠 or 🏣 before a card's title says where it happens: at Aeri's home, in the office. Rest the mouse on the card to read the place's name. The **📍 Places** row at the top gathers them: in each column, the places of its cards. Chapter 9 is about places.
 
 **Presets.** The list on the left of the toolbar says **All visible**. Choose **Main Chars**: Kenera and Olwen Drask are hidden, and listed under **Hidden:**. A preset remembers which rows and columns are hidden. Make your own: hide some, then press **Save preset** and give it a name.
 
