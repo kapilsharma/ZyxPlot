@@ -392,6 +392,13 @@ export interface Board {
   hideCharacterRows?: boolean
   /** Hide the Manuscript row on this board (Issue #204). Absent/false = show. */
   hideManuscriptRow?: boolean
+  /**
+   * This board's own Manuscript level (Zyx Plot #106), a column depth as in
+   * {@link Project.manuscriptLevel}. Absent = the project's level, so a book
+   * written by part and one by chapter can share a project. Written only when
+   * set. No "off": a board hides the row with `hideManuscriptRow`.
+   */
+  manuscriptLevel?: number
   /** Ids of collapsed {@link ColumnGroup}s (view state, per board). Labels before v4. */
   collapsedColGroups: string[]
   /** Persisted zoom level for this board. */

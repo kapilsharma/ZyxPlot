@@ -69,7 +69,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 
 **A column header:** Hide, Open note, Set date…, the Copy path items. **A column group's header** (an act, a part): Open note, Set date…, the Copy path items.
 
-**A board tab:** Edit board… (name and description), Dates on cards…, % complete…, Move left, Move right, Delete, the Copy path items. Drag a tab to reorder the boards.
+**A board tab:** Edit board… (name, description, and the board's own Manuscript row level), Dates on cards…, % complete…, Move left, Move right, Delete, the Copy path items. Drag a tab to reorder the boards.
 
 ## The project's tabs
 

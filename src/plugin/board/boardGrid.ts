@@ -6,7 +6,7 @@ import type { AppSettings } from '@shared/config'
 import type { CardStatus } from '@shared/types'
 import { findCardStatus } from '@shared/cardStatus'
 import { cardImageActions, cardMenuGroups, type CardMenuGroup, type CardMenuPatch } from '@shared/cardMenu'
-import { MANUSCRIPT_ROW_ID, cellKey, isManuscriptCard } from '@shared/manuscript'
+import { MANUSCRIPT_ROW_ID, cellKey, isManuscriptCard, manuscriptLevel } from '@shared/manuscript'
 import { placeChoices, placeOf, placePatch, sortedPlaces, type PlacePatch } from '@shared/places'
 import {
   boardHasPlacedCards,
@@ -107,6 +107,7 @@ export interface GridHost {
   places(): Place[]
   /** Make a new place and set it on a card's note (#115). */
   newPlace(boardId: string, noteId: string): void
+  /** The project's Manuscript level (#204); a board with its own (#106) uses that instead. */
   manuscriptLevel(): number | null
   /** What the project calls rows and columns (#94). */
   words(): Words
@@ -465,7 +466,7 @@ export class BoardGrid {
       d.timeline,
       d.notes,
       d.colGroups,
-      this.host.manuscriptLevel(),
+      this.msLevel(),
       this.preview,
       this.ui.rowFilter,
       this.ui.colFilter,
@@ -486,7 +487,7 @@ export class BoardGrid {
       d.timeline,
       d.notes,
       d.colGroups ?? [],
-      this.host.manuscriptLevel(),
+      this.msLevel(),
       this.showDates(),
       this.placeRowPlaces()
     )
@@ -501,6 +502,11 @@ export class BoardGrid {
     const d = this.data!
     const places = this.host.places()
     return this.host.placeRow(d.board.id) && boardHasPlacedCards(d.board, d.characters, d.notes, places) ? sortedPlaces(places) : null
+  }
+
+  /** This board's Manuscript level: its own (#106), else the project's. */
+  private msLevel(): number | null {
+    return manuscriptLevel(this.data!.board) ?? this.host.manuscriptLevel()
   }
 
   /** The Dates row (#73): shown when a column or group has dates, unless hidden on this board. */

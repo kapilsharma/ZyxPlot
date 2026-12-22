@@ -54,6 +54,18 @@ export function askText(
 export interface BoardFields {
   name: string
   description: string
+  /** The board's own Manuscript level (#106); null = the project's. Only when asked with `manuscript`. */
+  manuscriptLevel?: number | null
+}
+
+/** The Edit board dialog's Manuscript row dropdown (#106). */
+export interface BoardManuscriptChoice {
+  /** The levels, as `manuscriptLevelChoices` gives them. */
+  choices: { value: string; label: string }[]
+  /** What the project's level is called, for "Same as project (Chapter)"; null when the project has none. */
+  projectLabel: string | null
+  /** The board's own level now; null = the project's. */
+  value: number | null
 }
 
 /**
@@ -63,7 +75,7 @@ export interface BoardFields {
  */
 export function askBoard(
   app: App,
-  opts: { title: string; cta: string; name?: string; description?: string }
+  opts: { title: string; cta: string; name?: string; description?: string; manuscript?: BoardManuscriptChoice }
 ): Promise<BoardFields | null> {
   return new Promise((resolve) => {
     let done = false
@@ -78,8 +90,11 @@ export function askBoard(
         this.setTitle(opts.title)
         let name = opts.name ?? ''
         let description = opts.description ?? ''
+        let level = opts.manuscript?.value ?? null
         const submit = (): void => {
-          finish(name.trim() ? { name: name.trim(), description: description.trim() } : null)
+          const fields: BoardFields = { name: name.trim(), description: description.trim() }
+          if (opts.manuscript) fields.manuscriptLevel = level
+          finish(fields.name ? fields : null)
           this.close()
         }
         new Setting(this.contentEl).setName('Name').addText((t) => {
@@ -112,6 +127,18 @@ export function askBoard(
             submit()
           }
         })
+        const ms = opts.manuscript
+        if (ms) {
+          new Setting(this.contentEl)
+            .setName('Manuscript row')
+            .setDesc('The level its cells snap to on this board. Each board can have its own: a book written by chapter, another by part.')
+            .addDropdown((d) => {
+              d.selectEl.addClass('zyx-board-manuscript-level')
+              d.addOption('', `Same as project (${ms.projectLabel ?? 'Off'})`)
+              for (const c of ms.choices) d.addOption(c.value, c.label)
+              d.setValue(ms.value === null ? '' : String(ms.value)).onChange((v) => (level = v === '' ? null : Number(v)))
+            })
+        }
         new Setting(this.contentEl)
           .addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
           .addButton((b) => b.setButtonText(opts.cta).setCta().onClick(submit))

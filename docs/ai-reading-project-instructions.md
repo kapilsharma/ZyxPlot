@@ -150,6 +150,7 @@ row** to get each character's arc.
 | `hiddenRows`, `hiddenCols`, `presets`, `collapsed*`, `zoom`, `rowHeaderWidth` | **View state only.** Hidden or collapsed things are still part of the story — never treat them as deleted. |
 | `hidePlotRows`, `hideCharacterRows` | **View state only** (booleans; absent = `false`). Hide a whole kind of row (`plot` vs character) at once — never treat the hidden rows as deleted. |
 | `hideManuscriptRow` | **View state only** (boolean; absent = `false`). Hides the Manuscript row on this board; its cards and prose are untouched. |
+| `manuscriptLevel` | This board's own Manuscript row level (Zyx Plot 2.6.0), as in `project.json`: the column depth its cells snap to. Absent = the project's level. A board with one has a Manuscript row even when `project.json` has none. |
 | `colOrder` | Legacy, ignore it. Column order comes from the column tree (§5). |
 | `views` | Legacy (version 4 kept the tree order here), ignore it. The order is `project.json` → `views`. |
 
@@ -232,12 +233,12 @@ can sit beside a part that has them).
 
 Several cards may share one cell.
 
-**The Manuscript row.** When `project.json` has `manuscriptLevel`, every board has a built-in
+**The Manuscript row.** When `project.json` has `manuscriptLevel`, or a board has its own, the board has a built-in
 row on top called *Manuscript* — the novel's prose, not a character, so it has no character
 file and is never in `members`. Its cards have `rowId: "@manuscript"` and a `cell`; each covers
 the whole of its column (a Chapter's cell spans all that chapter's scenes), worked out from the
 column tree — **ignore `colStart`/`colEnd` on these cards**, they only record where it sat when
-created. The cells are the columns at depth `manuscriptLevel`, plus any shallower unit with nothing
+created. The cells are the columns at the board's level (its own `manuscriptLevel`, else the project's), plus any shallower unit with nothing
 under it. A card whose `cell` is not at the current level is kept but not shown. Its note is an
 ordinary note, named `manuscript-<title>.md`; its body is the chapter's text.
 

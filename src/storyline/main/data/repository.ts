@@ -595,6 +595,8 @@ function normalizeBoard(raw: Partial<Board> & { id: string; name: string }): Boa
     ...(raw.hidePlotRows ? { hidePlotRows: true } : {}),
     ...(raw.hideCharacterRows ? { hideCharacterRows: true } : {}),
     ...(raw.hideManuscriptRow ? { hideManuscriptRow: true } : {}),
+    // Zyx Plot #106: the board's own Manuscript level, only when it is one.
+    ...withManuscriptLevel(manuscriptLevel(raw)),
     zoom: raw.zoom ?? 1,
     views: raw.views ?? [],
     rowHeaderWidth: normalizeRowHeaderWidth(raw.rowHeaderWidth),

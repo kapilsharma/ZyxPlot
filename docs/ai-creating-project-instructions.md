@@ -85,7 +85,9 @@ add `-2`, `-3`… **The filename stem must equal the id.**
     `[{ "id": "todo", "icon": "⬜", "label": "To do" }, …]`.
   - `"manuscriptLevel": 1` — only if the author wants a **Manuscript row** for the
     novel's prose (see §7): the column depth its cells snap to, `0` = top level.
-    Omit it otherwise.
+    Omit it otherwise. A board written at another level (Book 2 by part, Book 1 by
+    chapter) can have its own `"manuscriptLevel"` in its `board.json`; leave it out
+    to use the project's.
 
 ## 4. `boards/<boardId>/board.json`
 
