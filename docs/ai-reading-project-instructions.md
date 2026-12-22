@@ -271,7 +271,7 @@ takes the same route in the opposite direction.
 | `status` | Id of a card status (§8). Absent = no status. |
 | `hover` | Hover text: a short plain-text reminder shown when the mouse rests on the card (line breaks kept). Absent = none. A quick summary of the scene when present. |
 | `image` | Makes the card an **image card**: `assets/<file>`, a picture in the board's `assets/` folder (png, jpg, gif, webp, svg or avif), drawn on the card. Absent = an ordinary text card. Anything that is not an `assets/<file>` path is ignored. |
-| `places` | Where the card happens: a list holding **one** place id (§7a), from Zyx Plot 2.5.0. Absent = no place. If a list has several, the app uses the first and keeps the rest. Not used on Manuscript-row cards. |
+| `places` | Where the card happens: a list of place ids (§7a), from Zyx Plot 2.5.0. Usually one; several when the scene moves between places (Zyx Plot 2.6.0 uses them all; 2.5 used only the first). Absent = no place. Not used on Manuscript-row cards. |
 | `tags` | Free tags, as a list. A single string (`tags: draft`) is read as one tag. |
 | `boards` | Board ids the note belongs to. |
 | `related` | Links to other notes **by filename** (`x.md`), with an optional comment. |
@@ -354,7 +354,7 @@ What the place is like: layout, mood, who may enter, what is hidden there.
 
 - `name` is unique in the project (ignoring case and extra spaces). `icon` is an
   optional emoji; without one the app shows 📍. The body is the place's note.
-- A card's note names its place by id: `places:` with one `- castle-dracula` line.
+- A card's note names its places by id: `places:` with a `- castle-dracula` line for each (usually one).
 - An id with no matching file means the place is gone: read it as "no place", and
   leave the line as it is unless asked.
 - To answer *"what happens in the castle?"*, collect the cards on every board whose
@@ -452,7 +452,7 @@ to **not edit the same card in the app at the same time** — or close the app.
 |---|---|
 | Rewrite a scene / card text | Note's body, and/or `title` (keep it one short line — it is the card). |
 | Set a scene's progress | Note's `status:` to an id from §8. Remove the line for "no status". |
-| Set where a card happens | Note's `places:`, a list with one id from `places/`. Remove the key for no place. |
+| Set where a card happens | Note's `places:`, a list of ids from `places/` (usually one). Remove the key for no place. |
 | Add a place | New `<project>/places/<slug-of-name>.md` with `id` (= filename stem), `type: place`, `name`, optional `icon`. The name must not be in use already. |
 | Add a quick reminder to a card | Note's `hover:` — a sentence or two of plain text. Remove the line for none. |
 | Turn a card into an image card | Put the picture in the project's `assets/` folder and set the note's `image: assets/<file>`. Remove the line to make it a text card again. |

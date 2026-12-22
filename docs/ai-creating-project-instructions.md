@@ -271,8 +271,10 @@ What it looks like, who can get in, what is kept there.
     - the-vault
   ```
 
-- One place per card. When two characters share a scene, set the place on both
-  their cards. Don't set places on Manuscript-row cards.
+- Usually one place per card. List more (`places:` with several lines) only when
+  the card's scene really moves between them (Zyx Plot 2.6.0 and later). When two
+  characters share a scene, set the place on both their cards. Don't set places on
+  Manuscript-row cards.
 
 ### Card — entry in `board.json` → `cards`
 

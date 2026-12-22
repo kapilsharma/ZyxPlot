@@ -873,7 +873,8 @@ export class BoardView extends ItemView {
         if (!store) return
         this.plugin.forms.newPlace(store, (id) => {
           const note = store.board(boardId)?.notes.find((n) => n.id === noteId)
-          if (id && note) void this.saveNote(boardId, noteId, placePatch(note, id))
+          // Added to the card's places (#124), not instead of them.
+          if (id && note) void this.saveNote(boardId, noteId, placePatch(note, [...(note.places ?? []), id]))
         })
       },
       words: () => words(this.store?.snapshot?.project),

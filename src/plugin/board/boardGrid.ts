@@ -7,7 +7,7 @@ import type { CardStatus } from '@shared/types'
 import { findCardStatus } from '@shared/cardStatus'
 import { cardImageActions, cardMenuGroups, type CardMenuGroup, type CardMenuPatch } from '@shared/cardMenu'
 import { MANUSCRIPT_ROW_ID, cellKey, isManuscriptCard, manuscriptLevel } from '@shared/manuscript'
-import { placeChoices, placeOf, placePatch, sortedPlaces, type PlacePatch } from '@shared/places'
+import { cardPlaceBadge, placeChoices, placePatch, placesOf, sortedPlaces, togglePlace, type PlacePatch } from '@shared/places'
 import {
   boardHasPlacedCards,
   boardMembers,
@@ -1215,7 +1215,8 @@ export class BoardGrid {
     const masked = this.ui.revising && !this.ui.isRevealed(card.id)
     const status = findCardStatus(this.host.statuses(), note?.status)
     // Where it happens (#115): an icon before the title, its name in the hover tip.
-    const place = masked || isManuscriptCard(card) ? null : placeOf(note, this.host.places())
+    // One place's icon, or one 🗺️ for several (#124); the tip names them all.
+    const place = masked || isManuscriptCard(card) ? null : cardPlaceBadge(placesOf(note, this.host.places()))
     const image = note?.image ? this.host.resolveAsset(this.board.id, note.image) : undefined
     const imageTitle = this.host.settings().cardImageTitle
     const fixed = isManuscriptCard(card)
@@ -1236,7 +1237,7 @@ export class BoardGrid {
     const problemTip = band ? dateProblems.map((p) => `⚠️ ${p.message}`).join('\n') : ''
     // #75: what the card depends on; ⚠ where its bar starts before the other ends.
     const depsTip = masked || !note ? '' : this.dependsTip(card.id, note)
-    const hoverText = masked ? undefined : [band ? title : '', note?.hover, place ? `${place.icon} ${place.name}` : '', dateTip, problemTip, depsTip].filter(Boolean).join('\n\n') || undefined
+    const hoverText = masked ? undefined : [band ? title : '', note?.hover, place?.tip ?? '', dateTip, problemTip, depsTip].filter(Boolean).join('\n\n') || undefined
     const hasBody = !!note?.hasBody
     const hasLinks = !!note?.related && note.related.length > 0
     const pictured = !!image && !masked && !band
@@ -1251,7 +1252,7 @@ export class BoardGrid {
       if (band) return [title]
       const parts: (Node | string)[] = []
       if (status?.icon) parts.push(el('span', { cls: 'card-status-icon', text: `${status.icon} `, title: status.label }))
-      if (place) parts.push(el('span', { cls: 'card-place-icon', text: `${place.icon} ` }))
+      if (place) parts.push(el('span', { cls: 'card-place-icon', text: `${place.icon} `, title: place.tip }))
       if (hasBody) parts.push(el('span', { cls: 'card-note-icon', text: '📝 ', title: 'Has note details' }))
       if (dateProblems.length) parts.push(el('span', { cls: 'card-date-problem', text: '⚠️ ', title: `${dateProblems.map((p) => p.message).join('\n')}\nFix it with Date… in the card menu.` }))
       if (!(pictured && imageTitle === 'none')) parts.push(title)
@@ -1701,7 +1702,10 @@ export class BoardGrid {
     menu.showAtPosition(at)
   }
 
-  /** Where a card happens (#115): no place, one of the project's, or a new one. */
+  /**
+   * Where a card happens (#115): its places are ticked; picking one adds it, or
+   * takes it off (#124). No place clears them; New place… adds a new one.
+   */
   private openPlaceMenu(note: Note, at: { x: number; y: number }): void {
     const menu = new Menu()
     for (const c of placeChoices(note, this.host.places())) {
@@ -1709,7 +1713,7 @@ export class BoardGrid {
         i
           .setTitle(c.label)
           .setChecked(c.checked)
-          .onClick(() => void this.host.saveNote(this.board.id, note.id, placePatch(note, c.id || undefined)))
+          .onClick(() => void this.host.saveNote(this.board.id, note.id, placePatch(note, togglePlace(note, c.id))))
       )
     }
     menu.addSeparator()

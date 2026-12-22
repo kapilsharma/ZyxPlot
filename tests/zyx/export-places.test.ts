@@ -57,3 +57,15 @@ describe('places in the Markdown export (#127)', () => {
     expect(buildMarkdownExport({ ...input, places: [] }, { ...options, includePlaces: true })).toBe(plain)
   })
 })
+
+describe('several places on a card in the Markdown export (#124)', () => {
+  it('lists every place of a scene’s cards, and all of a plot-row card’s', () => {
+    const several = {
+      ...input,
+      notes: input.notes.map((n) => (n.uid === 'n4' ? { ...n, places: ['gone', 'home', 'office'] } : n.uid === 'n2' ? { ...n, places: ['office', 'home'] } : n))
+    }
+    const text = buildMarkdownExport(several, { ...options, includePlaces: true })
+    expect(text).toContain('### Three\n\n**Places:** 📍 Home, 🏣 Office')
+    expect(text).toContain('#### Clue — Two\n\n**Places:** 📍 Home, 🏣 Office')
+  })
+})

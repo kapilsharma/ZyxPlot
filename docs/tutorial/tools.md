@@ -56,7 +56,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | Copy path / Copy path to heading… / Copy web link | A link to the card, for a note or for outside Obsidian |
 | Status… | Where the card stands: the project's statuses |
 | Complete… | % complete, in steps of 10, or Not tracked |
-| Place… | Where the card happens: one of the project's places, No place, or **New place…**. The card shows the place's icon; rest the mouse on the card to read the name. Not on Manuscript cards |
+| Place… | Where the card happens: tick one or more of the project's places (pick again to take one off), No place, or **New place…**. The card shows the place's icon, or one 🗺️ for several; rest the mouse on it to read the names. Not on Manuscript cards |
 | Colour… | A named colour, a custom colour, or none |
 | Set date… / Date… | When it happens, in any of the project's calendars, with an optional end |
 | Position… | Calendar rows only: how far into its first and last column a bar starts and ends |

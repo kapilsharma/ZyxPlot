@@ -143,25 +143,56 @@ describe('Places', function () {
     await name.setValue('Borgo Pass')
     await clickButton('Create')
     await browser.$('.modal-container').waitForExist({ reverse: true })
-    await browser.waitUntil(async () => (await readVaultFile(CARD_NOTE))?.includes('places:\n  - borgo-pass') ?? false, { timeoutMsg: 'the new place was not set' })
+    // Added next to the card's place, not instead of it (#124).
+    await browser.waitUntil(async () => (await readVaultFile(CARD_NOTE))?.includes('places:\n  - castle-dracula\n  - borgo-pass') ?? false, { timeoutMsg: 'the new place was not added' })
     if (SHOTS) await browser.saveScreenshot(`${SHOTS}/place-card.png`)
   })
 
-  it('changes the place in the note popup', async function () {
+  it('changes the places in the note popup (#124)', async function () {
     await browser.executeObsidian(({ plugins }) => {
       plugins.zyxPlot.prefs.boardNoteView = 'popup'
     })
     await clickCard(CARD)
-    const select = browser.$('.zyx-note-popup .zyx-note-place')
-    await select.waitForDisplayed()
-    expect(await select.getValue()).toBe('borgo-pass')
-    await select.selectByAttribute('value', 'castle-dracula')
-    await browser.waitUntil(async () => (await readVaultFile(CARD_NOTE))?.includes('places:\n  - castle-dracula') ?? false, { timeoutMsg: 'the popup did not save the place' })
+    const button = (): ReturnType<typeof browser.$> => browser.$('.zyx-note-popup .zyx-note-place')
+    const buttonIs = (text: string): Promise<unknown> =>
+      browser.waitUntil(async () => (await button().isExisting()) && (await button().getText()) === text, { timeoutMsg: `the popup's place never read "${text}"` })
+    await buttonIs('🗺️ The Castle, Borgo Pass')
+    // Picking a place the card has takes it off…
+    await button().click()
+    await menuItem('📍 The Castle')
+    await buttonIs('📍 Borgo Pass')
+    // …and picking it again adds it, at the end.
+    await button().click()
+    await menuItem('📍 The Castle')
+    await browser.waitUntil(async () => (await readVaultFile(CARD_NOTE))?.includes('places:\n  - borgo-pass\n  - castle-dracula') ?? false, { timeoutMsg: 'the popup did not add the place' })
+    await buttonIs('🗺️ Borgo Pass, The Castle')
+    // Picking it again takes it off.
+    await button().click()
+    await menuItem('📍 Borgo Pass')
+    await browser.waitUntil(async () => /places:\n {2}- castle-dracula\n(?! {2}-)/.test((await readVaultFile(CARD_NOTE)) ?? ''), { timeoutMsg: 'the popup did not take the place off' })
+    await buttonIs('📍 The Castle')
     await browser.keys('Escape')
     await browser.$('.zyx-note-popup').waitForExist({ reverse: true })
     await browser.executeObsidian(({ plugins }) => {
       plugins.zyxPlot.prefs.boardNoteView = 'tab'
     })
+  })
+
+  it('shows one 🗺️ for a card with several places, naming them in the tip (#124)', async function () {
+    const tipOf = (title: string): Promise<string | null> =>
+      browser.execute((t) => {
+        const card = [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .board-card')].find((c) => c.innerText.includes(t))
+        return card?.querySelector<HTMLElement>('.card-place-icon')?.title ?? null
+      }, title)
+    await contextMenu('.board-card', CARD, 'Place…', '📍 Borgo Pass')
+    await browser.waitUntil(async () => (await iconOf(CARD)) === '🗺️', { timeoutMsg: 'no 🗺️ on the card' })
+    expect(await tipOf(CARD)).toBe('Places: 📍 The Castle, 📍 Borgo Pass')
+    // The Place row names both.
+    await browser.waitUntil(async () => (await placeCells()).some((c) => c.text === '📍 Borgo Pass, 📍 The Castle'), { timeoutMsg: 'the Place row does not name both' })
+    if (SHOTS) await browser.saveScreenshot(`${SHOTS}/several-places.png`)
+    // Picked again in the menu, it comes off.
+    await contextMenu('.board-card', CARD, 'Place…', '📍 Borgo Pass')
+    await browser.waitUntil(async () => (await iconOf(CARD)) === '📍', { timeoutMsg: 'the card still shows several places' })
   })
 
   it('filters the board by place', async function () {

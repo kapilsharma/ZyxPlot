@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type { ProjectSnapshot } from '@shared/ipc'
 import { SCHEMA_VERSION, type Board, type Note, type Place } from '@shared/types'
-import { deletePlaceMessage, placeChoices, placeIcon, placeNameProblem, placeOf, placePatch, placeUses, sortedPlaces } from '@shared/places'
+import { MULTI_PLACE_ICON, cardPlaceBadge, deletePlaceMessage, knownPlaceIds, placeChoices, placeIcon, placeNameProblem, placeOf, placePatch, placesOf, placeUses, sortedPlaces, togglePlace } from '@shared/places'
 import { FILTER_NONE, withPlaceFilter } from '@renderer/components/board/grid-utils'
 import { BoardUi } from '../../src/plugin/board/boardUi'
 import { frontmatterToNote, frontmatterToPlace, noteToFrontmatter, placeToFrontmatter } from '@main/data/mappers'
@@ -37,8 +37,10 @@ describe('the Place filter', () => {
     expect(withPlaceFilter(board, notes, places, new Set())).toBe(board)
   })
 
-  it('hides the cards of a place, by the place each card shows', () => {
+  it('hides the cards of a place, keeping a card while any of its places is ticked (#124)', () => {
     expect(shown('home')).toEqual(['o', 'none', 'lost', 'm'])
+    expect(shown('office')).toEqual(['h', 'o', 'none', 'lost', 'm'])
+    expect(shown('home', 'office')).toEqual(['none', 'lost', 'm'])
   })
 
   it('counts a place not found as No place, and never hides manuscript cards', () => {
@@ -122,6 +124,31 @@ describe('a card’s places', () => {
 describe('setting a card’s place', () => {
   const places = [place('office', 'Office'), place('library', 'Library', '📚')]
 
+  it('reads every place of a card, in the note’s order, each once (#124)', () => {
+    expect(placesOf({ places: ['office', 'library', 'office', 'gone'] }, places).map((p) => [p.id, p.known])).toEqual([
+      ['office', true],
+      ['library', true],
+      ['gone', false]
+    ])
+    expect(knownPlaceIds({ places: ['gone', 'library'] }, places)).toEqual(['library'])
+    expect(placesOf(undefined, places)).toEqual([])
+  })
+
+  it('shows one place’s icon, or one 🗺️ for several, naming them all in the tip (#124)', () => {
+    expect(cardPlaceBadge([])).toBeNull()
+    expect(cardPlaceBadge(placesOf({ places: ['library'] }, places))).toEqual({ icon: '📚', tip: 'Place: 📚 Library' })
+    expect(cardPlaceBadge(placesOf({ places: ['office', 'library'] }, places))).toEqual({ icon: MULTI_PLACE_ICON, tip: 'Places: 📍 Office, 📚 Library' })
+  })
+
+  it('adds a place picked in the menu, takes off one picked again, and No place clears them (#124)', () => {
+    expect(togglePlace({}, 'office')).toEqual(['office'])
+    expect(togglePlace({ places: ['office'] }, 'library')).toEqual(['office', 'library'])
+    expect(togglePlace({ places: ['office', 'library'] }, 'office')).toEqual(['library'])
+    expect(togglePlace({ places: ['office', 'library'] }, '')).toEqual([])
+    expect(placePatch({}, [])).toEqual({ places: undefined })
+    expect(placePatch({}, ['office', 'library', 'office'])).toEqual({ places: ['office', 'library'] })
+  })
+
   it('shows the first place, and one that no longer exists', () => {
     expect(placeOf({ places: ['library', 'office'] }, places)).toEqual({ id: 'library', icon: '📚', name: 'Library', known: true })
     expect(placeOf({ places: ['gone'] }, places)).toEqual({ id: 'gone', icon: '📍', name: 'gone (not found)', known: false })
@@ -137,6 +164,8 @@ describe('setting a card’s place', () => {
     ])
     expect(placeChoices({}, places)[0].checked).toBe(true)
     expect(placeChoices({ places: ['gone'] }, places).at(-1)).toEqual({ id: 'gone', label: 'gone (not found)', checked: true })
+    // Several places: each is ticked (#124).
+    expect(placeChoices({ places: ['office', 'library'] }, places).filter((c) => c.checked).map((c) => c.id)).toEqual(['library', 'office'])
   })
 
   it('replaces the list, and a value that couldn’t be read, but no other property', () => {
@@ -151,8 +180,8 @@ describe('setting a card’s place', () => {
 describe('deletePlaceMessage', () => {
   it('counts the cards, and says they stay', () => {
     const p = place('library', 'Library')
-    expect(deletePlaceMessage(p, { cards: 6, boards: 2 })).toBe('6 cards on 2 boards happen in “Library”. They stay on the board, without a place. The place’s note goes to the trash.')
-    expect(deletePlaceMessage(p, { cards: 1, boards: 1 })).toBe('1 card on 1 board happens in “Library”. It stays on the board, without a place. The place’s note goes to the trash.')
+    expect(deletePlaceMessage(p, { cards: 6, boards: 2 })).toBe('6 cards on 2 boards happen in “Library”. They stay on the board, without this place. The place’s note goes to the trash.')
+    expect(deletePlaceMessage(p, { cards: 1, boards: 1 })).toBe('1 card on 1 board happens in “Library”. It stays on the board, without this place. The place’s note goes to the trash.')
     expect(deletePlaceMessage(p, undefined)).toBe('No card happens in “Library”. The place’s note goes to the trash.')
   })
 })

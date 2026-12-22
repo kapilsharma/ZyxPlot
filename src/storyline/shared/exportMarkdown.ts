@@ -32,7 +32,7 @@
 import type { Card, Character, ColumnGroup, Note, Place, TimelineUnit } from './types'
 import { isPlotRow } from './types'
 import { isManuscriptCard } from './manuscript'
-import { placeIcon, placeOf, sortedPlaces } from './places'
+import { knownPlaceIds, placeIcon, sortedPlaces } from './places'
 import { buildColumnTree, orderedLeaves } from './columns'
 import { isEmptyEntityBody } from './entityBody'
 
@@ -130,11 +130,16 @@ function unitPlaces(input: MarkdownExportInput, places: Place[]): Map<string, Se
   const noteByUid = new Map(input.notes.map((n) => [n.uid, n]))
   const found = new Map<string, Set<string>>()
   for (const card of input.cards) {
-    const place = isManuscriptCard(card) ? null : placeOf(noteByUid.get(card.noteUid), places)
+    // Every place of the card (#124).
+    const ids = isManuscriptCard(card) ? [] : knownPlaceIds(noteByUid.get(card.noteUid), places)
     const a = at.get(card.colStart)
     const b = at.get(card.colEnd)
-    if (!place?.known || a === undefined || b === undefined) continue
-    for (const id of units.slice(Math.min(a, b), Math.max(a, b) + 1)) found.set(id, (found.get(id) ?? new Set()).add(place.id))
+    if (ids.length === 0 || a === undefined || b === undefined) continue
+    for (const id of units.slice(Math.min(a, b), Math.max(a, b) + 1)) {
+      const set = found.get(id) ?? new Set<string>()
+      for (const p of ids) set.add(p)
+      found.set(id, set)
+    }
   }
   return found
 }
@@ -217,8 +222,8 @@ export function buildMarkdownExport(
           const title = note?.title?.trim() || '(untitled)'
           const scene = unitLabel.get(card.colStart)?.trim()
           blocks.push(heading(4, scene ? `${title} — ${scene}` : title))
-          const place = placeOf(note, places)
-          if (place) pushPlaces('Place', new Set([place.id]))
+          const ids = knownPlaceIds(note, places)
+          if (ids.length > 0) pushPlaces(ids.length === 1 ? 'Place' : 'Places', new Set(ids))
           if (options.includeNotes) pushNoteBody(note?.body, 4)
         }
       }

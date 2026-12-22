@@ -19,7 +19,7 @@
 import type { Board, Place, Project } from '@shared/types'
 import type { BoardData } from '@shared/ipc'
 import { isManuscriptCard } from '@shared/manuscript'
-import { placeOf } from '@shared/places'
+import { placesOf } from '@shared/places'
 import { cardColors, parseCardColor } from '../cardColor'
 import { levelLabel, rowLabel } from '@shared/project'
 import {
@@ -166,8 +166,9 @@ export function buildBoardLayout(data: BoardData, board: Board, project: Labels,
       const slot = range.first
       spans.push(range)
       const note = titleOf.get(card.noteUid)
-      const place = placeOf(note, places)
-      const title = (note?.title?.trim() || (note?.image ? '(image)' : '(untitled)')) + (place?.known ? ` (${place.name})` : '')
+      // Every place of the card (#124), by name: "Meet Korvaan (Home, Library)".
+      const names = placesOf(note, places).filter((p) => p.known).map((p) => p.name)
+      const title = (note?.title?.trim() || (note?.image ? '(image)' : '(untitled)')) + (names.length ? ` (${names.join(', ')})` : '')
       const list = cells.get(slot)
       if (list) list.push(title)
       else cells.set(slot, [title])

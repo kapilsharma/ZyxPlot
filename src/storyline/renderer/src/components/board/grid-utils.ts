@@ -3,7 +3,7 @@ import { timelineLevelLabels } from '@shared/project'
 import { isCalendarRow, isPlotRow } from '@shared/types'
 import { buildColumnTree, orderedLeaves } from '@shared/columns'
 import { normalizeProgress } from '@shared/cardProgress'
-import { placeIcon, placeOf } from '@shared/places'
+import { knownPlaceIds, placeIcon } from '@shared/places'
 import { withRowGroup } from '@shared/pool'
 import {
   MANUSCRIPT_ROW_ID,
@@ -236,8 +236,9 @@ export function withPlaceFilter(board: Board, notes: Note[], places: Place[], pl
     ...board,
     cards: board.cards.filter((c) => {
       if (isManuscriptCard(c)) return true
-      const place = placeOf(byUid.get(c.noteUid), places)
-      return !placeFilter.has(place?.known ? place.id : FILTER_NONE)
+      // A card with several places (#124) stays while any of them is ticked.
+      const ids = knownPlaceIds(byUid.get(c.noteUid), places)
+      return (ids.length > 0 ? ids : [FILTER_NONE]).some((id) => !placeFilter.has(id))
     })
   }
 }
@@ -758,7 +759,7 @@ export function boardHasPlacedCards(board: Board, characters: Character[], notes
   if (places.length === 0) return false
   const byUid = new Map(notes.map((n) => [n.uid, n]))
   const calendar = new Set(characters.filter(isCalendarRow).map((c) => c.id))
-  return board.cards.some((c) => !isManuscriptCard(c) && !calendar.has(c.rowId) && placeOf(byUid.get(c.noteUid), places)?.known === true)
+  return board.cards.some((c) => !isManuscriptCard(c) && !calendar.has(c.rowId) && knownPlaceIds(byUid.get(c.noteUid), places).length > 0)
 }
 
 /** The text of a Place row cell: "🏠 Home, 📚 Library". */
@@ -1067,11 +1068,9 @@ export function buildBoardLayout(
     const order = new Map(placeRow.map((p, i) => [p.id, i]))
     const bySlot = new Map<number, Map<string, PlaceRowCard[]>>()
     for (const hit of placeHits) {
-      // The place the card shows, as the card icon and the filter take it: its
-      // first. One the project no longer has is no place.
-      const place = placeOf(noteByUid.get(hit.card.noteUid), placeRow)
-      if (!place?.known) continue
-      const ids = [place.id]
+      // Every place the card happens in (#124); one the project no longer has is no place.
+      const ids = knownPlaceIds(noteByUid.get(hit.card.noteUid), placeRow)
+      if (ids.length === 0) continue
       const entry: PlaceRowCard = {
         title: noteByUid.get(hit.card.noteUid)?.title ?? '',
         row: charById.get(hit.card.rowId)?.name ?? ''

@@ -94,7 +94,7 @@ describe('the Place row', () => {
   })
 
   it("names each column's places once, in name order, and counts a card in every column it covers", () => {
-    // Meeting names Office first: a card is where its first place says, as its icon and the filter have it.
+    // Meeting happens in Office and Home: both count (#124).
     expect(texts(layout())).toEqual({
       'Scene 1': '🏠 Home, 🏣 Office',
       'Scene 2': '📍 Library',
@@ -109,7 +109,7 @@ describe('the Place row', () => {
 
   it('counts only the cards on screen', () => {
     expect(texts(layout(board({ hiddenRows: ['bo'] })))).toEqual({ 'Scene 1': '🏠 Home', 'Scene 2': '', 'Scene 3': '' })
-    expect(texts(layout(board({ hiddenRows: ['aeri'] })))['Scene 1']).toBe('🏣 Office')
+    expect(texts(layout(board({ hiddenRows: ['aeri'] })))['Scene 1']).toBe('🏠 Home, 🏣 Office')
     expect(texts(layout(board({ hiddenCols: ['s1'] })))).toEqual({ 'Scene 2': '📍 Library', 'Scene 3': '📍 Library' })
   })
 
@@ -123,7 +123,7 @@ describe('the Place row', () => {
 
   it('says who is where in the hover tip', () => {
     const first = layout().placeRow!.cells[0]
-    expect(placeRowTip(first)).toBe('🏠 Home: Wakes up (Aeri)\n🏣 Office: Meeting (Bo)')
+    expect(placeRowTip(first)).toBe('🏠 Home: Wakes up (Aeri), Meeting (Bo)\n🏣 Office: Meeting (Bo)')
   })
 })
 
