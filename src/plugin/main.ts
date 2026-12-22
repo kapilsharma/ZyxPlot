@@ -66,10 +66,11 @@ export default class ZyxPlotPlugin extends Plugin {
       createVaultIo(
         this.app.vault.adapter,
         (path) => this.noteOwnWrite(path),
-        // #97: a deleted note goes where the user's "Deleted files" setting says.
+        // #97: a deleted note goes where the user's "Deleted files" setting says;
+        // #131: so does a deleted board's folder.
         async (path) => {
           const file = this.app.vault.getAbstractFileByPath(path)
-          if (file instanceof TFile) await this.app.fileManager.trashFile(file)
+          if (file instanceof TFile || file instanceof TFolder) await this.app.fileManager.trashFile(file)
           else await this.app.vault.adapter.trashLocal(path)
         }
       )

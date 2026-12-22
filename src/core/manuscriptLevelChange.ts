@@ -5,7 +5,7 @@
  * without a word it looks like lost work. No Obsidian dependency, so it is
  * unit-tested.
  */
-import { cellKey, isManuscriptCard, manuscriptCells } from '@shared/manuscript'
+import { cellKey, isManuscriptCard, manuscriptCells, manuscriptLevel } from '@shared/manuscript'
 import type { BoardData } from '@shared/ipc'
 
 type Columns = Pick<BoardData, 'board' | 'colGroups' | 'timeline'>
@@ -29,6 +29,25 @@ export function cardsHiddenByLevel(boards: Columns[], from: number | null, to: n
     hidden += cards.filter((c) => now.has(cellKey(c.cell!)) && !then.has(cellKey(c.cell!))).length
   }
   return hidden
+}
+
+/**
+ * The boards that follow the project's level (#106): those without one of their
+ * own. Changing the project's level can hide cards only on these.
+ */
+export function boardsOnProjectLevel<T extends Pick<BoardData, 'board'>>(boards: T[]): T[] {
+  return boards.filter((b) => manuscriptLevel(b.board) === null)
+}
+
+/**
+ * A Manuscript level dropdown's choices (#106): one per column level, by its
+ * name, plus `current` when the project no longer has that level, so a saved
+ * value is never shown as another.
+ */
+export function manuscriptLevelChoices(levelNames: string[], current: number | null): { value: string; label: string }[] {
+  const out = levelNames.map((label, i) => ({ value: String(i), label }))
+  if (current !== null && current >= levelNames.length) out.push({ value: String(current), label: `Level ${current + 1}` })
+  return out
 }
 
 /** The warning's text; `levelName` is what the current level is called ("Chapter"). */

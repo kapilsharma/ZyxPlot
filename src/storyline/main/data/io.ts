@@ -49,6 +49,11 @@ export interface Io {
    * {@link removeFile} is used.
    */
   trashFile?(path: string): Promise<void>
+  /**
+   * Zyx Plot #131: move a folder and everything in it to the trash, as
+   * {@link trashFile} does a file. Optional: without it, {@link removeDir} is used.
+   */
+  trashDir?(path: string): Promise<void>
   /** Delete a folder and everything in it. Fine if it is already gone. */
   removeDir(path: string): Promise<void>
   rename(from: string, to: string): Promise<void>

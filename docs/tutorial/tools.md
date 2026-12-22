@@ -23,7 +23,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | + Column / + Row | A new column or row, with its full form |
 | Add character… | Put a character who is already in the project onto this board. Shown when someone isn't on it |
 | Hidden: | Hidden rows and columns. Click one to show it again |
-| 👀 | Show or hide rows: the Dates row, calendar rows and depends-on lines (the timeline band), the Manuscript row, plot rows and character rows |
+| 👀 | Show or hide rows: the Dates row, the Place row, calendar rows and depends-on lines (the timeline band), the Manuscript row, plot rows and character rows |
 | 🎓 | Revision mode: card titles hidden until you click them. 👁 reveals all, ⊘ hides all again |
 | ⊟ | Fold or open all row groups, or show the columns at one level |
 | ⤢ / ⤡ | Expand or collapse all cards |
@@ -56,7 +56,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | Copy path / Copy path to heading… / Copy web link | A link to the card, for a note or for outside Obsidian |
 | Status… | Where the card stands: the project's statuses |
 | Complete… | % complete, in steps of 10, or Not tracked |
-| Place… | Where the card happens: one of the project's places, No place, or **New place…**. The card shows the place's icon; rest the mouse on the card to read the name. Not on Manuscript cards |
+| Place… | Where the card happens: tick one or more of the project's places (pick again to take one off), No place, or **New place…**. The card shows the place's icon, or one 🗺️ for several; rest the mouse on it to read the names. Not on Manuscript cards |
 | Colour… | A named colour, a custom colour, or none |
 | Set date… / Date… | When it happens, in any of the project's calendars, with an optional end |
 | Position… | Calendar rows only: how far into its first and last column a bar starts and ends |
@@ -69,7 +69,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 
 **A column header:** Hide, Open note, Set date…, the Copy path items. **A column group's header** (an act, a part): Open note, Set date…, the Copy path items.
 
-**A board tab:** Edit board… (name and description), Dates on cards…, % complete…, Move left, Move right, Delete, the Copy path items. Drag a tab to reorder the boards.
+**A board tab:** Edit board… (name, description, and the board's own Manuscript row level), Dates on cards…, % complete…, Move left, Move right, Delete (the board's folder, notes and all, goes to the trash), the Copy path items. Drag a tab to reorder the boards.
 
 ## The project's tabs
 

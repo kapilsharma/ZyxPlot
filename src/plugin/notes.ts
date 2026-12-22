@@ -1,11 +1,11 @@
-import { App, Component, Keymap, MarkdownRenderer, Modal, Notice, Platform, Setting, TFile, WorkspaceLeaf, normalizePath, parseLinktext } from 'obsidian'
+import { App, Component, Keymap, MarkdownRenderer, Menu, Modal, Notice, Platform, Setting, TFile, WorkspaceLeaf, normalizePath, parseLinktext } from 'obsidian'
 import type { Note } from '@shared/types'
 import type { EntityBodyKind } from '@shared/ipc'
 import { cardStatuses, findCardStatus } from '@shared/cardStatus'
 import { PROGRESS_STEPS } from '@shared/cardProgress'
 import { isImageAsset } from '@shared/assets'
 import { isManuscriptCard } from '@shared/manuscript'
-import { placeChoices, placePatch } from '@shared/places'
+import { MULTI_PLACE_ICON, placeChoices, placePatch, placesOf, togglePlace } from '@shared/places'
 import { join } from '@main/data/paths'
 import { api } from '../storyline/preload'
 import type { ProjectStore } from './store'
@@ -311,20 +311,26 @@ class NotePopup extends Modal {
     // Where it happens (#115). Not for a manuscript card's note: that is about the text.
     const cards = store.board(boardId)?.board.cards.filter((c) => c.noteUid === note.uid) ?? []
     if (!cards.some(isManuscriptCard)) {
-      meta.addDropdown((d) => {
-        const NEW = '\u0000new'
-        const choices = placeChoices(note, store.snapshot?.places ?? [])
-        for (const c of choices) d.addOption(c.id, c.id === '' ? '— No place —' : c.label)
-        d.addOption(NEW, 'New place…')
-        const current = choices.find((c) => c.checked)?.id ?? ''
-        d.selectEl.addClass('zyx-note-place')
-        d.setValue(current)
+      // A card can have several places (#124), so a button with the same tick
+      // menu as the card's Place…, not a dropdown that holds one.
+      const places = store.snapshot?.places ?? []
+      const now = placesOf(note, places)
+      meta.addButton((b) => {
+        b.setButtonText(now.length === 0 ? '📍 No place' : now.length === 1 ? `${now[0].icon} ${now[0].name}` : `${MULTI_PLACE_ICON} ${now.map((p) => p.name).join(', ')}`)
+          .setTooltip('Where it happens: pick places to add or take off')
           .setDisabled(ro)
-          .onChange((v) => {
-            if (v !== NEW) return void save(placePatch(note, v || undefined))
-            d.setValue(current)
-            new Forms(this.app).newPlace(store, (id) => void (id && save(placePatch(note, id))))
+          .onClick((e) => {
+            const menu = new Menu()
+            for (const c of placeChoices(note, places)) {
+              menu.addItem((i) => i.setTitle(c.label).setChecked(c.checked).onClick(() => void save(placePatch(note, togglePlace(note, c.id)))))
+            }
+            menu.addSeparator()
+            menu.addItem((i) =>
+              i.setTitle('New place…').onClick(() => new Forms(this.app).newPlace(store, (id) => void (id && save(placePatch(note, [...(note.places ?? []), id])))))
+            )
+            menu.showAtMouseEvent(e)
           })
+        b.buttonEl.addClass('zyx-note-place')
       })
     }
     // The card's background colour (#38).

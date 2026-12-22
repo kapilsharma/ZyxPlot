@@ -227,6 +227,11 @@ export class TimelineView extends ProjectView {
     }
     if (this.form?.key !== key) {
       const formEl = createDiv()
+      // The form is kept while its column stays selected, so a button looks the
+      // column up when pressed: a rename since then shows in its warning (#133).
+      const nowData = (): BoardData => store.board(boardId) ?? data
+      const nowGroup = (g: ColumnGroup): ColumnGroup => nowData().colGroups?.find((x) => x.id === g.id) ?? g
+      const nowUnit = (u: TimelineUnit): TimelineUnit => nowData().timeline.find((x) => x.id === u.id) ?? u
       const openNote = (kind: 'timeline' | 'colgroup', id: string) => () => void this.plugin.notes.openFile(entityPath(store.root, boardId, kind, id))
       if (this.creating) {
         const { kind, parent } = this.creating
@@ -245,7 +250,7 @@ export class TimelineView extends ProjectView {
         renderColumnGroupForm(formEl, store, boardId, group, null, {
           onSaved: () => {},
           onOpenNote: openNote('colgroup', group.id),
-          onDelete: () => void this.deleteGroup(store, data, group),
+          onDelete: () => void this.deleteGroup(store, nowData(), nowGroup(group)),
           extra
         })
       } else if (unit) {
@@ -253,10 +258,10 @@ export class TimelineView extends ProjectView {
         renderTimelineForm(formEl, store, boardId, unit, null, {
           onSaved: () => {},
           onOpenNote: openNote('timeline', unit.id),
-          onDelete: () => void this.deleteUnit(store, boardId, unit),
+          onDelete: () => void this.deleteUnit(store, boardId, nowUnit(unit)),
           extra:
             depth + 1 < levels.length
-              ? [{ text: `Break into ${pluralize(word(depth + 1).toLowerCase())}…`, onClick: () => new WrapModal(this.app, store, boardId, unit, word(depth)).open() }]
+              ? [{ text: `Break into ${pluralize(word(depth + 1).toLowerCase())}…`, onClick: () => new WrapModal(this.app, store, boardId, nowUnit(unit), word(depth)).open() }]
               : []
         })
       }

@@ -13,8 +13,8 @@ import { basename, dirname } from '@main/data/paths'
 /**
  * `onWrite` is told about every path written, so the plugin can skip the vault
  * event its own write causes. `trash` moves an existing file to the trash the
- * way the user's "Deleted files" setting says (#97); without it, Obsidian's
- * `.trash` folder is used.
+ * way the user's "Deleted files" setting says (#97), and a whole folder too
+ * (#131); without it, Obsidian's `.trash` folder is used.
  */
 export function createVaultIo(
   adapter: DataAdapter,
@@ -67,6 +67,11 @@ export function createVaultIo(
       if (await adapter.exists(p(path))) await adapter.remove(p(path))
     },
     async trashFile(path) {
+      if (!(await adapter.exists(p(path)))) return
+      if (trash) await trash(p(path))
+      else await adapter.trashLocal(p(path))
+    },
+    async trashDir(path) {
       if (!(await adapter.exists(p(path)))) return
       if (trash) await trash(p(path))
       else await adapter.trashLocal(p(path))

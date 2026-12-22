@@ -154,7 +154,10 @@ export async function loadSnapshot(root: string, stampLastOpened = false): Promi
 
   openRoot = root
 
-  if (stampLastOpened) {
+  // Never for a project saved by a newer version: it is read-only, and writing
+  // project.json back in this version's shape could drop what the newer one
+  // added (Zyx Plot #132).
+  if (stampLastOpened && !(project.schemaVersion > SCHEMA_VERSION)) {
     try {
       await writeProject(root, { ...project, lastOpened: today() }, mtimeMs)
       project.lastOpened = today()

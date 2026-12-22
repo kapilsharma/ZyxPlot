@@ -137,7 +137,8 @@ export class CharactersView extends ProjectView {
             else if (!store.board(data.board.id)?.characters.some((c) => c.id === this.selectedId)) this.select(null)
           },
           onCancel: this.creating ? () => this.select(null) : undefined,
-          onDelete: selected ? () => void this.deleteCharacter(store, data.board.id, selected) : undefined
+          // Looked up when pressed: the form is kept, and a rename since then shows in the warning (#133).
+          onDelete: selected ? () => void this.deleteCharacter(store, data.board.id, store.board(data.board.id)?.characters.find((c) => c.id === selected.id) ?? selected) : undefined
         })
         this.form = { key, el: formEl }
       }

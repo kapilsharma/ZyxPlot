@@ -150,6 +150,7 @@ row** to get each character's arc.
 | `hiddenRows`, `hiddenCols`, `presets`, `collapsed*`, `zoom`, `rowHeaderWidth` | **View state only.** Hidden or collapsed things are still part of the story — never treat them as deleted. |
 | `hidePlotRows`, `hideCharacterRows` | **View state only** (booleans; absent = `false`). Hide a whole kind of row (`plot` vs character) at once — never treat the hidden rows as deleted. |
 | `hideManuscriptRow` | **View state only** (boolean; absent = `false`). Hides the Manuscript row on this board; its cards and prose are untouched. |
+| `manuscriptLevel` | This board's own Manuscript row level (Zyx Plot 2.6.0), as in `project.json`: the column depth its cells snap to. Absent = the project's level. A board with one has a Manuscript row even when `project.json` has none. |
 | `colOrder` | Legacy, ignore it. Column order comes from the column tree (§5). |
 | `views` | Legacy (version 4 kept the tree order here), ignore it. The order is `project.json` → `views`. |
 
@@ -232,12 +233,12 @@ can sit beside a part that has them).
 
 Several cards may share one cell.
 
-**The Manuscript row.** When `project.json` has `manuscriptLevel`, every board has a built-in
+**The Manuscript row.** When `project.json` has `manuscriptLevel`, or a board has its own, the board has a built-in
 row on top called *Manuscript* — the novel's prose, not a character, so it has no character
 file and is never in `members`. Its cards have `rowId: "@manuscript"` and a `cell`; each covers
 the whole of its column (a Chapter's cell spans all that chapter's scenes), worked out from the
 column tree — **ignore `colStart`/`colEnd` on these cards**, they only record where it sat when
-created. The cells are the columns at depth `manuscriptLevel`, plus any shallower unit with nothing
+created. The cells are the columns at the board's level (its own `manuscriptLevel`, else the project's), plus any shallower unit with nothing
 under it. A card whose `cell` is not at the current level is kept but not shown. Its note is an
 ordinary note, named `manuscript-<title>.md`; its body is the chapter's text.
 
@@ -270,7 +271,7 @@ takes the same route in the opposite direction.
 | `status` | Id of a card status (§8). Absent = no status. |
 | `hover` | Hover text: a short plain-text reminder shown when the mouse rests on the card (line breaks kept). Absent = none. A quick summary of the scene when present. |
 | `image` | Makes the card an **image card**: `assets/<file>`, a picture in the board's `assets/` folder (png, jpg, gif, webp, svg or avif), drawn on the card. Absent = an ordinary text card. Anything that is not an `assets/<file>` path is ignored. |
-| `places` | Where the card happens: a list holding **one** place id (§7a), from Zyx Plot 2.5.0. Absent = no place. If a list has several, the app uses the first and keeps the rest. Not used on Manuscript-row cards. |
+| `places` | Where the card happens: a list of place ids (§7a), from Zyx Plot 2.5.0. Usually one; several when the scene moves between places (Zyx Plot 2.6.0 uses them all; 2.5 used only the first). Absent = no place. Not used on Manuscript-row cards. |
 | `tags` | Free tags, as a list. A single string (`tags: draft`) is read as one tag. |
 | `boards` | Board ids the note belongs to. |
 | `related` | Links to other notes **by filename** (`x.md`), with an optional comment. |
@@ -353,7 +354,7 @@ What the place is like: layout, mood, who may enter, what is hidden there.
 
 - `name` is unique in the project (ignoring case and extra spaces). `icon` is an
   optional emoji; without one the app shows 📍. The body is the place's note.
-- A card's note names its place by id: `places:` with one `- castle-dracula` line.
+- A card's note names its places by id: `places:` with a `- castle-dracula` line for each (usually one).
 - An id with no matching file means the place is gone: read it as "no place", and
   leave the line as it is unless asked.
 - To answer *"what happens in the castle?"*, collect the cards on every board whose
@@ -451,7 +452,7 @@ to **not edit the same card in the app at the same time** — or close the app.
 |---|---|
 | Rewrite a scene / card text | Note's body, and/or `title` (keep it one short line — it is the card). |
 | Set a scene's progress | Note's `status:` to an id from §8. Remove the line for "no status". |
-| Set where a card happens | Note's `places:`, a list with one id from `places/`. Remove the key for no place. |
+| Set where a card happens | Note's `places:`, a list of ids from `places/` (usually one). Remove the key for no place. |
 | Add a place | New `<project>/places/<slug-of-name>.md` with `id` (= filename stem), `type: place`, `name`, optional `icon`. The name must not be in use already. |
 | Add a quick reminder to a card | Note's `hover:` — a sentence or two of plain text. Remove the line for none. |
 | Turn a card into an image card | Put the picture in the project's `assets/` folder and set the note's `image: assets/<file>`. Remove the line to make it a text card again. |

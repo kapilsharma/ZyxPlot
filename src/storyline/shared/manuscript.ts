@@ -16,6 +16,7 @@ import { buildColumnTree, type ColumnItem } from './columns'
 import type { BoardData } from './ipc'
 import {
   MANUSCRIPT_ROW_ID,
+  type Board,
   type Card,
   type ColumnGroup,
   type ManuscriptCellRef,
@@ -45,6 +46,14 @@ export interface ManuscriptCell {
 export function manuscriptLevel(project: Pick<Project, 'manuscriptLevel'>): number | null {
   const level = project.manuscriptLevel
   return typeof level === 'number' && Number.isInteger(level) && level >= 0 ? level : null
+}
+
+/**
+ * The depth a board's Manuscript row snaps to (Zyx Plot #106): the board's own
+ * level, or the project's when it has none (or a broken one). Null = no row.
+ */
+export function boardManuscriptLevel(board: Pick<Board, 'manuscriptLevel'>, project: Pick<Project, 'manuscriptLevel'>): number | null {
+  return manuscriptLevel(board) ?? manuscriptLevel(project)
 }
 
 /** A stable string for a cell, for keys and lookups. Ids are unique only within a kind. */

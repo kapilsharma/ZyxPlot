@@ -53,6 +53,7 @@ Keep the board short and high level, and put the details in the note. Because ca
 - Add the places of your story in the **Places** tab, each with an icon and its own note. Every board shares them.
 - Right-click a card → **Place…** to say where it happens. The card shows the place's icon.
 - Filter the board by place to see only what happens there, or the cards that have no place yet.
+- The **Place row** at the top of the board names the places of each column's cards, so you can read where the story goes at a glance. Rest the mouse on a cell to see who is where.
 
 ### Family tree
 

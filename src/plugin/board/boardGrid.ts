@@ -6,9 +6,10 @@ import type { AppSettings } from '@shared/config'
 import type { CardStatus } from '@shared/types'
 import { findCardStatus } from '@shared/cardStatus'
 import { cardImageActions, cardMenuGroups, type CardMenuGroup, type CardMenuPatch } from '@shared/cardMenu'
-import { MANUSCRIPT_ROW_ID, cellKey, isManuscriptCard } from '@shared/manuscript'
-import { placeChoices, placeOf, placePatch, type PlacePatch } from '@shared/places'
+import { MANUSCRIPT_ROW_ID, cellKey, isManuscriptCard, manuscriptLevel } from '@shared/manuscript'
+import { cardPlaceBadge, placeChoices, placePatch, placesOf, sortedPlaces, togglePlace, type PlacePatch } from '@shared/places'
 import {
+  boardHasPlacedCards,
   boardMembers,
   buildBoardLayout,
   columnWindow,
@@ -18,6 +19,8 @@ import {
   markerKey,
   noteForCard,
   orderedColumnIds,
+  placeRowText,
+  placeRowTip,
   removeBoardMember,
   reorderRowBlocks,
   reorderRowMember,
@@ -104,6 +107,7 @@ export interface GridHost {
   places(): Place[]
   /** Make a new place and set it on a card's note (#115). */
   newPlace(boardId: string, noteId: string): void
+  /** The project's Manuscript level (#204); a board with its own (#106) uses that instead. */
   manuscriptLevel(): number | null
   /** What the project calls rows and columns (#94). */
   words(): Words
@@ -130,6 +134,8 @@ export interface GridHost {
   editCardDate(boardId: string, noteId: string): void
   /** Whether this board shows the Dates row (#73) when a column is dated; false when hidden from the show/hide menu. */
   datesRow(boardId: string): boolean
+  /** Whether this board shows the Place row (#122) when the project has places; false when hidden from the show/hide menu. */
+  placeRow(boardId: string): boolean
   /** Whether this board draws depends-on lines (#75); false when hidden from the show/hide menu. */
   dependsLines(boardId: string): boolean
   /** Pick the bars a card's note depends on (#75). */
@@ -224,6 +230,14 @@ export class BoardGrid {
   private headHeight: number | null = null
   /** The depends-on lines of this draw (#75): the hover tips say which ones run late. */
   private depLines: DependsLine[] = []
+
+  /**
+   * The document the board is drawn in: the main window's, or a popout window's
+   * when the board was moved to one (#120). Not the global `document`.
+   */
+  private get doc(): Document {
+    return this.scrollEl.ownerDocument
+  }
 
   constructor(
     parent: HTMLElement,
@@ -460,7 +474,7 @@ export class BoardGrid {
       d.timeline,
       d.notes,
       d.colGroups,
-      this.host.manuscriptLevel(),
+      this.msLevel(),
       this.preview,
       this.ui.rowFilter,
       this.ui.colFilter,
@@ -468,9 +482,10 @@ export class BoardGrid {
       this.ui.progressFilter,
       this.host.statuses().map((s) => s.id).join('\n'),
       this.ui.placeFilter,
-      this.host.places().map((p) => p.id).join('\n'),
+      this.host.places().map((p) => `${p.id}\t${p.name}\t${p.icon ?? ''}`).join('\n'),
       this.host.hideCalendarRows(d.board.id),
-      this.showDates()
+      this.showDates(),
+      this.host.placeRow(d.board.id)
     ]
     if (this.layout && key.every((k, i) => k === this.layoutKey[i])) return this.layout
     this.layoutKey = key
@@ -480,10 +495,26 @@ export class BoardGrid {
       d.timeline,
       d.notes,
       d.colGroups ?? [],
-      this.host.manuscriptLevel(),
-      this.showDates()
+      this.msLevel(),
+      this.showDates(),
+      this.placeRowPlaces()
     )
     return this.layout
+  }
+
+  /**
+   * The Place row (#122): the project's places in name order, or null when no
+   * card on this board has a place, or this board hides the row.
+   */
+  private placeRowPlaces(): Place[] | null {
+    const d = this.data!
+    const places = this.host.places()
+    return this.host.placeRow(d.board.id) && boardHasPlacedCards(d.board, d.characters, d.notes, places) ? sortedPlaces(places) : null
+  }
+
+  /** This board's Manuscript level: its own (#106), else the project's. */
+  private msLevel(): number | null {
+    return manuscriptLevel(this.data!.board) ?? this.host.manuscriptLevel()
   }
 
   /** The Dates row (#73): shown when a column or group has dates, unless hidden on this board. */
@@ -844,6 +875,11 @@ export class BoardGrid {
         continue
       }
 
+      if (line.kind === 'places') {
+        grid.append(...this.renderPlacesLine(gridRow, visibleSlots))
+        continue
+      }
+
       if (line.kind === 'manuscript') {
         if (!manuscript) continue
         grid.append(
@@ -1077,6 +1113,42 @@ export class BoardGrid {
     return out
   }
 
+  /**
+   * The Place row (#122): a cell per column on screen naming the places of its
+   * cards. View only: worked out from the cards, so there is nothing to edit.
+   */
+  private renderPlacesLine(gridRow: number, slots: BoardLayout['cols']['slots']): HTMLElement[] {
+    const bySlot = new Map((this.layout!.placeRow?.cells ?? []).map((c) => [c.slot, c]))
+    const out: HTMLElement[] = [
+      el(
+        'div',
+        {
+          cls: 'row-head band-head places-head',
+          style: { gridColumn: '1', gridRow: String(gridRow) },
+          title: "Where each column happens: the places of its cards. Set a card's place from its menu."
+        },
+        [el('span', { cls: 'dates-icon', text: '📍', attr: { 'aria-hidden': 'true' } }), el('span', { cls: 'row-name' }, [el('span', { cls: 'row-name-text', text: 'Places' })])]
+      )
+    ]
+    for (const slot of slots) {
+      const cell = bySlot.get(slot.index)
+      const label = slot.kind === 'col' ? slot.unit.label : slot.node.label
+      out.push(
+        el(
+          'div',
+          {
+            cls: 'cell places-cell',
+            attr: { 'data-slot': String(slot.index) },
+            style: { gridColumn: String(slot.index + 2), gridRow: String(gridRow) },
+            title: cell ? `${label}\n${placeRowTip(cell)}` : undefined
+          },
+          [el('span', { cls: 'places-text', text: cell ? placeRowText(cell) : '' })]
+        )
+      )
+    }
+    return out
+  }
+
   private renderRowHead(char: Character, line: Extract<RowLine, { kind: 'row' }>, gridRow: number): HTMLElement {
     // A calendar row's name stays on one line, cut short, the full name in the tip (#71).
     const band = isBandLine(line)
@@ -1151,7 +1223,8 @@ export class BoardGrid {
     const masked = this.ui.revising && !this.ui.isRevealed(card.id)
     const status = findCardStatus(this.host.statuses(), note?.status)
     // Where it happens (#115): an icon before the title, its name in the hover tip.
-    const place = masked || isManuscriptCard(card) ? null : placeOf(note, this.host.places())
+    // One place's icon, or one 🗺️ for several (#124); the tip names them all.
+    const place = masked || isManuscriptCard(card) ? null : cardPlaceBadge(placesOf(note, this.host.places()))
     const image = note?.image ? this.host.resolveAsset(this.board.id, note.image) : undefined
     const imageTitle = this.host.settings().cardImageTitle
     const fixed = isManuscriptCard(card)
@@ -1172,7 +1245,7 @@ export class BoardGrid {
     const problemTip = band ? dateProblems.map((p) => `⚠️ ${p.message}`).join('\n') : ''
     // #75: what the card depends on; ⚠ where its bar starts before the other ends.
     const depsTip = masked || !note ? '' : this.dependsTip(card.id, note)
-    const hoverText = masked ? undefined : [band ? title : '', note?.hover, place ? `${place.icon} ${place.name}` : '', dateTip, problemTip, depsTip].filter(Boolean).join('\n\n') || undefined
+    const hoverText = masked ? undefined : [band ? title : '', note?.hover, place?.tip ?? '', dateTip, problemTip, depsTip].filter(Boolean).join('\n\n') || undefined
     const hasBody = !!note?.hasBody
     const hasLinks = !!note?.related && note.related.length > 0
     const pictured = !!image && !masked && !band
@@ -1187,7 +1260,7 @@ export class BoardGrid {
       if (band) return [title]
       const parts: (Node | string)[] = []
       if (status?.icon) parts.push(el('span', { cls: 'card-status-icon', text: `${status.icon} `, title: status.label }))
-      if (place) parts.push(el('span', { cls: 'card-place-icon', text: `${place.icon} ` }))
+      if (place) parts.push(el('span', { cls: 'card-place-icon', text: `${place.icon} `, title: place.tip }))
       if (hasBody) parts.push(el('span', { cls: 'card-note-icon', text: '📝 ', title: 'Has note details' }))
       if (dateProblems.length) parts.push(el('span', { cls: 'card-date-problem', text: '⚠️ ', title: `${dateProblems.map((p) => p.message).join('\n')}\nFix it with Date… in the card menu.` }))
       if (!(pictured && imageTitle === 'none')) parts.push(title)
@@ -1207,7 +1280,7 @@ export class BoardGrid {
     const color = band ? null : parseCardColor(note?.color)
     if (band) {
       // Fill and border the same colour, so the card reads as a bar (#71).
-      const solid = solidColors(note?.color, pc.colour, document.body.classList.contains('theme-dark') ? 'dark' : 'light')
+      const solid = solidColors(note?.color, pc.colour, this.doc.body.classList.contains('theme-dark') ? 'dark' : 'light')
       style['--card-border'] = solid.fill
       style['--card-bg'] = solid.fill
       style.color = solid.text
@@ -1348,15 +1421,15 @@ export class BoardGrid {
       return top + gap + pc.stackIndex * (h + gap) + h / 2
     }
     const xy = (t: number, l: number): string => (swapped ? `${l},${t}` : `${t},${l}`)
-    const svg = document.createElementNS(NS, 'svg')
+    const svg = this.doc.createElementNS(NS, 'svg')
     svg.setAttribute('class', 'zyx-depends')
     const total = { t: this.slotTops[this.slotTops.length - 1], l: this.lineTops[this.lineTops.length - 1] }
     svg.setAttribute('width', String(swapped ? total.l : total.t))
     svg.setAttribute('height', String(swapped ? total.t : total.l))
     svg.setAttribute('aria-hidden', 'true')
-    const defs = document.createElementNS(NS, 'defs')
+    const defs = this.doc.createElementNS(NS, 'defs')
     for (const kind of ['ok', 'late']) {
-      const marker = document.createElementNS(NS, 'marker')
+      const marker = this.doc.createElementNS(NS, 'marker')
       marker.setAttribute('id', `zyx-dep-arrow-${kind}`)
       marker.setAttribute('viewBox', '0 0 8 8')
       marker.setAttribute('refX', '7')
@@ -1364,7 +1437,7 @@ export class BoardGrid {
       marker.setAttribute('markerWidth', '7')
       marker.setAttribute('markerHeight', '7')
       marker.setAttribute('orient', 'auto-start-reverse')
-      const head = document.createElementNS(NS, 'path')
+      const head = this.doc.createElementNS(NS, 'path')
       head.setAttribute('d', 'M0,0 L8,4 L0,8 z')
       head.setAttribute('class', `zyx-dep-head ${kind}`)
       marker.append(head)
@@ -1377,7 +1450,7 @@ export class BoardGrid {
       const t2 = startAt(line.to)
       const l2 = middle(line.to)
       const bend = Math.max(24, Math.abs(t2 - t1) / 2)
-      const path = document.createElementNS(NS, 'path')
+      const path = this.doc.createElementNS(NS, 'path')
       path.setAttribute('d', `M${xy(t1, l1)} C${xy(t1 + bend, l1)} ${xy(t2 - bend, l2)} ${xy(t2, l2)}`)
       path.setAttribute('class', ['zyx-dep-line', line.late ? 'late' : 'ok'].join(' '))
       path.setAttribute('marker-end', `url(#zyx-dep-arrow-${line.late ? 'late' : 'ok'})`)
@@ -1637,7 +1710,10 @@ export class BoardGrid {
     menu.showAtPosition(at)
   }
 
-  /** Where a card happens (#115): no place, one of the project's, or a new one. */
+  /**
+   * Where a card happens (#115): its places are ticked; picking one adds it, or
+   * takes it off (#124). No place clears them; New place… adds a new one.
+   */
   private openPlaceMenu(note: Note, at: { x: number; y: number }): void {
     const menu = new Menu()
     for (const c of placeChoices(note, this.host.places())) {
@@ -1645,7 +1721,7 @@ export class BoardGrid {
         i
           .setTitle(c.label)
           .setChecked(c.checked)
-          .onClick(() => void this.host.saveNote(this.board.id, note.id, placePatch(note, c.id || undefined)))
+          .onClick(() => void this.host.saveNote(this.board.id, note.id, placePatch(note, togglePlace(note, c.id))))
       )
     }
     menu.addSeparator()

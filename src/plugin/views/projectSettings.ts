@@ -7,7 +7,7 @@ import type { ProjectStore } from '../store'
 import type ZyxPlotPlugin from '../main'
 import { NOTE_VIEW_DESC, NOTE_VIEW_OPTIONS, asNoteView } from '../settings'
 import { calendarProblems, serializeCalendars, type Calendar } from '../../core/calendars'
-import { cardsHiddenByLevel, hiddenCardsMessage } from '../../core/manuscriptLevelChange'
+import { boardsOnProjectLevel, cardsHiddenByLevel, hiddenCardsMessage } from '../../core/manuscriptLevelChange'
 import { confirmAction } from '../ui/prompt'
 
 /**
@@ -100,7 +100,7 @@ export class ProjectSettingsModal extends Modal {
 
     new Setting(contentEl)
       .setName('Manuscript row')
-      .setDesc('A row on top of every board for quick notes on the text and links to where it is written, one cell per column at this level. Show or hide it on a board with 👀 in that board’s toolbar.')
+      .setDesc('A row on top of the boards for quick notes on the text and links to where it is written, one cell per column at this level. A board can have its own level: right-click its tab → Edit board…. Show or hide it on a board with 👀 in that board’s toolbar.')
       .addDropdown((d) => {
         d.selectEl.addClass('zyx-manuscript-level')
         d.addOption('', 'Off')
@@ -197,7 +197,8 @@ export class ProjectSettingsModal extends Modal {
     const snapshot = this.store.snapshot
     if (!snapshot) return true
     const saved = readMeta(snapshot.project).manuscriptLevel
-    const count = cardsHiddenByLevel(snapshot.boards, saved, this.meta.manuscriptLevel)
+    // Boards with a level of their own (#106) don't follow the project's.
+    const count = cardsHiddenByLevel(boardsOnProjectLevel(snapshot.boards), saved, this.meta.manuscriptLevel)
     if (saved === null || count === 0) return true
     const ok = await confirmAction(this.app, {
       title: 'Hide manuscript cards?',

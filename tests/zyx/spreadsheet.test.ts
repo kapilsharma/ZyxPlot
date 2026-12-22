@@ -147,6 +147,15 @@ describe('buildBoardSheet', () => {
     expect(row([{ id: 'home', type: 'place', name: 'Home', icon: '🏠' }])).toEqual(['Aria', 'Meets Bob (Home)', 'Walks', 'Lost', ''])
   })
 
+  it('names every place of a card, in the note’s order (#124)', () => {
+    const d = data(board({ cards: [card('a', 's1', 's1', 'Meets Bob', { places: ['office', 'gone', 'home'] })] }))
+    const places: Place[] = [
+      { id: 'home', type: 'place', name: 'Home' },
+      { id: 'office', type: 'place', name: 'Office' }
+    ]
+    expect(buildBoardLayout(d, boardForExport(d, null), project, places).cells[2][1]).toBe('Meets Bob (Office, Home)')
+  })
+
   it('leaves out the Manuscript row and names untitled and image cards', () => {
     const d = data(
       board({

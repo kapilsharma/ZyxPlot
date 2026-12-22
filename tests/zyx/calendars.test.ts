@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProjectStore } from '../../src/plugin/store'
 import {
   type Calendar,
@@ -191,9 +191,16 @@ describe('ProjectStore calendars', () => {
   })
 
   it('never writes to a read-only project', async () => {
-    const store = new ProjectStore(root, true)
-    await store.saveCalendars([VC])
-    expect(existsSync(file())).toBe(false)
-    expect(store.error).toContain('read-only')
+    // The store reports the refusal on the console too; keep it out of the test log (#120).
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const store = new ProjectStore(root, true)
+      await store.saveCalendars([VC])
+      expect(existsSync(file())).toBe(false)
+      expect(store.error).toContain('read-only')
+      expect(logged).toHaveBeenCalledWith('[zyx-plot]', expect.any(Error))
+    } finally {
+      logged.mockRestore()
+    }
   })
 })

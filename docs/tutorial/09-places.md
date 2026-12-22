@@ -30,17 +30,31 @@ Senkor is in the same scene, but his card has no place yet.
 
 The card shows 📲 too.
 
+## The Place row
+
+Look at the top of the board, under the column names: the **Places** row. Each cell names the places of the cards in that column, so you can read where the story goes without opening a card. In the column of *Summoned by Senkor* it now reads **📲 Senkor's office**.
+
+![The Place row](images/09c-place-row.png)
+
+- **Rest the mouse on a cell** to see which card is where, such as *Summoned by Senkor (Aeri)*.
+- When the cards of one column happen in different places, the cell lists them all: *🏠 Home, 📚 Library*.
+- A cell is empty when no card in its column has a place.
+- **You can't edit the row.** It is worked out from the cards: to change it, change a card's place.
+- It counts only the cards you see, so hiding a row or filtering changes it too.
+- The row is there only on a board where some card has a place. **👀 → Place row** hides it on that board, and shows it again.
+
 If the place doesn't exist yet, make it from the same menu. Scroll right to the last act:
 
 1. Right-click Aeri's card **Presentation in council meeting** → **Place…** → **New place…**.
 2. Name it `Council hall`, give it the icon 🏛️, and press **Create**.
 
-The place is created and set on the card in one go. You will find it in the **Places** tab, with 1 card.
+The place is created and added to the card in one go. You will find it in the **Places** tab, with 1 card.
 
 A few things to know:
 
-- A card has one place at most. **Place… → No place** takes it off.
-- With notes opened as a **Popup**, the popup has a place list too.
+- A card can happen in several places: a chase through the library and out to the office. In **Place…** the card's places are ticked; pick another to add it, or a ticked one to take it off. **No place** takes them all off.
+- With several places a card shows one **🗺️** instead of their icons, as there is little room; rest the mouse on it to read them all. The filter keeps such a card while any of its places is ticked.
+- With notes opened as a **Popup**, the popup has a place button too, with the same list.
 - Manuscript cards have no place: they are about the text, not about what happens in the story.
 
 ## What happens there?
@@ -59,7 +73,7 @@ The filter works in the calendar view too, and a spreadsheet export follows it w
 ## Rename or delete a place
 
 - **Rename** it in the Places tab: change the name and press **Save**. Its cards follow.
-- **Delete** it with the button in its form, or right-click it → **Delete…**. Zyx Plot first tells you how many cards happen there. The cards stay on the board, without a place, and the place's note goes to the trash.
+- **Delete** it with the button in its form, or right-click it → **Delete…**. Zyx Plot first tells you how many cards happen there. The cards stay on the board, without that place, and the place's note goes to the trash.
 
 ## Where it is kept
 

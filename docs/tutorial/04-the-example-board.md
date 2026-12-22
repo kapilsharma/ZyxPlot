@@ -25,9 +25,9 @@ Your first cards are there too, in the same places: *She first find the issue, s
 
 **The Manuscript row.** Along the top, **📖 Manuscript** holds one card per short: about the text, not what happens in it. A card is for quick notes on the text and a link to where it is written; Zyx Plot plans stories, so write the book itself in the tool you like. Its cards show where each short stands: ✅ the published ones, 🚩 *Warning* (stuck, at 50%), 🌓 *The Leak* (a draft at 10%). An empty cell offers **+ Note**.
 
-To give your own project one: **Settings → Manuscript row** and pick the level the text is written at, **Short**. If you change it later, cards at the old level are hidden until you switch back; Zyx Plot tells you how many before it saves, and deletes nothing. **👀** in the toolbar hides it on a board.
+To give your own project one: **Settings → Manuscript row** and pick the level the text is written at, **Short**. If you change it later, cards at the old level are hidden until you switch back; Zyx Plot tells you how many before it saves, and deletes nothing. **👀** in the toolbar hides it on a board. A board can also have a level of its own, for a series where one book is written by chapter and the next by part: right-click its tab → **Edit board…** → **Manuscript row**.
 
-**Places.** An icon such as 🏠 or 🏣 before a card's title says where it happens: at Aeri's home, in the office. Rest the mouse on the card to read the place's name. Chapter 9 is about places.
+**Places.** An icon such as 🏠 or 🏣 before a card's title says where it happens: at Aeri's home, in the office. Rest the mouse on the card to read the place's name. The **📍 Places** row at the top gathers them: in each column, the places of its cards. Chapter 9 is about places.
 
 **Presets.** The list on the left of the toolbar says **All visible**. Choose **Main Chars**: Kenera and Olwen Drask are hidden, and listed under **Hidden:**. A preset remembers which rows and columns are hidden. Make your own: hide some, then press **Save preset** and give it a name.
 

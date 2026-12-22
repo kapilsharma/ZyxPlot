@@ -1,5 +1,5 @@
 import { browser, expect } from '@wdio/globals'
-import { ACTIVE, PROJECT, clickButton, command, freshStart, openBoard, readVaultFile, zyxErrors } from '../helpers'
+import { ACTIVE, PROJECT, clickButton, command, contextMenu, freshStart, openBoard, readVaultFile, zyxErrors } from '../helpers'
 
 const LEVEL = '.modal-container .zyx-manuscript-level'
 
@@ -78,6 +78,57 @@ describe('Manuscript level', function () {
     await dialogsClosed()
     expect(await savedLevel()).toBe(0)
     await browser.waitUntil(async () => (await manuscriptCards()) === 1, { timeoutMsg: 'the card did not come back' })
+  })
+
+  // #106: a board's own level, from Edit board….
+  const BOARD_LEVEL = '.modal-container .zyx-board-manuscript-level'
+  const boardLevel = async (): Promise<number | undefined> =>
+    (JSON.parse((await readVaultFile(`${PROJECT}/boards/dracula/board.json`))!) as { manuscriptLevel?: number }).manuscriptLevel
+  const cellLabels = (): Promise<string[]> =>
+    browser.execute(() => [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .manuscript-cell[data-cell]')].map((c) => c.getAttribute('title') ?? ''))
+
+  async function editBoardLevel(value: string): Promise<void> {
+    await contextMenu('.board-tab', 'Dracula', 'Edit board…')
+    await browser.$(BOARD_LEVEL).waitForDisplayed()
+    await browser.$(BOARD_LEVEL).selectByAttribute('value', value)
+    await clickButton('Save')
+  }
+
+  it('gives a board its own level, after the same warning', async function () {
+    await contextMenu('.board-tab', 'Dracula', 'Edit board…')
+    await browser.$(BOARD_LEVEL).waitForDisplayed()
+    expect(await browser.$(BOARD_LEVEL).getValue()).toBe('')
+    expect(await browser.execute(() => document.querySelector('.modal-container .zyx-board-manuscript-level option')?.textContent)).toBe('Same as project (Group)')
+    await browser.$(BOARD_LEVEL).selectByAttribute('value', '1')
+    await clickButton('Save')
+    const message = browser.$('.zyx-confirm-message')
+    await message.waitForDisplayed()
+    expect(await message.getText()).toContain('1 manuscript card is at Group level')
+    await clickButton('Hide and save')
+    await dialogsClosed()
+    await browser.waitUntil(async () => (await boardLevel()) === 1, { timeoutMsg: 'the board level was not saved' })
+    expect(await savedLevel()).toBe(0)
+    await browser.waitUntil(async () => (await manuscriptCards()) === 0, { timeoutMsg: 'the Group card is still shown' })
+    // The empty cells are chapters now, not parts.
+    await browser.waitUntil(async () => (await cellLabels()).includes('Add a note on 1 — The Borgo Pass'), { timeoutMsg: 'no chapter cells' })
+  })
+
+  it('keeps the board’s level when the project’s changes, without a warning for it', async function () {
+    await chooseLevel('')
+    // The Group card is on a board with its own level: nothing to warn about.
+    await dialogsClosed()
+    expect(await savedLevel()).toBeUndefined()
+    expect(await boardLevel()).toBe(1)
+    expect((await cellLabels()).length).toBeGreaterThan(0)
+  })
+
+  it('goes back to the project’s level with Same as project', async function () {
+    await chooseLevel('0')
+    await dialogsClosed()
+    await editBoardLevel('')
+    await dialogsClosed()
+    await browser.waitUntil(async () => !(await readVaultFile(`${PROJECT}/boards/dracula/board.json`))!.includes('manuscriptLevel'), { timeoutMsg: 'the key is still in board.json' })
+    await browser.waitUntil(async () => (await manuscriptCards()) === 1, { timeoutMsg: 'the Group card did not come back' })
   })
 
   it('logged no errors', async function () {

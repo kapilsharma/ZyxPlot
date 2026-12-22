@@ -2677,6 +2677,32 @@
   max-height: 100%;
 }
 
+/* ── The Place row (#122): where each column happens, under the Dates row.
+   View only: worked out from the cards, so no hover highlight or pointer. ── */
+.zyx-plot .board-grid .places-cell {
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  cursor: default;
+}
+.zyx-plot .board-grid .places-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.zyx-plot .board-grid.swapped .places-cell {
+  justify-content: center;
+  padding: 6px 0;
+}
+.zyx-plot .board-grid.swapped .places-cell .places-text {
+  writing-mode: vertical-rl;
+  max-height: 100%;
+}
+
 /* ── Depends-on lines (#75): from the end of a bar to the start of the bar that
    depends on it, drawn over the board. They take no clicks. ── */
 .zyx-plot .board-grid > svg.zyx-depends {

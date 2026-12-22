@@ -11,7 +11,7 @@
 import type { Board } from '@shared/types'
 
 /** What a switch turns on or off, and where it is kept. */
-export type ShowKey = 'datesRow' | 'calendarRows' | 'dependsLines' | 'manuscriptRow' | 'plotRows' | 'characterRows'
+export type ShowKey = 'datesRow' | 'placeRow' | 'calendarRows' | 'dependsLines' | 'manuscriptRow' | 'plotRows' | 'characterRows'
 
 export interface ShowItem {
   key: ShowKey
@@ -34,6 +34,10 @@ export interface ShowContext {
   hasColumnDates: boolean
   /** This board hides the Dates row (a Zyx Plot setting). */
   hideDatesRow: boolean
+  /** A card on this board has a place (#115): there is a Place row (#122). Absent = none. */
+  hasPlaces?: boolean
+  /** This board hides the Place row (a Zyx Plot setting). */
+  hidePlaceRow?: boolean
   /** The project has calendar rows (#60). */
   hasCalendarRows: boolean
   /** This board hides them (a Zyx Plot setting). */
@@ -62,6 +66,7 @@ export function showSections(ctx: ShowContext): ShowSection[] {
   const { board, readOnly } = ctx
   const band: ShowItem[] = []
   if (ctx.hasColumnDates) band.push({ key: 'datesRow', label: 'Dates row', shown: !ctx.hideDatesRow, disabled: false })
+  if (ctx.hasPlaces) band.push({ key: 'placeRow', label: 'Place row', shown: !ctx.hidePlaceRow, disabled: false })
   if (ctx.hasCalendarRows) band.push({ key: 'calendarRows', label: 'Calendar rows', shown: !ctx.hideCalendarRows, disabled: false })
   if (ctx.hasCalendarRows && ctx.hasDependsOn) band.push({ key: 'dependsLines', label: 'Depends-on lines', shown: !ctx.hideDependsLines, disabled: false })
   const rows: ShowItem[] = []

@@ -595,6 +595,8 @@ function normalizeBoard(raw: Partial<Board> & { id: string; name: string }): Boa
     ...(raw.hidePlotRows ? { hidePlotRows: true } : {}),
     ...(raw.hideCharacterRows ? { hideCharacterRows: true } : {}),
     ...(raw.hideManuscriptRow ? { hideManuscriptRow: true } : {}),
+    // Zyx Plot #106: the board's own Manuscript level, only when it is one.
+    ...withManuscriptLevel(manuscriptLevel(raw)),
     zoom: raw.zoom ?? 1,
     views: raw.views ?? [],
     rowHeaderWidth: normalizeRowHeaderWidth(raw.rowHeaderWidth),
@@ -635,7 +637,10 @@ export async function writeBoard(
 }
 
 export async function deleteBoard(root: string, boardId: string): Promise<void> {
-  await io().removeDir(boardDir(root, boardId))
+  // Zyx Plot #131: to the trash, notes, columns and all, so it can be got back.
+  const fs = io()
+  if (fs.trashDir) await fs.trashDir(boardDir(root, boardId))
+  else await fs.removeDir(boardDir(root, boardId))
   // The whole folder went; its board.json stands for it in the journal, which is
   // enough for the index to see a board vanish and rebuild (#187).
   recordTouch(boardFile(root, boardId), 'unlink')

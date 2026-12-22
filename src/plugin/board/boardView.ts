@@ -5,14 +5,16 @@ import type { NewCardInput } from '@shared/ipc'
 import { cardStatuses } from '@shared/cardStatus'
 import { PROGRESS_STEPS } from '@shared/cardProgress'
 import type { CardMenuPatch } from '@shared/cardMenu'
-import { manuscriptLevel } from '@shared/manuscript'
+import { boardManuscriptLevel, manuscriptLevel } from '@shared/manuscript'
 import { placePatch, type PlacePatch } from '@shared/places'
-import { rowLabel, timelineLevelLabels } from '@shared/project'
+import { levelLabel, rowLabel, timelineLevelLabels } from '@shared/project'
+import { cardsHiddenByLevel, hiddenCardsMessage, manuscriptLevelChoices } from '../../core/manuscriptLevelChange'
 import { stepZoom } from '@shared/menu'
 import { moveAfter, moveBefore } from '@renderer/lib/reorder'
 import { boardTabTitle } from './boardTab'
 import {
   addBoardMember,
+  boardHasPlacedCards,
   colGroupLevels,
   columnLevelItems,
   nonMembers,
@@ -305,9 +307,10 @@ export class BoardView extends ItemView {
       this.saveBoard(next)
       return
     }
-    // The Dates row (#73) and calendar rows (#60): Zyx Plot settings per board, not in board.json.
+    // The Dates row (#73), the Place row (#122) and calendar rows (#60): Zyx Plot settings per board, not in board.json.
     const prefs = this.calPrefs(board.id)
     if (item.key === 'datesRow') this.saveCalPrefs(board.id, { ...prefs, hideDatesRow: item.shown })
+    else if (item.key === 'placeRow') this.saveCalPrefs(board.id, { ...prefs, hidePlaceRow: item.shown })
     else if (item.key === 'dependsLines') this.saveCalPrefs(board.id, { ...prefs, hideDependsLines: item.shown })
     else this.saveCalPrefs(board.id, { ...prefs, hideCalendarRows: item.shown })
   }
@@ -677,11 +680,13 @@ export class BoardView extends ItemView {
       board,
       hasColumnDates: anyColumnDated(data.timeline, data.colGroups),
       hideDatesRow: cal.hideDatesRow === true,
+      hasPlaces: boardHasPlacedCards(board, data.characters, data.notes, snap.places),
+      hidePlaceRow: cal.hidePlaceRow === true,
       hasDependsOn: dependsOnBars(data),
       hideDependsLines: cal.hideDependsLines === true,
       hasCalendarRows: data.characters.some(isCalendarRow),
       hideCalendarRows: cal.hideCalendarRows === true,
-      hasManuscript: manuscriptLevel(snap.project) !== null,
+      hasManuscript: boardManuscriptLevel(board, snap.project) !== null,
       hasPlotRows: data.characters.some((c) => isPlotRow(c) && !isCalendarRow(c)),
       rowWord: words(snap.project).row,
       readOnly: ro
@@ -779,16 +784,49 @@ export class BoardView extends ItemView {
       if (created) this.selectBoard(created.board.id)
     }
   }
-  /** Edit a board's name and description (#34). */
+  /** Edit a board's name, description (#34) and Manuscript level (#106). */
   async editBoard(b: Board): Promise<void> {
-    const got = await askBoard(this.app, { title: 'Edit board', cta: 'Save', name: b.name, description: b.description })
-    if (!got || (got.name === b.name && got.description === (b.description ?? ''))) return
-    await this.store?.mutate((root) => api.renameBoard(root, b.id, got.name, got.description))
+    const store = this.store
+    const project = store?.snapshot?.project
+    if (!store || !project) return
+    const own = manuscriptLevel(b)
+    const projectLevel = manuscriptLevel(project)
+    const got = await askBoard(this.app, {
+      title: 'Edit board',
+      cta: 'Save',
+      name: b.name,
+      description: b.description,
+      manuscript: {
+        choices: manuscriptLevelChoices(timelineLevelLabels(project), own),
+        projectLabel: projectLevel === null ? null : levelLabel(project, projectLevel),
+        value: own
+      }
+    })
+    if (!got) return
+    const level = got.manuscriptLevel ?? null
+    if (level !== own && !(await this.confirmBoardLevel(b.id, own ?? projectLevel, level ?? projectLevel))) return
+    if (got.name !== b.name || got.description !== (b.description ?? '')) await store.mutate((root) => api.renameBoard(root, b.id, got.name, got.description))
+    if (level === own) return
+    const now = store.board(b.id)?.board
+    if (!now) return
+    const { manuscriptLevel: _old, ...rest } = now
+    await store.mutate((root) => api.saveBoard(root, level === null ? rest : { ...rest, manuscriptLevel: level }))
+  }
+
+  /** Ask before a board's new Manuscript level hides its manuscript cards (#106, as #121 for the project). */
+  private async confirmBoardLevel(boardId: string, from: number | null, to: number | null): Promise<boolean> {
+    const snap = this.store?.snapshot
+    const data = snap?.boards.find((d) => d.board.id === boardId)
+    if (!snap || !data || from === null) return true
+    const count = cardsHiddenByLevel([data], from, to)
+    if (count === 0) return true
+    return confirmAction(this.app, { title: 'Hide manuscript cards?', message: hiddenCardsMessage(count, levelLabel(snap.project, from)), cta: 'Hide and save' })
   }
   async deleteBoard(b: Board): Promise<void> {
     const ok = await confirmAction(this.app, {
       title: 'Delete board',
-      message: `Delete board "${b.name}"? Card placements are lost; notes are kept.`,
+      // #131: the folder goes to the trash, so say what goes with it.
+      message: `Delete board "${b.name}"? Its cards, notes, columns and column groups go to the trash, where you can get them back. Characters, places and family trees stay in the project.`,
       cta: 'Delete',
       danger: true
     })
@@ -836,7 +874,8 @@ export class BoardView extends ItemView {
         if (!store) return
         this.plugin.forms.newPlace(store, (id) => {
           const note = store.board(boardId)?.notes.find((n) => n.id === noteId)
-          if (id && note) void this.saveNote(boardId, noteId, placePatch(note, id))
+          // Added to the card's places (#124), not instead of them.
+          if (id && note) void this.saveNote(boardId, noteId, placePatch(note, [...(note.places ?? []), id]))
         })
       },
       words: () => words(this.store?.snapshot?.project),
@@ -864,6 +903,7 @@ export class BoardView extends ItemView {
       editCardDate: (boardId, noteId) => void this.editCardDate(boardId, noteId),
       hideCalendarRows: (boardId) => this.calPrefs(boardId).hideCalendarRows === true,
       datesRow: (boardId) => this.calPrefs(boardId).hideDatesRow !== true,
+      placeRow: (boardId) => this.calPrefs(boardId).hidePlaceRow !== true,
       editColumnDate: (boardId, kind, id) => this.editColumnDate(boardId, kind, id),
       askPosition: (opts) => askPosition(this.app, opts),
       dependsLines: (boardId) => this.calPrefs(boardId).hideDependsLines !== true,
