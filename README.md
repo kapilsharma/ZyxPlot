@@ -4,6 +4,8 @@ Visual story planning using famous plot-grid method and more.
 
 Main board is a **characters × timeline** plot grid, with family trees and notes.
 
+![A 30-second tour of the example project: the board, a card's note, status and colour, dragging a card, filters, swapping rows and columns, the calendar view and the Characters tab](./images/demo.webp)
+
 A project is a plain folder of Markdown and JSON inside your vault, so your plot stays readable and editable with any tool.
 
 **For planning, not writing.** Zyx Plot is built to plan a story: who does what, when, and how everyone is related, across books and even across thousands of years. It is not a writing tool, and it is not trying to become one. The Manuscript row is for quick notes on the text and for links to where the text is written. It does not compile a book, and Zyx Plot will not export to Word or PDF. Write in the tool you like, such as Longform, Scrivener or plain notes, and plan here.
@@ -159,6 +161,7 @@ npm run test:unit  # unit tests only (Vitest); on Windows, run from PowerShell o
 npm run test:e2e   # build, then run the plugin inside a real Obsidian: desktop, phone, and the tutorial
 npm run test:e2e:earliest  # the desktop e2e tests on the oldest public Obsidian that meets minAppVersion
 npm run tutorial:shots     # follow the tutorial and retake its screenshots in docs/tutorial/images
+npm run demo:video         # record the README tour of the example into images/demo.webp (needs ffmpeg)
 npm run lint       # ESLint, and type-checks the e2e tests
 ```
 
@@ -176,6 +179,7 @@ An Obsidian window opens while they run; leave it alone until they finish.
 - Run one spec: `npx wdio run ./wdio.conf.mts --spec tests/e2e/specs/board.e2e.ts`
 - Other Obsidian versions: `npm run test:e2e:earliest`, or set `OBSIDIAN_VERSIONS` (e.g. `earliest,latest`; `earliest` is `minAppVersion`).
 - The tutorial run (`tests/e2e/tutorial/`) saves its screenshots to a temporary folder, except from `npm run tutorial:shots`.
+- The README tour (`tests/e2e/demo/`) runs only from `npm run demo:video`. ffmpeg records the screen under the Obsidian window, so keep other windows off it. It writes `images/demo.webp`, plus a GIF and an MP4 in a temporary folder (or `DEMO_DIR`). `DEMO_SHOTS=1` takes a screenshot per scene instead of recording.
 - Shared steps (menus, toolbar buttons, dialogs, the wait after Zyx Plot's own write) are in `tests/e2e/helpers.ts`.
 - CI runs unit tests only.
 
