@@ -1958,6 +1958,32 @@
   outline: 3px solid var(--interactive-accent);
   outline-offset: -3px;
 }
+/* #148: the selected card (its note is being edited, or a link went to it) and,
+   as a spreadsheet marks the selected cell's headings, its row name and column headers. */
+.zyx-plot .board-card.zyx-selected {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+  z-index: 3;
+}
+.zyx-plot .board-grid .zyx-selected-head {
+  background-color: color-mix(in srgb, var(--interactive-accent) 22%, var(--background-secondary));
+  font-weight: var(--font-semibold);
+}
+.zyx-plot .board-grid .row-head.zyx-selected-head {
+  box-shadow: inset -3px 0 0 var(--interactive-accent);
+}
+.zyx-plot .board-grid .col-head.zyx-selected-head,
+.zyx-plot .board-grid .col-group-head.zyx-selected-head {
+  box-shadow: inset 0 -3px 0 var(--interactive-accent);
+}
+/* Swapped (#42): rows across the top, columns down the side, so the edges turn round. */
+.zyx-plot .board-grid.swapped .row-head.zyx-selected-head {
+  box-shadow: inset 0 -3px 0 var(--interactive-accent);
+}
+.zyx-plot .board-grid.swapped .col-head.zyx-selected-head,
+.zyx-plot .board-grid.swapped .col-group-head.zyx-selected-head {
+  box-shadow: inset -3px 0 0 var(--interactive-accent);
+}
 .zyx-plot .zyx-note-body .zyx-link-target {
   background: var(--text-highlight-bg);
   border-radius: var(--radius-s);

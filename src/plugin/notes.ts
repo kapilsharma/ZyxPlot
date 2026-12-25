@@ -146,6 +146,21 @@ export class NoteOpener {
   }
 
   /**
+   * #148: open a project file in `leaf`, at `heading` when given, whatever the
+   * note-view setting says: a link followed in a note opens the item's note
+   * where the link was, beside the board that shows the item.
+   */
+  async openIn(leaf: WorkspaceLeaf, path: string, heading = ''): Promise<void> {
+    const file = this.app.vault.getFileByPath(path)
+    if (!file) {
+      new Notice(`"${path}" was not found.`)
+      return
+    }
+    const subpath = this.headingSubpath(path, heading)
+    await leaf.openFile(file, subpath ? { eState: { subpath } } : undefined)
+  }
+
+  /**
    * The subpath that opens a note file at a heading. Obsidian opens a note at
    * the top when the heading isn't there, so say so instead of failing quietly.
    */

@@ -38,7 +38,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | Do | How |
 | --- | --- |
 | Make a card | Click an empty cell, type a title, **Enter** |
-| Open a card | Click it. What opens is set in **Settings → Note opened from a board** |
+| Open a card | Click it. What opens is set in **Settings → Note opened from a board**. The card stays selected while you edit its note: outlined, its row name and column header marked |
 | Move a card | Drag it, or right-click → **Move card…** |
 | Span several columns | Drag the card's left or right edge |
 | Reorder rows | Drag a row's name, or right-click it → **Move up** / **Move down** |

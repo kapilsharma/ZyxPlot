@@ -223,6 +223,15 @@ export class BoardGrid {
   private zoomTimer: number | null = null
   private headerDrag: number | null = null
   private preview: Preview | null = null
+  /**
+   * #148: the selected card(s): the card whose note is being edited, or the one
+   * a link went to. Outlined, with their row name and column headers marked as
+   * a spreadsheet marks the headings of the selected cell. Several only when one
+   * note is on the board more than once.
+   */
+  private selected = new Set<string>()
+  /** The selected cards' lines and slots in the layout being drawn (#148). */
+  private sel: { lines: Set<number>; slots: Set<number> } = { lines: new Set(), slots: new Set() }
   /** #142: a story-structure beat while it is dragged, drawn in place of the saved one. */
   private beatPreview: { beatId: string; beat: StructureBeat } | null = null
   private scrollRaf: number | null = null
@@ -638,6 +647,13 @@ export class BoardGrid {
     const layout = this.computeLayout()
     const { cols, rows, fullCards, markers, loneCards, stackDepth, manuscript } = layout
     this.ui.cardIds = this.board.cards.map((c) => c.id)
+    this.sel = this.selection()
+    const sel = this.sel
+    /** #148: a header over the selected card's slots, marked as a spreadsheet marks the selected cell's headings. */
+    const slotsSelected = (from: number, to: number): boolean => {
+      for (let s = from; s <= to; s++) if (sel.slots.has(s)) return true
+      return false
+    }
 
     if (cols.slots.length === 0 || rows.lines.length === 0) {
       scroll.empty()
@@ -745,7 +761,11 @@ export class BoardGrid {
       for (const h of row) {
         if (!inWindow(h.startIndex, h.startIndex + h.span - 1)) continue
         const head = el('div', {
-          cls: [`col-group-head depth-${Math.min(depth, 2)}`, this.isTarget('colgroup', h.node.id) && 'zyx-link-target'],
+          cls: [
+            `col-group-head depth-${Math.min(depth, 2)}`,
+            this.isTarget('colgroup', h.node.id) && 'zyx-link-target',
+            slotsSelected(h.startIndex, h.startIndex + h.span - 1) && 'zyx-selected-head'
+          ],
           style: {
             gridColumn: `${h.startIndex + 2} / ${h.startIndex + 2 + h.span}`,
             gridRow: String(depth + 1),
@@ -787,7 +807,7 @@ export class BoardGrid {
       if (slot.kind === 'col') {
         const unit = slot.unit
         const head = el('div', {
-          cls: ['col-head', this.isTarget('column', unit.id) && 'zyx-link-target'],
+          cls: ['col-head', this.isTarget('column', unit.id) && 'zyx-link-target', sel.slots.has(slot.index) && 'zyx-selected-head'],
           attr: { 'data-slot': String(slot.index) },
           style: { gridColumn: String(slot.index + 2), gridRow: String(colHeadRow), top: `${cols.depth * this.groupBand}px` },
           title: revising ? `Reveal or re-hide every card in ${unit.label}` : unit.summary,
@@ -825,7 +845,7 @@ export class BoardGrid {
       } else {
         grid.append(
           el('div', {
-            cls: ['col-head collapsed', this.isTarget('colgroup', slot.node.id) && 'zyx-link-target'],
+            cls: ['col-head collapsed', this.isTarget('colgroup', slot.node.id) && 'zyx-link-target', sel.slots.has(slot.index) && 'zyx-selected-head'],
             attr: { 'data-slot': String(slot.index) },
             style: { gridColumn: String(slot.index + 2), gridRow: String(colHeadRow), top: `${cols.depth * this.groupBand}px` },
             text: `${slot.members.length} cols`,
@@ -882,7 +902,7 @@ export class BoardGrid {
           el(
             'div',
             {
-              cls: ['row-head collapsed draggable', isBandLine(line) && 'band-head'],
+              cls: ['row-head collapsed draggable', isBandLine(line) && 'band-head', sel.lines.has(line.index) && 'zyx-selected-head'],
               style: { gridColumn: '1', gridRow: String(gridRow) },
               attr: { draggable: !this.host.readOnly ? 'true' : undefined },
               title: 'Click to expand · drag to reorder group',
@@ -925,7 +945,7 @@ export class BoardGrid {
           el(
             'div',
             {
-              cls: 'row-head manuscript-head',
+              cls: ['row-head manuscript-head', sel.lines.has(line.index) && 'zyx-selected-head'],
               attr: { 'data-rowid': MANUSCRIPT_ROW_ID },
               style: { gridColumn: '1', gridRow: String(gridRow) },
               title: "The novel's prose, one cell per column at the level chosen in project settings"
@@ -1006,6 +1026,8 @@ export class BoardGrid {
     this.computeLayout()
     if (!this.box(target)) return false
     this.target = target
+    // #148: a card a link went to stays selected, its row and column marked.
+    if (target.kind === 'card') this.selected = new Set([target.id])
     this.pendingScroll = target
     if (this.targetTimer !== null) window.clearTimeout(this.targetTimer)
     this.targetTimer = window.setTimeout(() => {
@@ -1015,6 +1037,34 @@ export class BoardGrid {
     }, TARGET_MS)
     this.render()
     return true
+  }
+
+  /**
+   * #148: select these cards (none clears). The board view calls it when the
+   * note being edited changes; clicking a card selects it too.
+   */
+  select(cardIds: string[]): void {
+    if (cardIds.length === this.selected.size && cardIds.every((id) => this.selected.has(id))) return
+    this.selected = new Set(cardIds)
+    if (this.data) this.render()
+  }
+
+  /** The cards selected now (#148). */
+  get selectedCards(): string[] {
+    return [...this.selected]
+  }
+
+  /** The lines and slots the selected cards sit on, for marking their headers (#148). */
+  private selection(): { lines: Set<number>; slots: Set<number> } {
+    const lines = new Set<number>()
+    const slots = new Set<number>()
+    if (this.selected.size === 0 || !this.layout) return { lines, slots }
+    for (const pc of [...this.layout.fullCards, ...this.layout.loneCards]) {
+      if (!this.selected.has(pc.card.id)) continue
+      lines.add(pc.lineIndex)
+      for (let s = pc.startSlot; s <= pc.endSlot; s++) slots.add(s)
+    }
+    return { lines, slots }
   }
 
   /** Where a target sits in the grid's own coordinates (rows: line indexes). */
@@ -1311,7 +1361,7 @@ export class BoardGrid {
     const expanded = !band && this.ui.isRowExpanded(char.id)
     const revising = this.ui.revising
     const head = el('div', {
-      cls: ['row-head draggable', expanded && 'expanded', band && 'band-head'],
+      cls: ['row-head draggable', expanded && 'expanded', band && 'band-head', this.sel.lines.has(line.index) && 'zyx-selected-head'],
       attr: { 'data-rowid': char.id, draggable: !this.host.readOnly ? 'true' : undefined },
       style: { gridColumn: '1', gridRow: String(gridRow) },
       title: band ? `${char.name}\nDrag to reorder · right-click for row options` : 'Drag to reorder · right-click for row options',
@@ -1473,7 +1523,8 @@ export class BoardGrid {
         band && 'band-card',
         color && 'has-color',
         color?.kind === 'named' && `zyx-tint zyx-color-${color.name}`,
-        this.isTarget('card', card.id) && 'zyx-link-target'
+        this.isTarget('card', card.id) && 'zyx-link-target',
+        this.selected.has(card.id) && 'zyx-selected'
       ],
       attr: { draggable: movable ? 'true' : undefined },
       style,
@@ -1484,6 +1535,8 @@ export class BoardGrid {
             this.ui.toggleRevealed(card.id)
             return
           }
+          // #148: the card whose note opens is the selected one (also in popup mode, where no editor follows).
+          this.select([card.id])
           if (note) this.host.openNote(this.board.id, note.id)
         },
         contextmenu: (e) => {

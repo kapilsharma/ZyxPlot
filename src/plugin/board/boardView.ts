@@ -1,4 +1,5 @@
-import { ItemView, Menu, Notice, Setting, Modal, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
+import { FileView, ItemView, Menu, Notice, Setting, Modal, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
+import { cardsOfNote } from './selection'
 import type { Board, Card, Note } from '@shared/types'
 import { isCalendarRow, isPlotRow } from '@shared/types'
 import type { NewCardInput } from '@shared/ipc'
@@ -131,7 +132,27 @@ export class BoardView extends ItemView {
     this.register(this.plugin.onStoreChange(() => this.followStore()))
     // Long-press opens the right-click menus on a touch screen (#47).
     this.register(longPressToContextMenu(this.contentEl))
+    // #148: the card of the note being edited is selected on the board.
+    this.registerEvent(this.app.workspace.on('file-open', (file) => file && this.followNote(file.path)))
+    this.registerEvent(
+      this.app.workspace.on('active-leaf-change', (leaf) => {
+        const view = leaf?.view
+        if (view instanceof FileView && view.file) this.followNote(view.file.path)
+      })
+    )
     this.refresh()
+  }
+
+  /**
+   * #148: select the card(s) of the note at `path` on this board, or none when
+   * the note isn't on it. Only notes count: switching to this board, or to any
+   * other view, leaves the selection as it is.
+   */
+  private followNote(path: string): void {
+    const store = this.store
+    const data = store?.board(this.boardId)
+    if (!store || !data || !this.grid) return
+    this.grid.select(cardsOfNote(store.root, data, path))
   }
 
   override async onClose(): Promise<void> {

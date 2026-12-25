@@ -739,7 +739,7 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
 
   const drawView = (View: new (leaf: unknown, plugin: unknown) => unknown, state: Record<string, unknown> = {}): HTMLElement => {
     const view = new View({}, pluginStub) as { draw: (c: HTMLElement, s: ProjectStore, d: unknown) => void; app: unknown }
-    view.app = { workspace: { requestSaveLayout: () => {} } }
+    view.app = { workspace: { requestSaveLayout: () => {}, on: () => ({}) } }
     Object.assign(view, state)
     const container = document.createElement('div')
     document.body.append(container)
@@ -776,7 +776,7 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
       attach: (r: string) => Promise<void>
       register: (fn: () => void) => void
     }
-    view.app = { workspace: { requestSaveLayout: () => {} }, vault: { adapter: { getResourcePath: (p: string) => p } } }
+    view.app = { workspace: { requestSaveLayout: () => {}, on: () => ({}) }, vault: { adapter: { getResourcePath: (p: string) => p } } }
     document.body.append(view.contentEl)
     await view.onOpen()
     await view.attach(root)
