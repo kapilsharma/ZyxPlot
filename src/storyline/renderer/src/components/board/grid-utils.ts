@@ -12,6 +12,7 @@ import {
   manuscriptCells,
   type ManuscriptCell
 } from '@shared/manuscript'
+import { actSpans, type BoardStructure, type ColumnRange } from '@shared/structure'
 
 // Every column function takes the board's `colGroups` last, defaulting to none: a
 // flat board (no groups) is the common case and is the same walk with nothing to
@@ -515,6 +516,12 @@ export type RowLine =
   | { kind: 'dates'; index: number }
   /** Zyx Plot #122: the Place row, where each column happens; under the Dates row. */
   | { kind: 'places'; index: number }
+  /**
+   * Zyx Plot #141: the story structure's Acts row (two-level structures only) and
+   * Beats row, thin, after the calendar rows and above the Manuscript row.
+   */
+  | { kind: 'acts'; index: number }
+  | { kind: 'beats'; index: number }
   | { kind: 'groupHeader'; index: number; group: string }
   | { kind: 'groupRow'; index: number; group: string; members: Character[] }
 
@@ -535,7 +542,7 @@ export interface RowLayout {
  * row group of calendar rows.
  */
 export function isBandLine(line: RowLine): boolean {
-  if (line.kind === 'dates' || line.kind === 'places') return true
+  if (line.kind === 'dates' || line.kind === 'places' || line.kind === 'acts' || line.kind === 'beats') return true
   if (line.kind === 'row') return isCalendarRow(line.char)
   if (line.kind === 'groupRow') return isCalendarRow(line.members[0])
   return false
@@ -726,6 +733,39 @@ export interface BoardLayout {
   manuscript: ManuscriptLayout | null
   /** The Place row (Zyx Plot #122); null when it isn't shown. */
   placeRow: PlaceRowLayout | null
+  /** The story structure's rows (Zyx Plot #141); null when the board shows none. */
+  structure: StructureLayout | null
+}
+
+/**
+ * A story-structure bar placed on the board's slots (Zyx Plot #141): a beat, or
+ * an act drawn from its beats. Placed like a calendar-row bar, except that it
+ * runs across a folded column group rather than folding into it: a guide should
+ * stay visible.
+ */
+export interface PlacedStructureBar {
+  id: string
+  label: string
+  /** The beat's hint; acts have none. */
+  hint?: string
+  /** Position of its act in the structure's acts (the bar's colour); -1 for none. */
+  actIndex: number
+  startSlot: number
+  endSlot: number
+  startFrac: number
+  endFrac: number
+  /** Level within its line where bars overlap, as cards (#66). */
+  stackIndex: number
+}
+
+export interface StructureLayout {
+  structure: BoardStructure
+  /** The Acts line; null for a one-level structure or when no act has a placed beat. */
+  actsLine: number | null
+  beatsLine: number
+  acts: PlacedStructureBar[]
+  /** Beats on screen, in story order. Unplaced ones, and those whose columns are all hidden or gone, aren't here. */
+  beats: PlacedStructureBar[]
 }
 
 /** A card counted in a Place row cell: its title and the row it is on. */
@@ -817,6 +857,26 @@ function withManuscriptLine(rows: RowLayout): RowLayout {
   return { lines, lineOfChar, hasGroups: rows.hasGroups, bandLines: rows.bandLines }
 }
 
+/**
+ * Zyx Plot #141: put the story structure's lines (Acts, if any, then Beats) just
+ * after the calendar rows, as part of the band, so the Manuscript row follows them.
+ */
+function withStructureLines(rows: RowLayout, acts: boolean): RowLayout {
+  const at = rows.bandLines
+  const n = acts ? 2 : 1
+  const shift = (i: number): number => (i < at ? i : i + n)
+  const added: RowLine[] = acts
+    ? [{ kind: 'acts', index: at }, { kind: 'beats', index: at + 1 }]
+    : [{ kind: 'beats', index: at }]
+  const lines: RowLine[] = [
+    ...rows.lines.slice(0, at),
+    ...added,
+    ...rows.lines.slice(at).map((line) => ({ ...line, index: line.index + n }))
+  ]
+  const lineOfChar = new Map([...rows.lineOfChar].map(([id, i]) => [id, shift(i)]))
+  return { lines, lineOfChar, hasGroups: rows.hasGroups, bandLines: rows.bandLines + n }
+}
+
 /** Zyx Plot #122: put the Place row on line 0, atop the timeline band, shifting every line down one. */
 function withPlacesLine(rows: RowLayout): RowLayout {
   const lines: RowLine[] = [{ kind: 'places', index: 0 }, ...rows.lines.map((line) => ({ ...line, index: line.index + 1 }))]
@@ -837,11 +897,102 @@ function withDatesLine(rows: RowLayout): RowLayout {
  * anything else is the whole column). A card in one column whose end isn't
  * after its start is drawn whole.
  */
-export function cardInsets(card: Card): { start: number; end: number } {
+export function cardInsets(card: Pick<Card, 'colStart' | 'colEnd' | 'startAt' | 'endAt'>): { start: number; end: number } {
   const start = (normalizeProgress(card.startAt) ?? 0) / 100
   const end = (normalizeProgress(card.endAt) ?? 100) / 100
   if (card.colStart === card.colEnd && end <= start) return { start: 0, end: 1 }
   return { start, end }
+}
+
+/** Where a bar sits on the board's slots: whole slots plus the shares of its first and last. */
+interface SlotSpan {
+  startSlot: number
+  endSlot: number
+  startFrac: number
+  endFrac: number
+}
+
+/**
+ * A structure bar's place on the slots (Zyx Plot #141), or null when every
+ * column it covers is hidden or gone. Insets count only where the bar really
+ * starts (ends) in that column, as for calendar-row cards; a folded group it
+ * crosses is simply part of the bar.
+ */
+function structureSpan(
+  span: Pick<Card, 'colStart' | 'colEnd' | 'startAt' | 'endAt'>,
+  cols: ColumnLayout,
+  visible: TimelineUnit[],
+  positions: Map<string, number>,
+  visPositions: number[]
+): SlotSpan | null {
+  const within = unitsInSpan(span.colStart, span.colEnd, visible, positions, visPositions)
+  const slots = within.map((u) => cols.slotOfUnit.get(u.id)).filter((i): i is number => i != null)
+  if (slots.length === 0) return null
+  const startSlot = Math.min(...slots)
+  const endSlot = Math.max(...slots)
+  const insets = cardInsets(span)
+  const first = cols.slots[startSlot]
+  const last = cols.slots[endSlot]
+  return {
+    startSlot,
+    endSlot,
+    startFrac: first.kind === 'col' && first.unit.id === span.colStart ? insets.start : 0,
+    endFrac: last.kind === 'col' && last.unit.id === span.colEnd ? insets.end : 1
+  }
+}
+
+/**
+ * A range in column units (`@shared/structure`) as columns and insets, so an act
+ * is placed exactly like a beat: 2.4 → 40% into the third column.
+ */
+function rangeAsSpan(range: ColumnRange, leafIds: string[]): Pick<Card, 'colStart' | 'colEnd' | 'startAt' | 'endAt'> {
+  const last = leafIds.length - 1
+  const a = Math.max(0, Math.min(last, Math.floor(range.from)))
+  const b = Math.max(a, Math.min(last, Math.ceil(range.to) - 1))
+  const startAt = Math.round((range.from - a) * 100)
+  const endAt = Math.round((range.to - b) * 100)
+  return {
+    colStart: leafIds[a],
+    colEnd: leafIds[b],
+    ...(startAt > 0 ? { startAt } : {}),
+    ...(endAt < 100 ? { endAt } : {})
+  }
+}
+
+/**
+ * The story structure's bars on this board's slots (Zyx Plot #141): every beat
+ * with a place on screen, and each act from its first placed beat to its last.
+ */
+function placeStructure(
+  structure: BoardStructure,
+  cols: ColumnLayout,
+  visible: TimelineUnit[],
+  positions: Map<string, number>,
+  visPositions: number[],
+  leafIds: string[]
+): { acts: PlacedStructureBar[]; beats: PlacedStructureBar[] } {
+  const actIndex = new Map(structure.acts.map((a, i) => [a.id, i]))
+  const beats: PlacedStructureBar[] = []
+  for (const beat of structure.beats) {
+    if (beat.colStart === undefined || beat.colEnd === undefined) continue
+    if (!positions.has(beat.colStart) || !positions.has(beat.colEnd)) continue
+    const at = structureSpan(beat as Pick<Card, 'colStart' | 'colEnd' | 'startAt' | 'endAt'>, cols, visible, positions, visPositions)
+    if (!at) continue
+    beats.push({
+      id: beat.id,
+      label: beat.label,
+      ...(beat.hint ? { hint: beat.hint } : {}),
+      actIndex: beat.act !== undefined ? (actIndex.get(beat.act) ?? -1) : -1,
+      ...at,
+      stackIndex: 0
+    })
+  }
+  const acts: PlacedStructureBar[] = []
+  for (const { act, range } of actSpans(structure, positions)) {
+    const at = structureSpan(rangeAsSpan(range, leafIds), cols, visible, positions, visPositions)
+    if (at) acts.push({ id: act.id, label: act.label, actIndex: actIndex.get(act.id) ?? -1, ...at, stackIndex: 0 })
+  }
+  return { acts, beats }
 }
 
 export const markerKey = (lineIndex: number, slotIndex: number): string => `${lineIndex}:${slotIndex}`
@@ -857,11 +1008,11 @@ export const markerKey = (lineIndex: number, slotIndex: number): string => `${li
  *
  * Mutates `stackIndex` in place and returns the depth needed.
  */
-function assignStackLevels(cards: PlacedCard[]): number {
+function assignStackLevels(cards: (SlotSpan & { stackIndex: number })[]): number {
   // Zyx Plot #74: by where the bars really start and end, so two bars sharing a
   // column without overlapping (0–40% and 60–100%) sit on one level.
-  const from = (pc: PlacedCard): number => pc.startSlot + pc.startFrac
-  const to = (pc: PlacedCard): number => pc.endSlot + pc.endFrac
+  const from = (pc: SlotSpan): number => pc.startSlot + pc.startFrac
+  const to = (pc: SlotSpan): number => pc.endSlot + pc.endFrac
   const ordered = [...cards].sort((a, b) => from(a) - from(b) || to(a) - to(b))
   /** Where each level's last bar ends. */
   const levelEnds: number[] = []
@@ -892,22 +1043,29 @@ export function buildBoardLayout(
   /** Zyx Plot #73: draw the Dates row. */
   datesRow = false,
   /** Zyx Plot #122: the project's places, to draw the Place row; null leaves it out. */
-  placeRow: Place[] | null = null
+  placeRow: Place[] | null = null,
+  /** Zyx Plot #141: the story structure to draw (`shownStructure`); null leaves it out. */
+  structure: BoardStructure | null = null
 ): BoardLayout {
   const cols = buildColumnLayout(board, timeline, colGroups)
   const showManuscript = manuscriptLevel !== null && !board.hideManuscriptRow
+  const positions = timelinePositions(timeline, colGroups)
+  const visible = visibleColumns(board, timeline, colGroups)
+  const visPositions = visible.map((u) => positions.get(u.id)!)
+  // Placed first, so the Acts line is only added when an act has something to show.
+  const structureBars = structure
+    ? placeStructure(structure, cols, visible, positions, visPositions, orderedColumnIds(timeline, colGroups))
+    : null
   const baseRows = buildRowLayout(board, characters)
-  const withMs = showManuscript ? withManuscriptLine(baseRows) : baseRows
+  const withStructure = structureBars ? withStructureLines(baseRows, structureBars.acts.length > 0) : baseRows
+  const withMs = showManuscript ? withManuscriptLine(withStructure) : withStructure
   // The Dates row goes on top, the Place row just under it.
   const withPlaces = placeRow ? withPlacesLine(withMs) : withMs
   const rows = datesRow ? withDatesLine(withPlaces) : withPlaces
   const cells = showManuscript ? manuscriptCells(colGroups, timeline, manuscriptLevel) : []
   const cellByKey = new Map(cells.map((c) => [cellKey(c.ref), c]))
-  const positions = timelinePositions(timeline, colGroups)
-  const visible = visibleColumns(board, timeline, colGroups)
   // Lookups built once, so the per-card loop stays O(1) in notes and O(log cols)
   // in columns rather than scanning both for every card (#132).
-  const visPositions = visible.map((u) => positions.get(u.id)!)
   const noteByUid = new Map(notes.map((n) => [n.uid, n]))
   const charById = new Map(characters.map((c) => [c.id, c]))
   const collapsedColSlot = new Set(
@@ -1095,7 +1253,18 @@ export function buildBoardLayout(
     placeRowLayout = { lineIndex: rows.lines.find((l) => l.kind === 'places')!.index, cells }
   }
 
-  return { cols, rows, fullCards, markers, loneCards, stackDepth, imageLines, manuscript: manuscriptLayout, placeRow: placeRowLayout }
+  let structureLayout: StructureLayout | null = null
+  if (structure && structureBars) {
+    const beatsLine = rows.lines.find((l) => l.kind === 'beats')!.index
+    const actsLine = rows.lines.find((l) => l.kind === 'acts')?.index ?? null
+    const beatsDepth = assignStackLevels(structureBars.beats)
+    if (beatsDepth > 1) stackDepth.set(beatsLine, beatsDepth)
+    const actsDepth = assignStackLevels(structureBars.acts)
+    if (actsLine !== null && actsDepth > 1) stackDepth.set(actsLine, actsDepth)
+    structureLayout = { structure, actsLine, beatsLine, acts: structureBars.acts, beats: structureBars.beats }
+  }
+
+  return { cols, rows, fullCards, markers, loneCards, stackDepth, imageLines, manuscript: manuscriptLayout, placeRow: placeRowLayout, structure: structureLayout }
 }
 
 // ── Reordering (custom row/group sort, persisted in board JSON) ──────────────

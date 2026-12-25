@@ -81,7 +81,7 @@ describe('row and column words (#94)', () => {
   it('says "topic" and "date" in the empty-board hint', () => {
     const host = document.createElement('div')
     document.body.append(host)
-    const gridHost = { readOnly: false, settings: () => ({}), statuses: () => [], places: () => [], manuscriptLevel: () => null, words: () => words(topics), hideCalendarRows: () => false, datesRow: () => true, placeRow: () => true, dependsLines: () => true, calendars: () => [], dateCalendars: () => [] } as unknown as GridHost
+    const gridHost = { readOnly: false, settings: () => ({}), statuses: () => [], places: () => [], manuscriptLevel: () => null, words: () => words(topics), hideCalendarRows: () => false, datesRow: () => true, placeRow: () => true, structureRow: () => true, dependsLines: () => true, calendars: () => [], dateCalendars: () => [] } as unknown as GridHost
     const grid = new BoardGrid(host, gridHost, new BoardUi())
     grid.setData(data({ timeline: [] }))
     const hint = host.querySelector('.placeholder')?.textContent ?? ''

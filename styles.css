@@ -2703,6 +2703,34 @@
   max-height: 100%;
 }
 
+/* ── Story structure (#141): the Acts and Beats rows, after the calendar rows.
+   A guide: the cells take no clicks, and the bars don't move cards. ── */
+.zyx-plot .board-grid .structure-cell {
+  cursor: default;
+}
+.zyx-plot .board-grid .board-card.structure-bar {
+  cursor: default;
+}
+.zyx-plot .board-grid .board-card.structure-act {
+  font-weight: var(--font-semibold);
+}
+.zyx-plot .board-grid .structure-empty {
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  font-size: var(--font-ui-smaller);
+  font-style: italic;
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+}
+.zyx-plot .board-grid.swapped .structure-empty {
+  justify-content: center;
+  writing-mode: vertical-rl;
+  padding: 6px 0;
+}
+
 /* ── Depends-on lines (#75): from the end of a bar to the start of the bar that
    depends on it, drawn over the board. They take no clicks. ── */
 .zyx-plot .board-grid > svg.zyx-depends {

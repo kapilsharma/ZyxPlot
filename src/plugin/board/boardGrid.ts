@@ -52,6 +52,8 @@ import { positionedBar, resizedBar, snapPercent } from '../../core/barInsets'
 import { dependsLines, resolveDependsOn, type DependsLine } from '../../core/dependsOn'
 import { anyColumnDated, columnSpans, groupDates, unitDates, type ColumnSpan } from '../../core/columnDates'
 import { lower, type Words } from '../words'
+import { shownStructure } from '@shared/structure'
+import { NO_BEATS_TEXT, actTip, beatTip, structureBarColors, structureRowNames } from './structureRow'
 
 /**
  * The plot grid: a port of StoryLine's BoardGrid.tsx to plain TypeScript.
@@ -136,6 +138,8 @@ export interface GridHost {
   datesRow(boardId: string): boolean
   /** Whether this board shows the Place row (#122) when the project has places; false when hidden from the show/hide menu. */
   placeRow(boardId: string): boolean
+  /** Whether this board shows its story structure (#141); false when hidden from the show/hide menu. */
+  structureRow(boardId: string): boolean
   /** Whether this board draws depends-on lines (#75); false when hidden from the show/hide menu. */
   dependsLines(boardId: string): boolean
   /** Pick the bars a card's note depends on (#75). */
@@ -485,7 +489,8 @@ export class BoardGrid {
       this.host.places().map((p) => `${p.id}\t${p.name}\t${p.icon ?? ''}`).join('\n'),
       this.host.hideCalendarRows(d.board.id),
       this.showDates(),
-      this.host.placeRow(d.board.id)
+      this.host.placeRow(d.board.id),
+      this.host.structureRow(d.board.id)
     ]
     if (this.layout && key.every((k, i) => k === this.layoutKey[i])) return this.layout
     this.layoutKey = key
@@ -497,7 +502,8 @@ export class BoardGrid {
       d.colGroups ?? [],
       this.msLevel(),
       this.showDates(),
-      this.placeRowPlaces()
+      this.placeRowPlaces(),
+      this.host.structureRow(d.board.id) ? shownStructure(d.board) : null
     )
     return this.layout
   }
@@ -557,7 +563,8 @@ export class BoardGrid {
       else if (id && this.lineGrows(line, expandedLines))
         h = this.rowHeights.get(id) ?? this.rowHOf(line.index)
       else {
-        const depth = id ? (stackDepth.get(line.index) ?? 1) : 1
+        // Only lines with cards or structure bars (#141) ever stack.
+        const depth = stackDepth.get(line.index) ?? 1
         h = depth > 1 ? depth * this.slotHOf(line.index) + (depth + 1) * this.gapOf(line.index) : this.rowHOf(line.index)
       }
       tops[i + 1] = tops[i] + h
@@ -643,7 +650,7 @@ export class BoardGrid {
         if (line.kind === 'groupHeader') return `${GROUPHEAD_LINE_H * zoom}px`
         const id = lineRowId(line)
         if (id && this.lineGrows(line, expandedLines)) return `minmax(${this.rowHOf(line.index)}px, auto)`
-        const depth = id ? (stackDepth.get(line.index) ?? 1) : 1
+        const depth = stackDepth.get(line.index) ?? 1
         if (depth > 1) return `${depth * this.slotHOf(line.index) + (depth + 1) * this.gapOf(line.index)}px`
         return `${this.rowHOf(line.index)}px`
       })
@@ -877,6 +884,11 @@ export class BoardGrid {
 
       if (line.kind === 'places') {
         grid.append(...this.renderPlacesLine(gridRow, visibleSlots))
+        continue
+      }
+
+      if (line.kind === 'acts' || line.kind === 'beats') {
+        grid.append(...this.renderStructureLine(line.kind, line.index, gridRow, visibleSlots, inWindow))
         continue
       }
 
@@ -1145,6 +1157,92 @@ export class BoardGrid {
           [el('span', { cls: 'places-text', text: cell ? placeRowText(cell) : '' })]
         )
       )
+    }
+    return out
+  }
+
+  /**
+   * The story structure's Acts or Beats row (#141): a header, an empty cell per
+   * column on screen, and the bars. A guide only: the cells take no clicks, so
+   * no card can be made there.
+   */
+  private renderStructureLine(
+    kind: 'acts' | 'beats',
+    lineIndex: number,
+    gridRow: number,
+    slots: BoardLayout['cols']['slots'],
+    inWindow: (a: number, b: number) => boolean
+  ): HTMLElement[] {
+    const layout = this.layout!.structure!
+    const names = structureRowNames(layout.structure, layout.actsLine !== null)
+    const theme = this.doc.body.classList.contains('theme-dark') ? 'dark' : 'light'
+    const name = kind === 'acts' ? names.acts : names.beats
+    const out: HTMLElement[] = [
+      el(
+        'div',
+        {
+          cls: `row-head band-head structure-head structure-${kind}-head`,
+          style: { gridColumn: '1', gridRow: String(gridRow) },
+          title:
+            kind === 'acts'
+              ? `${layout.structure.name}: each act runs from its first beat to its last.`
+              : `${layout.structure.name}: a guide to where each beat falls.`
+        },
+        [
+          el('span', { cls: 'dates-icon', text: kind === 'acts' || layout.actsLine === null ? '🧭' : '', attr: { 'aria-hidden': 'true' } }),
+          el('span', { cls: 'row-name' }, [el('span', { cls: 'row-name-text', text: name })])
+        ]
+      )
+    ]
+    for (const slot of slots) {
+      out.push(el('div', { cls: 'cell structure-cell', attr: { 'data-slot': String(slot.index) }, style: { gridColumn: String(slot.index + 2), gridRow: String(gridRow) } }))
+    }
+    const bars = kind === 'acts' ? layout.acts : layout.beats
+    if (kind === 'beats' && bars.length === 0 && slots.length > 0) {
+      out.push(
+        el('div', {
+          cls: 'structure-empty',
+          text: NO_BEATS_TEXT,
+          style: { gridColumn: `${slots[0].index + 2} / ${slots[slots.length - 1].index + 3}`, gridRow: String(gridRow) }
+        })
+      )
+    }
+    const depth = this.layout!.stackDepth.get(lineIndex) ?? 1
+    const slotH = this.slotHOf(lineIndex)
+    const size = (slot: number): number => this.slotTops[slot + 1] - this.slotTops[slot]
+    for (const bar of bars) {
+      if (!inWindow(bar.startSlot, bar.endSlot)) continue
+      const colors = structureBarColors(bar.actIndex, kind === 'acts' ? 'act' : 'beat', theme)
+      const style: Record<string, string | undefined> = {
+        gridColumn: `${bar.startSlot + 2} / ${bar.endSlot + 3}`,
+        gridRow: String(gridRow),
+        height: `${slotH}px`,
+        '--card-border': colors.fill,
+        '--card-bg': colors.fill,
+        color: colors.text
+      }
+      if (bar.startFrac > 0) style.marginLeft = `${bar.startFrac * size(bar.startSlot)}px`
+      if (bar.endFrac < 1) style.marginRight = `${(1 - bar.endFrac) * size(bar.endSlot)}px`
+      if (depth > 1) {
+        style.alignSelf = 'start'
+        const gap = this.gapOf(lineIndex)
+        style.marginTop = `${gap + bar.stackIndex * (slotH + gap)}px`
+      }
+      const tip = kind === 'acts' ? actTip(layout.structure, bar.id) : beatTip(bar)
+      const node = el(
+        'div',
+        {
+          cls: ['board-card band-card structure-bar', `structure-${kind === 'acts' ? 'act' : 'beat'}`],
+          attr: { 'data-structure-id': bar.id },
+          style
+        },
+        [el('div', { cls: 'card-content' }, [el('div', { cls: 'card-title', text: bar.label })])]
+      )
+      node.addEventListener('mouseenter', () => showCardHoverTip(node, tip))
+      node.addEventListener('mouseleave', hideCardHoverTip)
+      node.addEventListener('pointerdown', hideCardHoverTip)
+      node.addEventListener('click', (e) => e.stopPropagation())
+      out.push(node)
     }
     return out
   }

@@ -7,6 +7,7 @@ import { PROGRESS_STEPS } from '@shared/cardProgress'
 import type { CardMenuPatch } from '@shared/cardMenu'
 import { boardManuscriptLevel, manuscriptLevel } from '@shared/manuscript'
 import { placePatch, type PlacePatch } from '@shared/places'
+import { shownStructure } from '@shared/structure'
 import { levelLabel, rowLabel, timelineLevelLabels } from '@shared/project'
 import { cardsHiddenByLevel, hiddenCardsMessage, manuscriptLevelChoices } from '../../core/manuscriptLevelChange'
 import { stepZoom } from '@shared/menu'
@@ -312,6 +313,7 @@ export class BoardView extends ItemView {
     if (item.key === 'datesRow') this.saveCalPrefs(board.id, { ...prefs, hideDatesRow: item.shown })
     else if (item.key === 'placeRow') this.saveCalPrefs(board.id, { ...prefs, hidePlaceRow: item.shown })
     else if (item.key === 'dependsLines') this.saveCalPrefs(board.id, { ...prefs, hideDependsLines: item.shown })
+    else if (item.key === 'structureRow') this.saveCalPrefs(board.id, { ...prefs, hideStructureRow: item.shown })
     else this.saveCalPrefs(board.id, { ...prefs, hideCalendarRows: item.shown })
   }
 
@@ -684,6 +686,8 @@ export class BoardView extends ItemView {
       hidePlaceRow: cal.hidePlaceRow === true,
       hasDependsOn: dependsOnBars(data),
       hideDependsLines: cal.hideDependsLines === true,
+      hasStructure: shownStructure(board) !== null,
+      hideStructureRow: cal.hideStructureRow === true,
       hasCalendarRows: data.characters.some(isCalendarRow),
       hideCalendarRows: cal.hideCalendarRows === true,
       hasManuscript: boardManuscriptLevel(board, snap.project) !== null,
@@ -904,6 +908,7 @@ export class BoardView extends ItemView {
       hideCalendarRows: (boardId) => this.calPrefs(boardId).hideCalendarRows === true,
       datesRow: (boardId) => this.calPrefs(boardId).hideDatesRow !== true,
       placeRow: (boardId) => this.calPrefs(boardId).hidePlaceRow !== true,
+      structureRow: (boardId) => this.calPrefs(boardId).hideStructureRow !== true,
       editColumnDate: (boardId, kind, id) => this.editColumnDate(boardId, kind, id),
       askPosition: (opts) => askPosition(this.app, opts),
       dependsLines: (boardId) => this.calPrefs(boardId).hideDependsLines !== true,
