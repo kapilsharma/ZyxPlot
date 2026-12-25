@@ -1,11 +1,12 @@
-import { MarkdownView, Notice, Plugin, TAbstractFile, TFile, TFolder, normalizePath, parseYaml, stringifyYaml, type WorkspaceLeaf } from 'obsidian'
+import { MarkdownView, Notice, Platform, Plugin, TAbstractFile, TFile, TFolder, normalizePath, parseYaml, stringifyYaml, type WorkspaceLeaf } from 'obsidian'
 import type { ChangeType } from '@shared/changes'
 import { setIo } from '@main/data/io'
 import { setYaml } from '@main/data/frontmatter'
 import { createProject } from '@main/projectService'
 import { migrateIfNeeded } from '@main/data/migrate'
 import { askUpgrade, UpgradeReportModal } from './upgrade'
-import { isProject } from '@main/data/repository'
+import { isProject, readBoard, readProject, writeBoard, writeProject } from '@main/data/repository'
+import { structureChoices, withStructureChosen } from '../core/structures'
 import { classify, hidden } from '@main/data/watcher'
 import { basename, dirname, normalize } from '@main/data/paths'
 import { setDocumentSink } from '@main/electronShim'
@@ -171,11 +172,24 @@ export default class ZyxPlotPlugin extends Plugin {
   /**
    * The store for `root`, opening the project if it isn't the open one. A
    * project newer than this build opens read-only (guiding decision 1).
+   *
+   * `fresh` (#149): when the author opens the project (its link file, Open
+   * project, the folder menu), an already open one is read from disk again, as
+   * a first open would be. Views and in-project navigation leave it out and get
+   * the copy in memory, kept current by vault events.
    */
-  async ensureStore(root: string): Promise<ProjectStore | null> {
-    if (this.store && normalize(this.store.root) === normalize(root)) return this.store
+  async ensureStore(root: string, { fresh = false }: { fresh?: boolean } = {}): Promise<ProjectStore | null> {
+    const held = async (): Promise<ProjectStore | null> => {
+      const store = this.store
+      if (!store || normalize(store.root) !== normalize(root)) return null
+      if (fresh) this.calendarNotice(await store.reload())
+      return store
+    }
+    const open = await held()
+    if (open) return open
     if (this.opening) await this.opening.catch(() => null)
-    if (this.store && normalize(this.store.root) === normalize(root)) return this.store
+    const opened = await held()
+    if (opened) return opened
     this.opening = (async () => {
       try {
         if (!(await isProject(root))) throw new Error(`"${rootLabel(root)}" is not a Zyx Plot project (no project.json).`)
@@ -189,7 +203,8 @@ export default class ZyxPlotPlugin extends Plugin {
           if (report && report.renames.length > 0) new UpgradeReportModal(this.app, root, report).open()
           else new Notice(`Upgraded "${rootLabel(root)}" to the Zyx Plot 2 format.`)
         }
-        const store = new ProjectStore(root, version > SCHEMA_VERSION)
+        // #150: on desktop, outside changes are a cue to look for ones Obsidian missed.
+        const store = new ProjectStore(root, version > SCHEMA_VERSION, !Platform.isMobile)
         await store.open()
         this.calendarNotice(await store.loadCalendars())
         this.store?.dispose()
@@ -247,12 +262,34 @@ export default class ZyxPlotPlugin extends Plugin {
     const parentPath = parent.isRoot() ? '' : parent.path
     new TextPromptModal(
       this.app,
-      { title: 'New Zyx Plot project', label: 'Project name (becomes its folder)', cta: 'Create' },
-      (name) => void this.create(childPath(parentPath, name))
+      {
+        title: 'New Zyx Plot project',
+        label: 'Project name (becomes its folder)',
+        cta: 'Create',
+        // #143: the first board's structure, and the one new boards start with.
+        choice: {
+          label: 'Story structure',
+          desc: 'A guide to where each beat of the story falls, drawn above the board. New boards start with it; each board can change it.',
+          options: structureChoices(null).map((c) => ({ value: c.value, label: c.label })),
+          value: ''
+        }
+      },
+      (name, structure) => void this.create(childPath(parentPath, name), structure || null)
     ).open()
   }
 
-  async create(root: string): Promise<void> {
+  /** #143: the new project's first board shows `structure`, which becomes the project's default for new boards. */
+  private async applyStructure(root: string, structure: string): Promise<void> {
+    const { value: project } = await readProject(root)
+    await writeProject(root, { ...project, defaultStructure: structure })
+    for (const id of project.boards) {
+      const { value: board } = await readBoard(root, id)
+      // A new board has no columns yet: its beats wait for Spread beats.
+      await writeBoard(root, withStructureChosen(board, structure, []))
+    }
+  }
+
+  async create(root: string, structure: string | null = null): Promise<void> {
     try {
       if (await isProject(root)) {
         await this.foreign.refresh()
@@ -264,6 +301,7 @@ export default class ZyxPlotPlugin extends Plugin {
         return
       }
       await createProject(root)
+      if (structure) await this.applyStructure(root, structure)
       // Beside the folder, outside the project (#28).
       await this.links.ensure(root, false)
       new Notice(`Created Zyx Plot project "${rootLabel(root)}".`)
@@ -305,9 +343,9 @@ export default class ZyxPlotPlugin extends Plugin {
     }
   }
 
-  /** Open a project on its board view. */
+  /** Open a project on its board view, because the author asked to: an open one is read from disk again (#149). */
   async open(root: string): Promise<void> {
-    const store = await this.ensureStore(root)
+    const store = await this.ensureStore(root, { fresh: true })
     if (!store) return
     await this.openView(BOARD_VIEW, root)
   }
@@ -414,6 +452,25 @@ export default class ZyxPlotPlugin extends Plugin {
       callback: withProject((root) => void this.links.ensure(root, true))
     })
     this.addCommand({ id: 'copy-project-link', name: 'Copy link to the open project', callback: withProject((root) => void this.links.copyUri(root)) })
+    // #149: when files changed outside Obsidian and its file watcher missed some.
+    this.addCommand({
+      id: 'reload-project',
+      name: 'Reload project from disk',
+      callback: () => {
+        const store = this.store
+        if (!store) {
+          new Notice('Open a Zyx Plot project first.')
+          return
+        }
+        void store
+          .reload()
+          .then((problem) => {
+            this.calendarNotice(problem)
+            new Notice(`Reloaded "${rootLabel(store.root)}" from disk.`)
+          })
+          .catch((err: unknown) => this.fail(`Could not reload "${rootLabel(store.root)}"`, err))
+      }
+    })
     this.addCommand({ id: 'show-board', name: 'Show board', callback: withProject((root) => void this.openView(BOARD_VIEW, root)) })
     this.addCommand({ id: 'show-characters', name: 'Show rows (characters)', callback: withProject((root) => void this.openView(CHARACTERS_VIEW, root)) })
     this.addCommand({ id: 'show-places', name: 'Show places', callback: withProject((root) => void this.openView(PLACES_VIEW, root)) })

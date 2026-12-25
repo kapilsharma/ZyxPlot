@@ -67,6 +67,8 @@ export interface CalendarViewPrefs {
   hidePlaceRow?: boolean
   /** The depends-on lines (#75) hidden on this board's grid. */
   hideDependsLines?: boolean
+  /** The story structure's rows (#141) hidden on this board's grid. */
+  hideStructureRow?: boolean
   /** How empty stretches are folded; absent = automatic at 10%. */
   breaks?: Breaks
 }
@@ -82,6 +84,7 @@ export function normalizeCalendarView(raw: unknown): CalendarViewPrefs {
   if (o.hideDatesRow === true) out.hideDatesRow = true
   if (o.hidePlaceRow === true) out.hidePlaceRow = true
   if (o.hideDependsLines === true) out.hideDependsLines = true
+  if (o.hideStructureRow === true) out.hideStructureRow = true
   const b = (o.breaks ?? null) as Record<string, unknown> | null
   if (b?.mode === 'off') out.breaks = { mode: 'off' }
   else if (b?.mode === 'auto' && typeof b.pct === 'number' && b.pct > 0 && b.pct < 100) out.breaks = { mode: 'auto', pct: b.pct }

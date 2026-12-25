@@ -1949,14 +1949,43 @@
 
 /* What a link went to (#36): a card, a column or group header, or a heading in
    a note, outlined for a few seconds. */
+/* #151: the outlined cards stay at the cards' own level (2), under the sticky row
+   names (3) and column headers (4): scrolled past them, they slide underneath. The
+   outline needs no lift: cards sit at least 6px apart, so no neighbour covers it. */
 .zyx-plot .board-card.zyx-link-target {
   outline: 3px solid var(--interactive-accent);
   outline-offset: 2px;
-  z-index: 4;
+  z-index: 2;
 }
 .zyx-plot .board-grid .zyx-link-target:not(.board-card) {
   outline: 3px solid var(--interactive-accent);
   outline-offset: -3px;
+}
+/* #148: the selected card (its note is being edited, or a link went to it) and,
+   as a spreadsheet marks the selected cell's headings, its row name and column headers. */
+.zyx-plot .board-card.zyx-selected {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+  z-index: 2;
+}
+.zyx-plot .board-grid .zyx-selected-head {
+  background-color: color-mix(in srgb, var(--interactive-accent) 22%, var(--background-secondary));
+  font-weight: var(--font-semibold);
+}
+.zyx-plot .board-grid .row-head.zyx-selected-head {
+  box-shadow: inset -3px 0 0 var(--interactive-accent);
+}
+.zyx-plot .board-grid .col-head.zyx-selected-head,
+.zyx-plot .board-grid .col-group-head.zyx-selected-head {
+  box-shadow: inset 0 -3px 0 var(--interactive-accent);
+}
+/* Swapped (#42): rows across the top, columns down the side, so the edges turn round. */
+.zyx-plot .board-grid.swapped .row-head.zyx-selected-head {
+  box-shadow: inset 0 -3px 0 var(--interactive-accent);
+}
+.zyx-plot .board-grid.swapped .col-head.zyx-selected-head,
+.zyx-plot .board-grid.swapped .col-group-head.zyx-selected-head {
+  box-shadow: inset -3px 0 0 var(--interactive-accent);
 }
 .zyx-plot .zyx-note-body .zyx-link-target {
   background: var(--text-highlight-bg);
@@ -2701,6 +2730,41 @@
 .zyx-plot .board-grid.swapped .places-cell .places-text {
   writing-mode: vertical-rl;
   max-height: 100%;
+}
+
+/* ── Story structure (#141): the Acts and Beats rows, after the calendar rows.
+   A guide: the cells take no clicks, and the bars don't move cards. ── */
+.zyx-plot .board-grid .structure-cell {
+  cursor: default;
+}
+.zyx-plot .board-grid .board-card.structure-bar {
+  cursor: default;
+}
+/* #142: a beat drags to move; its ends resize it, as a calendar-row bar's do. */
+.zyx-plot .board-grid .board-card.structure-bar.movable {
+  cursor: grab;
+}
+.zyx-plot .board-grid .board-card.structure-bar .resize-handle {
+  touch-action: none;
+}
+.zyx-plot .board-grid .board-card.structure-act {
+  font-weight: var(--font-semibold);
+}
+.zyx-plot .board-grid .structure-empty {
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  font-size: var(--font-ui-smaller);
+  font-style: italic;
+  color: var(--text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+}
+.zyx-plot .board-grid.swapped .structure-empty {
+  justify-content: center;
+  writing-mode: vertical-rl;
+  padding: 6px 0;
 }
 
 /* ── Depends-on lines (#75): from the end of a bar to the start of the bar that

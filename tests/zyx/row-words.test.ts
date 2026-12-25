@@ -62,7 +62,8 @@ describe('row and column words (#94)', () => {
       hideCalendarRows: false,
       hasManuscript: false,
       hasPlotRows: true,
-      readOnly: false
+      // Read-only, so the band's Story structure… (#147) stays out of this list of row names.
+      readOnly: true
     }
     const rowLabels = (c: ShowContext) => showSections(c).flatMap((s) => s.items.map((i) => i.label))
     expect(rowLabels({ ...ctx, rowWord: 'Topic' })).toEqual(['Plot rows', 'Topic rows'])
@@ -81,7 +82,7 @@ describe('row and column words (#94)', () => {
   it('says "topic" and "date" in the empty-board hint', () => {
     const host = document.createElement('div')
     document.body.append(host)
-    const gridHost = { readOnly: false, settings: () => ({}), statuses: () => [], places: () => [], manuscriptLevel: () => null, words: () => words(topics), hideCalendarRows: () => false, datesRow: () => true, placeRow: () => true, dependsLines: () => true, calendars: () => [], dateCalendars: () => [] } as unknown as GridHost
+    const gridHost = { readOnly: false, settings: () => ({}), statuses: () => [], places: () => [], manuscriptLevel: () => null, words: () => words(topics), hideCalendarRows: () => false, datesRow: () => true, placeRow: () => true, structureRow: () => true, dependsLines: () => true, calendars: () => [], dateCalendars: () => [] } as unknown as GridHost
     const grid = new BoardGrid(host, gridHost, new BoardUi())
     grid.setData(data({ timeline: [] }))
     const hint = host.querySelector('.placeholder')?.textContent ?? ''

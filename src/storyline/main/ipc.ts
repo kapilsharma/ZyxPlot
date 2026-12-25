@@ -31,11 +31,13 @@ import {
   canMoveUnder,
   collectColumnDescendants,
   nextOrder,
+  orderedLeaves,
   planMove,
   planReorder,
   type ColumnPlacement,
   type ColumnRef
 } from '@shared/columns'
+import { structuresAfterDelete } from '@shared/structure'
 import { defaultBoard, loadSnapshot } from './projectService'
 import { uniqueSlug } from './data/slug'
 import type { OutlineItem } from '@shared/outline'
@@ -167,11 +169,15 @@ async function retargetCharacterInViews(root: string, oldId: string, newId: stri
   }
 }
 
-/** Remove deleted timeline units' columns/cards, and deleted groups' collapse state, from their board. */
+/**
+ * Remove deleted timeline units' columns/cards, and deleted groups' collapse state, from their board.
+ * Zyx Plot #144: story-structure beats on them move instead; `order` is the column order before the delete.
+ */
 async function purgeTimelineFromBoard(
   root: string,
   boardId: string,
   unitIds: string[],
+  order: string[],
   groupIds: string[] = []
 ): Promise<void> {
   const gone = new Set(unitIds)
@@ -184,13 +190,21 @@ async function purgeTimelineFromBoard(
       ? !(c.cell.kind === 'unit' ? gone : goneGroups).has(c.cell.id)
       : !gone.has(c.colStart) && !gone.has(c.colEnd)
   const { value: board } = await readBoard(root, boardId)
+  const structures = structuresAfterDelete(board.structures, gone, order)
   await writeBoard(root, {
     ...board,
     cards: board.cards.filter(keep),
     colOrder: board.colOrder.filter((c) => !gone.has(c)),
     hiddenCols: board.hiddenCols.filter((c) => !gone.has(c)),
-    collapsedColGroups: board.collapsedColGroups.filter((g) => !goneGroups.has(g))
+    collapsedColGroups: board.collapsedColGroups.filter((g) => !goneGroups.has(g)),
+    ...(structures ? { structures } : {})
   })
+}
+
+/** The board's full column order as it stands: read before a delete, for {@link purgeTimelineFromBoard}. */
+async function columnOrderOf(root: string, boardId: string): Promise<string[]> {
+  const [groups, units] = await Promise.all([listColumnGroups(root, boardId), listTimeline(root, boardId)])
+  return orderedLeaves(groups, units).map((u) => u.id)
 }
 
 /**
@@ -541,8 +555,9 @@ export function registerIpc(_window?: unknown): void {
   })
 
   ipcMain.handle('timeline:delete', async (_e, root: string, boardId: string, id: string) => {
+    const order = await columnOrderOf(root, boardId)
     await deleteTimelineUnit(root, boardId, id)
-    await purgeTimelineFromBoard(root, boardId, [id])
+    await purgeTimelineFromBoard(root, boardId, [id], order)
     return snap(root)
   })
 
@@ -586,9 +601,10 @@ export function registerIpc(_window?: unknown): void {
     const below = collectColumnDescendants(groups, units, id)
     const unitIds = below.flatMap((d) => (d.kind === 'unit' ? [d.unit.id] : []))
     const groupIds = [id, ...below.flatMap((d) => (d.kind === 'node' ? [d.node.id] : []))]
+    const order = orderedLeaves(groups, units).map((u) => u.id)
     for (const unitId of unitIds) await deleteTimelineUnit(root, boardId, unitId)
     for (const groupId of groupIds) await deleteColumnGroup(root, boardId, groupId)
-    await purgeTimelineFromBoard(root, boardId, unitIds, groupIds)
+    await purgeTimelineFromBoard(root, boardId, unitIds, order, groupIds)
     return snap(root)
   })
 

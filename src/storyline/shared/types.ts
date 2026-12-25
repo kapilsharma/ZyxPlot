@@ -3,6 +3,7 @@
  * and the renderer (UI). These mirror the on-disk file formats described in
  * Requirements/index.md §3.
  */
+import type { BoardStructure } from './structure'
 
 export type Gender = 'male' | 'female' | 'other' | 'unknown'
 
@@ -424,6 +425,18 @@ export interface Board {
    * `zoom` it is *not* scaled by zoom — it is a real width on screen.
    */
   rowHeaderWidth?: number
+  /**
+   * Zyx Plot #139: id of the story structure shown on this board, one of
+   * {@link structures}. Absent = None, and no structure row is drawn.
+   */
+  structure?: string
+  /**
+   * Zyx Plot #139: every story structure used on this board, at most one per id,
+   * each with its own beat placements, renames and hints. Kept when another is
+   * shown or None is chosen, so switching back loses nothing. Absent = never
+   * used. See `src/shared/structure.ts`.
+   */
+  structures?: BoardStructure[]
 }
 
 /** Width of a board's row-header column before the user resizes it (#80). */
@@ -613,6 +626,12 @@ export interface Project {
    * done yet: Zyx Plot does it once, the next time it opens the project.
    */
   familiesFromNames?: boolean
+  /**
+   * Zyx Plot #139: the story structure new boards start with (a structure id,
+   * e.g. `save-the-cat`). Only preselects the choice; each board keeps its own.
+   * Absent = None.
+   */
+  defaultStructure?: string
 }
 
 /**

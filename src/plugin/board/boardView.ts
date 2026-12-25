@@ -1,4 +1,5 @@
-import { ItemView, Menu, Notice, Setting, Modal, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
+import { FileView, ItemView, Menu, Notice, Setting, Modal, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
+import { cardsOfNote } from './selection'
 import type { Board, Card, Note } from '@shared/types'
 import { isCalendarRow, isPlotRow } from '@shared/types'
 import type { NewCardInput } from '@shared/ipc'
@@ -7,6 +8,7 @@ import { PROGRESS_STEPS } from '@shared/cardProgress'
 import type { CardMenuPatch } from '@shared/cardMenu'
 import { boardManuscriptLevel, manuscriptLevel } from '@shared/manuscript'
 import { placePatch, type PlacePatch } from '@shared/places'
+import { shownStructure } from '@shared/structure'
 import { levelLabel, rowLabel, timelineLevelLabels } from '@shared/project'
 import { cardsHiddenByLevel, hiddenCardsMessage, manuscriptLevelChoices } from '../../core/manuscriptLevelChange'
 import { stepZoom } from '@shared/menu'
@@ -18,10 +20,12 @@ import {
   colGroupLevels,
   columnLevelItems,
   nonMembers,
+  orderedColumnIds,
   rowGroupNames,
   withAllRowGroups,
   withColumnsAtLevel
 } from '@renderer/components/board/grid-utils'
+import { defaultStructureOf, structureChoices, withStructureChosen, withStructureReset } from '../../core/structures'
 import { api } from '../../storyline/preload'
 import type ZyxPlotPlugin from '../main'
 import type { ProjectStore } from '../store'
@@ -128,7 +132,27 @@ export class BoardView extends ItemView {
     this.register(this.plugin.onStoreChange(() => this.followStore()))
     // Long-press opens the right-click menus on a touch screen (#47).
     this.register(longPressToContextMenu(this.contentEl))
+    // #148: the card of the note being edited is selected on the board.
+    this.registerEvent(this.app.workspace.on('file-open', (file) => file && this.followNote(file.path)))
+    this.registerEvent(
+      this.app.workspace.on('active-leaf-change', (leaf) => {
+        const view = leaf?.view
+        if (view instanceof FileView && view.file) this.followNote(view.file.path)
+      })
+    )
     this.refresh()
+  }
+
+  /**
+   * #148: select the card(s) of the note at `path` on this board, or none when
+   * the note isn't on it. Only notes count: switching to this board, or to any
+   * other view, leaves the selection as it is.
+   */
+  private followNote(path: string): void {
+    const store = this.store
+    const data = store?.board(this.boardId)
+    if (!store || !data || !this.grid) return
+    this.grid.select(cardsOfNote(store.root, data, path))
   }
 
   override async onClose(): Promise<void> {
@@ -283,13 +307,12 @@ export class BoardView extends ItemView {
       if (i > 0) m.addSeparator()
       m.addItem((it) => it.setTitle(section.label).setIsLabel(true))
       for (const item of section.items)
-        m.addItem((it) =>
-          it
-            .setTitle(item.label)
-            .setChecked(item.shown)
-            .setDisabled(item.disabled)
-            .onClick(() => this.toggleShown(board, item))
-        )
+        m.addItem((it) => {
+          it.setTitle(item.label).setDisabled(item.disabled)
+          // #147: an action item has no tick; it opens Edit board….
+          if (item.action) it.onClick(() => void this.editBoard(board))
+          else it.setChecked(item.shown).onClick(() => this.toggleShown(board, item))
+        })
     })
     // Under the button, so it opens in the same place from a click or the keyboard.
     const r = button.getBoundingClientRect()
@@ -312,6 +335,7 @@ export class BoardView extends ItemView {
     if (item.key === 'datesRow') this.saveCalPrefs(board.id, { ...prefs, hideDatesRow: item.shown })
     else if (item.key === 'placeRow') this.saveCalPrefs(board.id, { ...prefs, hidePlaceRow: item.shown })
     else if (item.key === 'dependsLines') this.saveCalPrefs(board.id, { ...prefs, hideDependsLines: item.shown })
+    else if (item.key === 'structureRow') this.saveCalPrefs(board.id, { ...prefs, hideStructureRow: item.shown })
     else this.saveCalPrefs(board.id, { ...prefs, hideCalendarRows: item.shown })
   }
 
@@ -684,6 +708,8 @@ export class BoardView extends ItemView {
       hidePlaceRow: cal.hidePlaceRow === true,
       hasDependsOn: dependsOnBars(data),
       hideDependsLines: cal.hideDependsLines === true,
+      hasStructure: shownStructure(board) !== null,
+      hideStructureRow: cal.hideStructureRow === true,
       hasCalendarRows: data.characters.some(isCalendarRow),
       hideCalendarRows: cal.hideCalendarRows === true,
       hasManuscript: boardManuscriptLevel(board, snap.project) !== null,
@@ -776,11 +802,20 @@ export class BoardView extends ItemView {
   }
 
   async addBoard(): Promise<void> {
-    const got = await askBoard(this.app, { title: 'New board', cta: 'Create' })
+    // #143: a new board starts with the project's default structure, which can be changed here.
+    const got = await askBoard(this.app, {
+      title: 'New board',
+      cta: 'Create',
+      structure: { choices: structureChoices(null), value: defaultStructureOf(this.store?.snapshot?.project) }
+    })
     if (got) {
       const before = new Set(this.store?.snapshot?.boards.map((b) => b.board.id))
       await this.store?.mutate((root) => api.createBoard(root, got.name, got.description))
       const created = this.store?.snapshot?.boards.find((b) => !before.has(b.board.id))
+      if (created && got.structure) {
+        const next = withStructureChosen(created.board, got.structure, orderedColumnIds(created.timeline, created.colGroups))
+        await this.store?.mutate((root) => api.saveBoard(root, next))
+      }
       if (created) this.selectBoard(created.board.id)
     }
   }
@@ -800,17 +835,37 @@ export class BoardView extends ItemView {
         choices: manuscriptLevelChoices(timelineLevelLabels(project), own),
         projectLabel: projectLevel === null ? null : levelLabel(project, projectLevel),
         value: own
+      },
+      // #143: switching keeps every structure's changes; Reset forgets one's.
+      structure: {
+        choices: structureChoices(b),
+        value: shownStructure(b)?.id ?? null,
+        confirmReset: (name) =>
+          confirmAction(this.app, {
+            title: `Reset ${name}?`,
+            message: `Forget what you changed in ${name} on this board (beats moved, renamed or removed, and hints) and spread its beats afresh. Other structures are kept.`,
+            cta: 'Reset'
+          })
       }
     })
     if (!got) return
     const level = got.manuscriptLevel ?? null
     if (level !== own && !(await this.confirmBoardLevel(b.id, own ?? projectLevel, level ?? projectLevel))) return
     if (got.name !== b.name || got.description !== (b.description ?? '')) await store.mutate((root) => api.renameBoard(root, b.id, got.name, got.description))
-    if (level === own) return
-    const now = store.board(b.id)?.board
-    if (!now) return
-    const { manuscriptLevel: _old, ...rest } = now
-    await store.mutate((root) => api.saveBoard(root, level === null ? rest : { ...rest, manuscriptLevel: level }))
+    if (level !== own) {
+      const now = store.board(b.id)?.board
+      if (!now) return
+      const { manuscriptLevel: _old, ...rest } = now
+      await store.mutate((root) => api.saveBoard(root, level === null ? rest : { ...rest, manuscriptLevel: level }))
+    }
+    const wanted = got.structure ?? null
+    if (wanted === (shownStructure(b)?.id ?? null) && !got.structureReset) return
+    const data = store.board(b.id)
+    if (!data) return
+    const cols = orderedColumnIds(data.timeline, data.colGroups)
+    let next = withStructureChosen(data.board, wanted, cols)
+    if (wanted !== null && got.structureReset) next = withStructureReset(next, wanted, cols)
+    await store.mutate((root) => api.saveBoard(root, next))
   }
 
   /** Ask before a board's new Manuscript level hides its manuscript cards (#106, as #121 for the project). */
@@ -904,6 +959,12 @@ export class BoardView extends ItemView {
       hideCalendarRows: (boardId) => this.calPrefs(boardId).hideCalendarRows === true,
       datesRow: (boardId) => this.calPrefs(boardId).hideDatesRow !== true,
       placeRow: (boardId) => this.calPrefs(boardId).hidePlaceRow !== true,
+      structureRow: (boardId) => this.calPrefs(boardId).hideStructureRow !== true,
+      hideStructureRow: (boardId) => this.saveCalPrefs(boardId, { ...this.calPrefs(boardId), hideStructureRow: true }),
+      editBoard: (boardId) => {
+        const b = this.store?.snapshot?.boards.find((d) => d.board.id === boardId)?.board
+        if (b) void this.editBoard(b)
+      },
       editColumnDate: (boardId, kind, id) => this.editColumnDate(boardId, kind, id),
       askPosition: (opts) => askPosition(this.app, opts),
       dependsLines: (boardId) => this.calPrefs(boardId).hideDependsLines !== true,

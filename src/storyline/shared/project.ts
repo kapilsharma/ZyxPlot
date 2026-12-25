@@ -32,6 +32,8 @@ export interface ProjectMeta {
   cardStatuses: CardStatus[]
   /** Depth the Manuscript row snaps to (Issue #204); null = no Manuscript row. */
   manuscriptLevel: number | null
+  /** Zyx Plot #143: the story structure new boards start with (an id); null = None. */
+  defaultStructure: string | null
 }
 
 /** What a board row is called here — "Character", "Topic", "Phase"… */
@@ -95,7 +97,8 @@ export function readMeta(project: Project): ProjectMeta {
     rowLabel: rowLabel(project),
     kind: projectKind(project),
     cardStatuses: cardStatuses(project),
-    manuscriptLevel: manuscriptLevel(project)
+    manuscriptLevel: manuscriptLevel(project),
+    defaultStructure: project.defaultStructure?.trim() || null
   }
 }
 
@@ -123,6 +126,8 @@ export function applyMeta(project: Project, meta: ProjectMeta): Project {
     // The built-in set is the absent key; anything else — including none — is written.
     cardStatuses: sameCardStatuses(statuses, DEFAULT_CARD_STATUSES) ? undefined : statuses,
     // Off is the absent key, so a project that never turned it on round-trips unchanged.
-    manuscriptLevel: manuscriptLevel({ manuscriptLevel: meta.manuscriptLevel ?? undefined }) ?? undefined
+    manuscriptLevel: manuscriptLevel({ manuscriptLevel: meta.manuscriptLevel ?? undefined }) ?? undefined,
+    // None is the absent key (Zyx Plot #143).
+    defaultStructure: meta.defaultStructure?.trim() || undefined
   }
 }

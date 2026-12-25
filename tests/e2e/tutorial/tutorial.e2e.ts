@@ -414,6 +414,80 @@ describe('Tutorial', function () {
     })
   })
 
+  describe('10. Story structure', function () {
+    const BOARD = 'Zyx Stories/boards/thettana/board.json'
+    const STRUCTURE = '.modal-container .zyx-board-structure'
+    type Saved = { structure?: string; structures?: { id: string; beats: { id: string; colStart?: string; colEnd?: string }[] }[] }
+    const catalyst = async () => {
+      const b = JSON.parse((await readVaultFile(BOARD))!) as Saved
+      return b.structures?.find((s) => s.id === 'save-the-cat')?.beats.find((x) => x.id === 'catalyst')
+    }
+    const beats = (): Promise<string[]> => browser.execute((a) => [...document.querySelectorAll<HTMLElement>(`${a} .structure-beat`)].map((n) => n.innerText.trim()), ACTIVE)
+    const editBoard = async (value: string): Promise<void> => {
+      await contextMenu('.board-tab', 'Thettana', 'Edit board…')
+      await browser.$(STRUCTURE).waitForDisplayed()
+      await browser.$(STRUCTURE).selectByAttribute('value', value)
+    }
+    const save = async (): Promise<void> => {
+      await clickButton('Save')
+      await browser.$('.modal-container').waitForExist({ reverse: true })
+    }
+
+    it('choose Save the Cat: Acts and Beats above the Manuscript row', async function () {
+      // Chapter 9 ends with the filter bar open: close it, so it isn't in the pictures.
+      if (await browser.$(`${ACTIVE} .board-filter-bar`).isExisting()) await clickText(`${ACTIVE} .board-toolbar button`, '🔍')
+      await browser.$(`${ACTIVE} .board-filter-bar`).waitForExist({ reverse: true })
+      await browser.$(`${ACTIVE} .filter-popover`).waitForExist({ reverse: true })
+      await editBoard('save-the-cat')
+      await save()
+      await browser.waitUntil(async () => (await beats()).includes('Catalyst'), { timeoutMsg: 'no beats on the board' })
+      // With 15 shorts, the Catalyst (about a tenth of the way in) lands on Status Report.
+      expect(await catalyst()).toMatchObject({ colStart: 'status-report', colEnd: 'status-report' })
+      expect(await browser.$(`${ACTIVE} .structure-acts-head`).getText()).toContain('Save the Cat')
+      const acts = await browser.execute((a) => [...document.querySelectorAll<HTMLElement>(`${a} .structure-act`)].map((n) => n.innerText.trim()), ACTIVE)
+      expect(acts[0]).toBe('Act 1')
+      await shot('10-structure')
+    })
+
+    it('drag the Catalyst onto Summon', async function () {
+      await browser.execute((a) => {
+        const bar = [...document.querySelectorAll<HTMLElement>(`${a} .structure-beat`)].find((n) => n.innerText.trim() === 'Catalyst')!
+        const col = document.querySelector<HTMLElement>(`${a} .col-head[data-slot="1"]`)!.getBoundingClientRect().width
+        const r = bar.getBoundingClientRect()
+        const at = (x: number) => ({ bubbles: true, button: 0, clientX: x, clientY: r.top + r.height / 2, pointerId: 1 })
+        const x = r.left + r.width / 2
+        bar.dispatchEvent(new PointerEvent('pointerdown', at(x)))
+        window.dispatchEvent(new PointerEvent('pointermove', at(x + col)))
+        window.dispatchEvent(new PointerEvent('pointerup', at(x + col)))
+      }, ACTIVE)
+      await browser.waitUntil(async () => (await catalyst())?.colStart === 'summon', { timeoutMsg: 'the Catalyst did not move to Summon' })
+      expect(await catalyst()).toMatchObject({ colStart: 'summon', colEnd: 'summon' })
+    })
+
+    it('try the Hero’s Journey, and come back to your Save the Cat', async function () {
+      await editBoard('heros-journey')
+      await save()
+      await browser.waitUntil(async () => (await beats()).includes('Ordinary World'), { timeoutMsg: 'no Hero’s Journey stages' })
+
+      await editBoard('save-the-cat')
+      const label = await browser.execute((sel) => document.querySelector<HTMLSelectElement>(sel)!.selectedOptions[0].textContent, STRUCTURE)
+      expect(label).toBe('Save the Cat (15 beats) · your changes kept')
+      await shot('10b-edit-board')
+      await save()
+      await browser.waitUntil(async () => (await beats()).includes('Catalyst'), { timeoutMsg: 'Save the Cat did not come back' })
+      expect(await catalyst()).toMatchObject({ colStart: 'summon' })
+    })
+
+    it('👀 → Story structure hides the rows, and shows them again', async function () {
+      await clickText(`${ACTIVE} .board-toolbar button`, '👀')
+      await menuItem('Story structure')
+      await browser.$(`${ACTIVE} .structure-head`).waitForExist({ reverse: true })
+      await clickText(`${ACTIVE} .board-toolbar button`, '👀')
+      await menuItem('Story structure')
+      await browser.$(`${ACTIVE} .structure-head`).waitForExist()
+    })
+  })
+
   it('logged no errors', async function () {
     expect(await zyxErrors()).toEqual([])
   })

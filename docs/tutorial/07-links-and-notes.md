@@ -21,12 +21,22 @@ Add `#` parts after the link file's name: `[[Zyx Stories.zyxp#Board#Item#Heading
 | Link | Opens |
 | --- | --- |
 | `[[Zyx Stories.zyxp#World]]` | the board **World** |
-| `[[Zyx Stories.zyxp#Thettana#card:Gets Promoted]]` | the Thettana board, scrolled to the card **Gets Promoted**, outlined for a few seconds |
+| `[[Zyx Stories.zyxp#Thettana#card:Gets Promoted]]` | the Thettana board, scrolled to the card **Gets Promoted**, which is selected: outlined, its row name and column header marked |
 | `[[Zyx Stories.zyxp#Thettana#chapter:The Leak]]` | the Thettana board, scrolled to the short **The Leak** |
 | `[[Zyx Stories.zyxp#Thettana#character:Vaeli]]` | Vaeli, in the Characters tab |
 | `[[Zyx Stories.zyxp#Thettana#card:Gets Promoted#Aftermath]]` | the card, and its note at the heading **Aftermath** |
 
 Names are matched ignoring case and extra spaces. If part of a link isn't found, Zyx Plot opens as much as it can and says what's missing.
+
+## Writing beside the board
+
+A common way to work: the board in one tab, the note you are writing in another beside it. When the project's board is already open, a link clicked in your note uses that board instead of opening a second one:
+
+- **The board** scrolls to the card and selects it.
+- **Your note's tab** opens the card's note (at the heading, if the link names one), so you read it where you clicked. A link to a chapter or a character opens its note there too.
+- A link to just the project or a board switches the open board, and your tab stays on your note.
+
+The card whose note you are editing stays **selected** on the board: outlined, with its row name and column header marked, as a spreadsheet marks the headings of the selected cell. It follows whichever card note you are in, and clears when you edit a note that isn't on the board.
 
 ## Let Zyx Plot write the link
 

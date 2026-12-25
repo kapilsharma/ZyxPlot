@@ -47,4 +47,11 @@ https://raw.githubusercontent.com/kapilsharma/ZyxPlot/main/llms.txt
 
 The guide explains the files, how to read the plot, and which small edits are safe. Before an assistant changes your files, make a copy of the project folder, or use a vault that is backed up.
 
+## Files changed outside Obsidian
+
+When an assistant, a script, a sync tool or another editor changes the project's files, the open board follows: Obsidian tells Zyx Plot what changed. When many files change at once, Obsidian sometimes misses a few. On a computer, Zyx Plot then checks every file of the project and reads the ones it missed too. If the board still shows something old, or on a phone or tablet, read the whole project again:
+
+- Run **Zyx Plot: Reload project from disk**, or
+- Open the project again: its link file, **Zyx Plot: Open project**, or right-click its folder → **Open as Zyx Plot project**.
+
 [← Links and notes](07-links-and-notes.md) · [Tutorial home](HOME.md) · Next: [Places →](09-places.md)

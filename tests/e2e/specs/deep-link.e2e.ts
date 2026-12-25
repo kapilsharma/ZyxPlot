@@ -3,8 +3,18 @@ import { PROJECT, contextMenu, freshStart, noticeShowing, zyxErrors } from '../h
 
 const NOTE = `${PROJECT}/boards/dracula/notes/a-night-too-late.md`
 
-/** Follow a link the way a click on `[[linktext]]` in a note does. */
+/**
+ * Follow a link the way a click on `[[linktext]]` in a note does, with no board
+ * tab open, so the link's own tab becomes the board: this spec is about what
+ * links resolve to. A link followed in a note *beside* an open board (#148)
+ * uses that board instead; that is link-beside.e2e.ts.
+ */
 async function follow(linktext: string): Promise<void> {
+  await browser.executeObsidian(({ app }) => {
+    for (const board of app.workspace.getLeavesOfType('zyx-plot-board')) board.detach()
+  })
+  // Let Obsidian finish closing the tab before the link opens one.
+  await browser.pause(300)
   await browser.executeObsidian(({ app }, t) => app.workspace.openLinkText(t, 'Welcome.md', false), linktext)
 }
 

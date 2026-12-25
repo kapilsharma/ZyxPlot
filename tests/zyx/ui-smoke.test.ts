@@ -72,6 +72,9 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
     hideCalendarRows: () => false,
     datesRow: () => true,
     placeRow: () => true,
+    structureRow: () => true,
+    hideStructureRow: () => {},
+    editBoard: () => {},
     askPosition: async () => ({ startAt: 60, endAt: 30 }),
     dependsLines: () => true,
     editDependsOn: (boardId, noteId) => opened.push(`depends:${boardId}/${noteId}`),
@@ -736,7 +739,7 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
 
   const drawView = (View: new (leaf: unknown, plugin: unknown) => unknown, state: Record<string, unknown> = {}): HTMLElement => {
     const view = new View({}, pluginStub) as { draw: (c: HTMLElement, s: ProjectStore, d: unknown) => void; app: unknown }
-    view.app = { workspace: { requestSaveLayout: () => {} } }
+    view.app = { workspace: { requestSaveLayout: () => {}, on: () => ({}) } }
     Object.assign(view, state)
     const container = document.createElement('div')
     document.body.append(container)
@@ -773,7 +776,7 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
       attach: (r: string) => Promise<void>
       register: (fn: () => void) => void
     }
-    view.app = { workspace: { requestSaveLayout: () => {} }, vault: { adapter: { getResourcePath: (p: string) => p } } }
+    view.app = { workspace: { requestSaveLayout: () => {}, on: () => ({}) }, vault: { adapter: { getResourcePath: (p: string) => p } } }
     document.body.append(view.contentEl)
     await view.onOpen()
     await view.attach(root)
@@ -789,20 +792,25 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
     expect(c.querySelectorAll('.board-card').length).toBeGreaterThan(0)
 
     // One show/hide menu (#72) instead of a button per kind of row. The example
-    // has no Manuscript, plot or calendar rows: nothing to switch, so no button.
+    // has no Manuscript, plot or calendar rows, nor a story structure: the menu
+    // only leads to choosing a structure (#147).
     for (const gone of ['📖', '📋', '👥', '⏳']) expect([...c.querySelectorAll('.board-toolbar button')].some((b) => b.textContent === gone)).toBe(false)
-    expect(c.querySelector('.board-toolbar .zyx-show-menu')).toBeNull()
+    const button = (): HTMLButtonElement | null => c.querySelector<HTMLButtonElement>('.board-toolbar .zyx-show-menu')
+    type Shown = { entries: { title: string; checked: boolean | null; click: () => void }[] }
+    const shown = (Menu as unknown as { shown: Shown[] }).shown
+    button()!.click()
+    expect(shown.at(-1)!.entries.map((e) => e.title)).toEqual(['Timeline band', 'Story structure…'])
+    expect(shown.at(-1)!.entries[1].checked).toBeNull()
     // With a plot row there is something to switch.
     const boardId = store.board(null)!.board.id
     const first = store.board(null)!.characters[0]
     await store.mutate((r) => api.saveCharacter(r, boardId, { ...first, rowKind: 'plot' }, false))
-    const button = (): HTMLButtonElement | null => c.querySelector<HTMLButtonElement>('.board-toolbar .zyx-show-menu')
-    await vi.waitFor(() => expect(button()).not.toBeNull())
-    type Shown = { entries: { title: string; checked: boolean | null; click: () => void }[] }
-    const shown = (Menu as unknown as { shown: Shown[] }).shown
-    button()!.click()
+    await vi.waitFor(() => {
+      button()!.click()
+      expect(shown.at(-1)!.entries.map((e) => e.title)).toContain('Plot rows')
+    })
     const entries = shown.at(-1)!.entries
-    expect(entries.map((e) => e.title)).toEqual(['Rows', 'Plot rows', 'Character rows'])
+    expect(entries.map((e) => e.title)).toEqual(['Timeline band', 'Story structure…', 'Rows', 'Plot rows', 'Character rows'])
     const plot = entries.find((e) => e.title === 'Plot rows')!
     expect(plot.checked).toBe(true)
     plot.click()

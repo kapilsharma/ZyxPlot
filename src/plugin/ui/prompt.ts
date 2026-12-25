@@ -1,4 +1,5 @@
 import { App, Modal, Setting } from 'obsidian'
+import { structureChoiceLabel, type StructureChoice } from '../../core/structures'
 
 /** Promise-based replacements for StoryLine's `usePrompt` and `window.confirm`. */
 
@@ -56,6 +57,20 @@ export interface BoardFields {
   description: string
   /** The board's own Manuscript level (#106); null = the project's. Only when asked with `manuscript`. */
   manuscriptLevel?: number | null
+  /** The story structure to show (#143): an id, or null for None. Only when asked with `structure`. */
+  structure?: string | null
+  /** Reset was chosen (and confirmed) for `structure`: spread it afresh, forgetting changes. */
+  structureReset?: boolean
+}
+
+/** The board dialog's Structure dropdown (#143). */
+export interface BoardStructureChoice {
+  /** As `structureChoices` gives them; '' is None. */
+  choices: StructureChoice[]
+  /** Chosen now; null = None. */
+  value: string | null
+  /** Ask before a reset, naming the structure. Absent: no Reset button (a new board has nothing to reset). */
+  confirmReset?: (name: string) => Promise<boolean>
 }
 
 /** The Edit board dialog's Manuscript row dropdown (#106). */
@@ -75,7 +90,7 @@ export interface BoardManuscriptChoice {
  */
 export function askBoard(
   app: App,
-  opts: { title: string; cta: string; name?: string; description?: string; manuscript?: BoardManuscriptChoice }
+  opts: { title: string; cta: string; name?: string; description?: string; manuscript?: BoardManuscriptChoice; structure?: BoardStructureChoice }
 ): Promise<BoardFields | null> {
   return new Promise((resolve) => {
     let done = false
@@ -91,9 +106,15 @@ export function askBoard(
         let name = opts.name ?? ''
         let description = opts.description ?? ''
         let level = opts.manuscript?.value ?? null
+        let structure = opts.structure?.value ?? null
+        let reset = false
         const submit = (): void => {
           const fields: BoardFields = { name: name.trim(), description: description.trim() }
           if (opts.manuscript) fields.manuscriptLevel = level
+          if (opts.structure) {
+            fields.structure = structure
+            if (reset && structure !== null) fields.structureReset = true
+          }
           finish(fields.name ? fields : null)
           this.close()
         }
@@ -138,6 +159,45 @@ export function askBoard(
               for (const c of ms.choices) d.addOption(c.value, c.label)
               d.setValue(ms.value === null ? '' : String(ms.value)).onChange((v) => (level = v === '' ? null : Number(v)))
             })
+        }
+        const st = opts.structure
+        if (st) {
+          const desc = 'A guide drawn above the Manuscript row: beats you can move over your columns. Switching keeps what you did to each structure.'
+          const row = new Setting(this.contentEl).setName('Story structure').setDesc(desc)
+          const chosen = (): StructureChoice | undefined => st.choices.find((c) => c.value === (structure ?? ''))
+          let resetButton: { setDisabled(d: boolean): unknown; setButtonText(t: string): unknown } | null = null
+          const refresh = (): void => {
+            const c = chosen()
+            row.setDesc(reset && c ? `${desc} "${c.label}" will start afresh when you save.` : desc)
+            resetButton?.setDisabled(!c?.saved || reset)
+            resetButton?.setButtonText(reset ? 'Will reset' : 'Reset…')
+          }
+          row.addDropdown((d) => {
+            d.selectEl.addClass('zyx-board-structure')
+            for (const c of st.choices) d.addOption(c.value, structureChoiceLabel(c))
+            d.setValue(structure ?? '').onChange((v) => {
+              structure = v === '' ? null : v
+              reset = false
+              refresh()
+            })
+          })
+          const confirmReset = st.confirmReset
+          if (confirmReset) {
+            row.addButton((b) => {
+              resetButton = b
+              b.setTooltip('Forget what you changed in this structure on this board, and spread its beats afresh')
+              b.buttonEl.addClass('zyx-board-structure-reset')
+              b.onClick(async () => {
+                const c = chosen()
+                if (!c?.saved) return
+                if (await confirmReset(c.label)) {
+                  reset = true
+                  refresh()
+                }
+              })
+            })
+          }
+          refresh()
         }
         new Setting(this.contentEl)
           .addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))

@@ -1,6 +1,6 @@
 # 9. Places
 
-[← Export, phone and AI](08-export-phone-ai.md) · [Tutorial home](HOME.md)
+[← Export, phone and AI](08-export-phone-ai.md) · [Tutorial home](HOME.md) · Next: [Story structure →](10-story-structure.md)
 
 A board says **who** (rows) and **when** (columns). Places add **where**: Aeri's home, the library, Senkor's office. Once cards have a place, you can ask the board what happens there.
 
@@ -79,10 +79,4 @@ The filter works in the calendar view too, and a spreadsheet export follows it w
 
 Each place is a note in the project's `places/` folder, such as `places/senkor-s-office.md`. A card names its place in its own note's Properties, as `places`.
 
-## What next
-
-- Start your own story: **Zyx Plot: Create project…**, or right-click a folder → **New Zyx Plot project here…**.
-- Keep [the tools](tools.md) at hand: every button, menu and command.
-- Found a problem or have an idea? Open an [issue on GitHub](https://github.com/kapilsharma/ZyxPlot/issues).
-
-[← Export, phone and AI](08-export-phone-ai.md) · [Tutorial home](HOME.md)
+[← Export, phone and AI](08-export-phone-ai.md) · [Tutorial home](HOME.md) · Next: [Story structure →](10-story-structure.md)

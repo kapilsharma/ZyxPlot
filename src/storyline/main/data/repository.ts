@@ -7,6 +7,7 @@ import { isEmptyEntityBody, normalizeEntityBody } from '@shared/entityBody'
 import { normalizeCardStatuses } from '@shared/cardStatus'
 import { normalizeProgress } from '@shared/cardProgress'
 import { manuscriptLevel } from '@shared/manuscript'
+import { withStructures } from '@shared/structure'
 import {
   ASSETS_DIR,
   MAX_ASSET_BYTES,
@@ -167,7 +168,11 @@ function normalizeProject(raw: Partial<Project>): Project {
     // Schema 5 (Zyx Plot #86): the trees' tab order. Absent = none listed.
     ...(Array.isArray(raw.views) ? { views: raw.views.filter((v): v is string => typeof v === 'string') } : {}),
     // Zyx Plot #108: additive; absent = families not yet written down from names.
-    ...(raw.familiesFromNames === true ? { familiesFromNames: true } : {})
+    ...(raw.familiesFromNames === true ? { familiesFromNames: true } : {}),
+    // Zyx Plot #139: additive; absent = new boards start with no structure.
+    ...(typeof raw.defaultStructure === 'string' && raw.defaultStructure.trim()
+      ? { defaultStructure: raw.defaultStructure }
+      : {})
   }
 }
 
@@ -601,7 +606,9 @@ function normalizeBoard(raw: Partial<Board> & { id: string; name: string }): Boa
     views: raw.views ?? [],
     rowHeaderWidth: normalizeRowHeaderWidth(raw.rowHeaderWidth),
     // Schema 5 (Zyx Plot #85): left out when no row has a group.
-    ...withRowGroups(raw.rowGroups)
+    ...withRowGroups(raw.rowGroups),
+    // Zyx Plot #139: story structures, left out when the board never used one.
+    ...withStructures(raw)
   }
 }
 

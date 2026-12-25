@@ -62,12 +62,21 @@ export class ProjectLinks {
    */
   async go(root: string, link: DeepLink, leaf: WorkspaceLeaf | null): Promise<void> {
     const p = this.plugin
-    const store = await p.ensureStore(root)
+    // #149: a link to the project or a board opens the project, so it is read
+    // from disk again; one to a card, chapter or character, often followed while
+    // writing, uses the copy in memory.
+    const store = await p.ensureStore(root, { fresh: link.item === null && link.heading === '' })
     const snap = store?.snapshot
     if (!store || !snap) return
     const r = resolveLink(snap.boards, link)
     if (r.missing) new Notice(r.missing, 8000)
     const item = r.item
+    // #148: followed in a tab beside a board of this project, the link uses that board.
+    const beside = leaf ? this.boardBeside(root, leaf) : null
+    if (leaf && beside) {
+      await this.goBeside(root, r, beside, leaf)
+      return
+    }
     const board = r.boardId ? { boardId: r.boardId } : {}
     const show = async (type: string, state: Record<string, unknown>): Promise<WorkspaceLeaf> => {
       if (!leaf) return p.openView(type, root, state)
@@ -83,6 +92,46 @@ export class ProjectLinks {
     if (!item || !r.heading || !r.boardId) return
     if (item.kind === 'card') p.notes.openNote(store, r.boardId, item.noteId, r.heading)
     else p.notes.openEntity(store, r.boardId, item.kind === 'column' ? 'timeline' : item.kind, item.id, r.heading)
+  }
+
+  /** A board tab of the project at `root` other than `leaf`, if one is open (#148). */
+  private boardBeside(root: string, leaf: WorkspaceLeaf): WorkspaceLeaf | null {
+    return (
+      this.plugin.app.workspace
+        .getLeavesOfType(BOARD_VIEW)
+        .find((l) => l !== leaf && l.view instanceof BoardView && l.view.root !== null && normalize(l.view.root) === normalize(root)) ?? null
+    )
+  }
+
+  /**
+   * #148: a link followed in a tab while a board of its project is open in
+   * another: that board shows the item (its board, the item centred and
+   * highlighted) and the link's own tab opens the item's note, so the note is
+   * read where the link was, beside the board. A link to the project or a board
+   * only sends the link's tab back to the note it came from.
+   */
+  private async goBeside(root: string, r: ReturnType<typeof resolveLink>, boardLeaf: WorkspaceLeaf, leaf: WorkspaceLeaf): Promise<void> {
+    const { app } = this.plugin
+    const view = boardLeaf.view as BoardView
+    if (r.boardId) view.selectBoard(r.boardId)
+    const item = r.item
+    const boardId = r.boardId ?? view.activeStore?.board(view.boardId)?.board.id ?? null
+    if (item && boardId) {
+      const path =
+        item.kind === 'card'
+          ? entityPath(root, boardId, 'note', item.noteId)
+          : entityPath(root, boardId, item.kind === 'column' ? 'timeline' : item.kind, item.id)
+      await this.plugin.notes.openIn(leaf, path, r.heading)
+    } else {
+      // Nothing to read: back to the note the link was clicked in, when Obsidian keeps one.
+      const history = (leaf as unknown as { history?: { backHistory?: unknown[]; back?: () => Promise<void> | void } }).history
+      if (history?.back && (history.backHistory?.length ?? 0) > 0) await history.back()
+    }
+    // Keep the board in sight without taking the focus from the note, unless the
+    // two share a tab group: then the note stays in front.
+    if (boardLeaf.parent !== leaf.parent) await app.workspace.revealLeaf(boardLeaf)
+    app.workspace.setActiveLeaf(leaf, { focus: true })
+    if (item && item.kind !== 'character') view.revealItem(item)
   }
 
   /** A link to a `.zyxp` file followed from inside Zyx Plot (a note popup). */

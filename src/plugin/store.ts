@@ -6,6 +6,11 @@ import { io, isEnoent } from '@main/data/io'
 import { join } from '@main/data/paths'
 import { CALENDARS_FILE, parseCalendarsFile, serializeCalendars, type Calendar } from '../core/calendars'
 import { writeFamiliesFromNames } from './familiesFromNames'
+import { classify } from '@main/data/watcher'
+import { stampChanges, stampProject, type Stamps } from './sweep'
+
+/** One entity's change, whatever its type: to tell whether a batch already names it. */
+const changeKey = (c: ProjectChange): string => `${c.kind}\t${c.boardId ?? ''}\t${c.id}`
 
 /**
  * The open project, as the views see it. A vanilla-TS port of the parts of
@@ -32,11 +37,53 @@ export class ProjectStore {
    */
   calendars: Calendar[] = []
 
+  /** #150: every project file's size and modified time when last seen; null when not checking. */
+  private stamps: Stamps | null = null
+
   constructor(
     readonly root: string,
     /** True when the project's schema is newer than this build: never write. */
-    readonly readOnly: boolean
+    readonly readOnly: boolean,
+    /**
+     * #150: after outside changes, check every file for others Obsidian missed.
+     * On for desktop; phones and tablets rely on Reload project from disk.
+     */
+    private readonly checkMissed = false
   ) {}
+
+  /** Note what every project file looks like now (#150). */
+  private async restamp(): Promise<void> {
+    if (!this.checkMissed) return
+    try {
+      this.stamps = await stampProject(this.root)
+    } catch (err) {
+      this.stamps = null
+      console.warn('[zyx-plot] could not check the project files (ignored):', err)
+    }
+  }
+
+  /**
+   * The changes Obsidian didn't report (#150): files whose size or modified time
+   * differ from when last seen, as changes `batch` doesn't already name. A
+   * changed calendars.json is read again here, as its own vault event would.
+   */
+  private async missedChanges(batch: ProjectChange[]): Promise<ProjectChange[]> {
+    if (!this.checkMissed || !this.stamps) return []
+    const before = this.stamps
+    await this.restamp()
+    if (!this.stamps) return []
+    const named = new Set(batch.map(changeKey))
+    const out: ProjectChange[] = []
+    for (const { rel, type } of stampChanges(before, this.stamps)) {
+      if (rel === CALENDARS_FILE) {
+        void this.loadCalendars()
+        continue
+      }
+      const change = classify(rel, type)
+      if (change && !named.has(changeKey(change))) out.push(change)
+    }
+    return out
+  }
 
   get snapshot(): ProjectSnapshot | null {
     return this.held?.snapshot ?? null
@@ -53,6 +100,19 @@ export class ProjectStore {
     await this.receive(await api.openProject(this.root))
     // #108, once per project: families that came from names are written down.
     if (!this.readOnly && (await writeFamiliesFromNames(this.root)) > 0) await this.receive(await api.openProject(this.root))
+    await this.restamp()
+  }
+
+  /**
+   * #149: read the whole project from disk again, and its calendars: for when
+   * files changed outside Obsidian and its file watcher missed some, so no
+   * vault event came. Returns what is wrong with `calendars.json`, as
+   * {@link loadCalendars} does.
+   */
+  async reload(): Promise<string | null> {
+    await this.receive(await api.reloadProject(this.root))
+    await this.restamp()
+    return this.loadCalendars()
   }
 
   /**
@@ -142,18 +202,25 @@ export class ProjectStore {
     if (this.timer !== null) window.clearTimeout(this.timer)
     this.timer = window.setTimeout(() => {
       this.timer = null
-      const batch = this.pending
+      const reported = this.pending
       this.pending = []
+      void this.reloadBatch(reported)
+    }, 150)
+  }
+
+  /** Reload what a batch of outside changes touched, plus what Obsidian missed of it (#150). */
+  private async reloadBatch(reported: ProjectChange[]): Promise<void> {
+    const warn = (e: unknown): void => console.warn('[zyx-plot] live reload failed (ignored):', e)
+    try {
+      const batch = [...reported, ...(await this.missedChanges(reported))]
       const snap = this.snapshot
       if (!snap) return
-      const warn = (e: unknown): void => console.warn('[zyx-plot] live reload failed (ignored):', e)
       const plan = planReload(snap, batch)
-      if (plan.mode === 'full') {
-        api.reloadProject(this.root).then((r) => this.receive(r)).catch(warn)
-      } else if (plan.changes.length > 0) {
-        api.reloadChanges(this.root, plan.changes).then((r) => this.receive(r)).catch(warn)
-      }
-    }, 150)
+      if (plan.mode === 'full') await this.receive(await api.reloadProject(this.root))
+      else if (plan.changes.length > 0) await this.receive(await api.reloadChanges(this.root, plan.changes))
+    } catch (e) {
+      warn(e)
+    }
   }
 
   dispose(): void {
