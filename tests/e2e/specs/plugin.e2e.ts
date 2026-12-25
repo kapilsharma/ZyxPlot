@@ -29,6 +29,8 @@ describe('Zyx Plot loads', function () {
       'create-example-project',
       'create-link-file',
       'copy-project-link',
+      // #149
+      'reload-project',
       'project-settings',
       'convert-date',
       'open-tutorial',

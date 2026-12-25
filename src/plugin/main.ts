@@ -1,4 +1,4 @@
-import { MarkdownView, Notice, Plugin, TAbstractFile, TFile, TFolder, normalizePath, parseYaml, stringifyYaml, type WorkspaceLeaf } from 'obsidian'
+import { MarkdownView, Notice, Platform, Plugin, TAbstractFile, TFile, TFolder, normalizePath, parseYaml, stringifyYaml, type WorkspaceLeaf } from 'obsidian'
 import type { ChangeType } from '@shared/changes'
 import { setIo } from '@main/data/io'
 import { setYaml } from '@main/data/frontmatter'
@@ -203,7 +203,8 @@ export default class ZyxPlotPlugin extends Plugin {
           if (report && report.renames.length > 0) new UpgradeReportModal(this.app, root, report).open()
           else new Notice(`Upgraded "${rootLabel(root)}" to the Zyx Plot 2 format.`)
         }
-        const store = new ProjectStore(root, version > SCHEMA_VERSION)
+        // #150: on desktop, outside changes are a cue to look for ones Obsidian missed.
+        const store = new ProjectStore(root, version > SCHEMA_VERSION, !Platform.isMobile)
         await store.open()
         this.calendarNotice(await store.loadCalendars())
         this.store?.dispose()

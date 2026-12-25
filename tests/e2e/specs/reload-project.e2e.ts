@@ -56,6 +56,37 @@ describe('Reload project from disk', function () {
     await browser.waitUntil(async () => (await label()) === 'Missed 2', { timeoutMsg: 'reopening did not reread the file' })
   })
 
+  // #150: Obsidian reports only some files of a burst; the one it reports is the cue to find the rest.
+  it('a burst Obsidian reports only in part is found in full, with no command', async function () {
+    const dir = join(file, '..')
+    // Not the first file: the steps above marked it as Zyx Plot's own write, which is
+    // skipped for OWN_WRITE_MS, so even its report would be ignored.
+    const names = readdirSync(dir).filter((f) => f.endsWith('.md')).sort().slice(1, 21)
+    // Every file but the first goes unreported, as if Obsidian missed it.
+    await browser.executeObsidian(
+      ({ plugins }, paths) => {
+        for (const p of paths) (plugins.zyxPlot as unknown as { noteOwnWrite(p: string): void }).noteOwnWrite(p)
+      },
+      names.slice(1).map((n) => `${PROJECT}/boards/dracula/timeline/${n}`)
+    )
+    names.forEach((n, i) => {
+      const path = join(dir, n)
+      writeFileSync(path, readFileSync(path, 'utf8').replace(/^label: .*$/m, `label: 'Burst ${i + 1}'`))
+    })
+    const labels = (): Promise<string[]> =>
+      browser.executeObsidian(
+        ({ plugins }, ids) => {
+          const tl = plugins.zyxPlot.store?.snapshot?.boards.find((b) => b.board.id === 'dracula')?.timeline ?? []
+          return ids.map((id) => tl.find((u) => u.id === id)?.label ?? '')
+        },
+        names.map((n) => n.replace(/\.md$/, ''))
+      )
+    await browser.waitUntil(async () => (await labels()).every((l, i) => l === `Burst ${i + 1}`), {
+      timeout: 5000,
+      timeoutMsg: 'the files Obsidian did not report were not found'
+    })
+  })
+
   it('logs no errors', async function () {
     expect(await zyxErrors()).toEqual([])
   })
