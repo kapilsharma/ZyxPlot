@@ -56,6 +56,17 @@ export class ProjectStore {
   }
 
   /**
+   * #149: read the whole project from disk again, and its calendars: for when
+   * files changed outside Obsidian and its file watcher missed some, so no
+   * vault event came. Returns what is wrong with `calendars.json`, as
+   * {@link loadCalendars} does.
+   */
+  async reload(): Promise<string | null> {
+    await this.receive(await api.reloadProject(this.root))
+    return this.loadCalendars()
+  }
+
+  /**
    * (Re)read `calendars.json`. Returns what is wrong with it, or null. A missing
    * file is fine (Gregorian only); a broken one also falls back to Gregorian,
    * and the caller tells the author why. The project opens either way.

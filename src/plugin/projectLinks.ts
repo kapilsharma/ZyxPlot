@@ -62,7 +62,10 @@ export class ProjectLinks {
    */
   async go(root: string, link: DeepLink, leaf: WorkspaceLeaf | null): Promise<void> {
     const p = this.plugin
-    const store = await p.ensureStore(root)
+    // #149: a link to the project or a board opens the project, so it is read
+    // from disk again; one to a card, chapter or character, often followed while
+    // writing, uses the copy in memory.
+    const store = await p.ensureStore(root, { fresh: link.item === null && link.heading === '' })
     const snap = store?.snapshot
     if (!store || !snap) return
     const r = resolveLink(snap.boards, link)

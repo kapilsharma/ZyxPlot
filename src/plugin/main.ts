@@ -172,11 +172,24 @@ export default class ZyxPlotPlugin extends Plugin {
   /**
    * The store for `root`, opening the project if it isn't the open one. A
    * project newer than this build opens read-only (guiding decision 1).
+   *
+   * `fresh` (#149): when the author opens the project (its link file, Open
+   * project, the folder menu), an already open one is read from disk again, as
+   * a first open would be. Views and in-project navigation leave it out and get
+   * the copy in memory, kept current by vault events.
    */
-  async ensureStore(root: string): Promise<ProjectStore | null> {
-    if (this.store && normalize(this.store.root) === normalize(root)) return this.store
+  async ensureStore(root: string, { fresh = false }: { fresh?: boolean } = {}): Promise<ProjectStore | null> {
+    const held = async (): Promise<ProjectStore | null> => {
+      const store = this.store
+      if (!store || normalize(store.root) !== normalize(root)) return null
+      if (fresh) this.calendarNotice(await store.reload())
+      return store
+    }
+    const open = await held()
+    if (open) return open
     if (this.opening) await this.opening.catch(() => null)
-    if (this.store && normalize(this.store.root) === normalize(root)) return this.store
+    const opened = await held()
+    if (opened) return opened
     this.opening = (async () => {
       try {
         if (!(await isProject(root))) throw new Error(`"${rootLabel(root)}" is not a Zyx Plot project (no project.json).`)
@@ -329,9 +342,9 @@ export default class ZyxPlotPlugin extends Plugin {
     }
   }
 
-  /** Open a project on its board view. */
+  /** Open a project on its board view, because the author asked to: an open one is read from disk again (#149). */
   async open(root: string): Promise<void> {
-    const store = await this.ensureStore(root)
+    const store = await this.ensureStore(root, { fresh: true })
     if (!store) return
     await this.openView(BOARD_VIEW, root)
   }
@@ -438,6 +451,25 @@ export default class ZyxPlotPlugin extends Plugin {
       callback: withProject((root) => void this.links.ensure(root, true))
     })
     this.addCommand({ id: 'copy-project-link', name: 'Copy link to the open project', callback: withProject((root) => void this.links.copyUri(root)) })
+    // #149: when files changed outside Obsidian and its file watcher missed some.
+    this.addCommand({
+      id: 'reload-project',
+      name: 'Reload project from disk',
+      callback: () => {
+        const store = this.store
+        if (!store) {
+          new Notice('Open a Zyx Plot project first.')
+          return
+        }
+        void store
+          .reload()
+          .then((problem) => {
+            this.calendarNotice(problem)
+            new Notice(`Reloaded "${rootLabel(store.root)}" from disk.`)
+          })
+          .catch((err: unknown) => this.fail(`Could not reload "${rootLabel(store.root)}"`, err))
+      }
+    })
     this.addCommand({ id: 'show-board', name: 'Show board', callback: withProject((root) => void this.openView(BOARD_VIEW, root)) })
     this.addCommand({ id: 'show-characters', name: 'Show rows (characters)', callback: withProject((root) => void this.openView(CHARACTERS_VIEW, root)) })
     this.addCommand({ id: 'show-places', name: 'Show places', callback: withProject((root) => void this.openView(PLACES_VIEW, root)) })

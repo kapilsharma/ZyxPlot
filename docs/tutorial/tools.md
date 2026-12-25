@@ -98,6 +98,7 @@ Run them from the command palette (**Ctrl+P**, or **Cmd+P** on a Mac). Each star
 | Create example project… | Write the example, Zyx Stories, into a folder you choose |
 | Create link file for the open project | Make the `.zyxp` file beside the project folder |
 | Copy link to the open project | Copy an `obsidian://` link to it |
+| Reload project from disk | Read the open project's files again, when some were changed outside Obsidian and the board didn't follow. Opening the project again does the same |
 | Show board / Show rows (characters) / Show timeline (columns) / Show family tree / Show places | Open that view |
 | Switch how board notes open (new tab, popup, side tab) | Change **Note opened from a board** without opening Settings |
 | Project settings… | Open the project's settings |
