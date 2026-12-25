@@ -343,6 +343,17 @@ export class BoardGrid {
   private gapOf(lineIndex: number): number {
     return this.isBand(lineIndex) ? BAND_GAP : STACK_GAP
   }
+  /**
+   * How far a stacked card or bar sits from the start of its line (#66): its
+   * level, moved down by half the levels its cluster leaves empty, so a cluster
+   * shallower than the line sits in the middle rather than at the top (#154).
+   */
+  private stackOffset(lineIndex: number, item: { stackIndex: number; clusterDepth?: number }): number {
+    const depth = this.layout!.stackDepth.get(lineIndex) ?? 1
+    const gap = this.gapOf(lineIndex)
+    const centre = (depth - (item.clusterDepth ?? 1)) / 2
+    return gap + (item.stackIndex + centre) * (this.slotHOf(lineIndex) + gap)
+  }
   /** Whether a line grows to fit: an expanded card or name. Thin band lines never do (#71). */
   private lineGrows(line: RowLine, expandedLines: Set<number>): boolean {
     const id = lineRowId(line)
@@ -1320,8 +1331,7 @@ export class BoardGrid {
       if (bar.endFrac < 1) style.marginRight = `${(1 - bar.endFrac) * size(bar.endSlot)}px`
       if (depth > 1) {
         style.alignSelf = 'start'
-        const gap = this.gapOf(lineIndex)
-        style.marginTop = `${gap + bar.stackIndex * (slotH + gap)}px`
+        style.marginTop = `${this.stackOffset(lineIndex, bar)}px`
       }
       const tip = kind === 'acts' ? actTip(layout.structure, bar.id) : beatTip(bar)
       const node = el(
@@ -1507,8 +1517,7 @@ export class BoardGrid {
     }
     if (lineDepth > 1) {
       style.alignSelf = 'start'
-      const gap = this.gapOf(pc.lineIndex)
-      style.marginTop = `${gap + pc.stackIndex * (slotH + gap)}px`
+      style.marginTop = `${this.stackOffset(pc.lineIndex, pc)}px`
     }
 
     const node = el('div', {
@@ -1625,9 +1634,7 @@ export class BoardGrid {
       const top = this.lineTops[pc.lineIndex]
       const depth = stackDepth.get(pc.lineIndex) ?? 1
       if (depth === 1) return (top + this.lineTops[pc.lineIndex + 1]) / 2
-      const h = this.slotHOf(pc.lineIndex)
-      const gap = this.gapOf(pc.lineIndex)
-      return top + gap + pc.stackIndex * (h + gap) + h / 2
+      return top + this.stackOffset(pc.lineIndex, pc) + this.slotHOf(pc.lineIndex) / 2
     }
     const xy = (t: number, l: number): string => (swapped ? `${l},${t}` : `${t},${l}`)
     const svg = this.doc.createElementNS(NS, 'svg')
