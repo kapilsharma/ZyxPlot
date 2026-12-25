@@ -156,6 +156,65 @@ export function beatRange(beat: StructureBeat, positions: Map<string, number>): 
   return { from: a + start, to: b + end }
 }
 
+/**
+ * A beat after columns are deleted (Zyx Plot #144). Beats are a guide and never
+ * go with a column, unlike a card whose first or last column is deleted:
+ *
+ * - its first or last column gone: that end moves inward, to the next column of
+ *   its span still there, and loses its inset;
+ * - every column of its span gone: it moves to the next column after it (the
+ *   one before it at the end of the book), whole; with none left, it is unplaced;
+ * - anything else, a middle column included, needs nothing: the span shrinks.
+ *
+ * `order` is the board's full column order *before* the delete. A beat on a
+ * column `order` doesn't know (removed outside Zyx Plot) is left as it is.
+ */
+export function beatAfterDelete(beat: StructureBeat, gone: ReadonlySet<string>, order: readonly string[]): StructureBeat {
+  if (!isPlaced(beat) || (!gone.has(beat.colStart) && !gone.has(beat.colEnd))) return beat
+  const a = order.indexOf(beat.colStart)
+  const b = order.indexOf(beat.colEnd)
+  if (a < 0 || b < 0) return beat
+  const { colStart: _s, colEnd: _e, startAt, endAt, ...rest } = beat
+  const [lo, hi] = a <= b ? [a, b] : [b, a]
+  // Insets belong to an end only while it stays where it was, and only the right way round.
+  const forward = a <= b
+  const left = order.slice(lo, hi + 1).filter((id) => !gone.has(id))
+  if (left.length > 0) {
+    const colStart = left[0]
+    const colEnd = left[left.length - 1]
+    return {
+      ...rest,
+      colStart,
+      colEnd,
+      ...(forward && startAt !== undefined && colStart === beat.colStart ? { startAt } : {}),
+      ...(forward && endAt !== undefined && colEnd === beat.colEnd ? { endAt } : {})
+    }
+  }
+  const next = order.slice(hi + 1).find((id) => !gone.has(id)) ?? [...order.slice(0, lo)].reverse().find((id) => !gone.has(id))
+  return next === undefined ? rest : { ...rest, colStart: next, colEnd: next }
+}
+
+/**
+ * Every saved structure of a board after columns are deleted (Zyx Plot #144),
+ * shown or not, so switching back later finds no broken beats. Unchanged
+ * (the same array) when no beat sat on a deleted column.
+ */
+export function structuresAfterDelete(
+  structures: BoardStructure[] | undefined,
+  gone: ReadonlySet<string>,
+  order: readonly string[]
+): BoardStructure[] | undefined {
+  if (!structures || gone.size === 0) return structures
+  let changed = false
+  const next = structures.map((s) => {
+    const beats = s.beats.map((b) => beatAfterDelete(b, gone, order))
+    if (beats.every((b, i) => b === s.beats[i])) return s
+    changed = true
+    return { ...s, beats }
+  })
+  return changed ? next : structures
+}
+
 /** An act as drawn: the span of its placed beats. */
 export interface ActSpan {
   act: StructureAct
