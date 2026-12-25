@@ -5,6 +5,21 @@ import { ensureBoardDirs, readBoard, writeBoard } from '@main/data/repository'
 import type { Board } from '@shared/types'
 import { describe, expect, it } from 'vitest'
 import { BOARD_TAB_HINT, boardTabTitle } from '../../src/plugin/board/boardTab'
+import { asBoardTabs, loadSettings, switchBoardTabs } from '../../src/plugin/settings'
+
+describe('Board tabs setting (#155)', () => {
+  it('is "full names, scroll" by default, and reads anything unknown as that', () => {
+    expect(loadSettings(undefined).boardTabs).toBe('scroll')
+    expect(loadSettings({ boardTabs: 'shrink' }).boardTabs).toBe('shrink')
+    expect(loadSettings({ boardTabs: 'wrap' }).boardTabs).toBe('scroll')
+    expect(asBoardTabs(undefined)).toBe('scroll')
+  })
+
+  it('the command switches between the two, saying which is on', () => {
+    expect(switchBoardTabs('scroll')).toEqual({ next: 'shrink', notice: 'Board tabs now shrink to fit; long names are cut off.' })
+    expect(switchBoardTabs('shrink')).toEqual({ next: 'scroll', notice: 'Board tabs now show full names and scroll.' })
+  })
+})
 
 describe('boardTabTitle (#34)', () => {
   it('is only the hint when the board has no description', () => {
@@ -23,6 +38,14 @@ describe('boardTabTitle (#34)', () => {
 
   it('tells how to edit the name and description', () => {
     expect(BOARD_TAB_HINT).toMatch(/double-click or right-click to edit name and description/)
+  })
+
+  // #155: a tab shows its name on one line, cut off when long; the tooltip shows it whole.
+  it('starts with the board’s full name', () => {
+    expect(boardTabTitle({ name: ' Pace and tension ' })).toBe(`Pace and tension\n${BOARD_TAB_HINT}`)
+    expect(boardTabTitle({ name: 'Book one', description: 'Second draft', progress: 40 })).toBe(
+      `Book one\n${BOARD_TAB_HINT}\n---\nSecond draft\n40% complete`
+    )
   })
 })
 

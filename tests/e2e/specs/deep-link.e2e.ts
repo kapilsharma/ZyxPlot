@@ -142,6 +142,7 @@ describe('Copy path', function () {
     })
   })
 
+  // What was copied; nothing yet comes back from the page as null, not undefined (#156), so wait for a string.
   const copied = (): Promise<string | undefined> => browser.execute(() => (window as unknown as { __copied?: string }).__copied)
 
   const CARD = 'A night too late'
@@ -161,7 +162,7 @@ describe('Copy path', function () {
     )
     await browser.$('.workspace-leaf.mod-active .board-card.zyx-link-target').waitForExist()
     await menuPick('.board-card', CARD, 'Copy path')
-    await browser.waitUntil(async () => (await copied()) !== undefined, { timeoutMsg: 'nothing was copied' })
+    await browser.waitUntil(async () => typeof (await copied()) === 'string', { timeoutMsg: 'nothing was copied' })
     expect(await copied()).toBe('[[Dracula.zyxp#Dracula#card:A night too late|A night too late]]')
     expect(await browser.executeObsidian(({ app }) => !!app.vault.getFileByPath('Dracula.zyxp'))).toBe(true)
     await noticeShowing('Copied a link to "A night too late"')
@@ -181,13 +182,13 @@ describe('Copy path', function () {
     await input.waitForDisplayed()
     await input.setValue('after')
     await browser.keys('Enter')
-    await browser.waitUntil(async () => (await copied()) !== undefined, { timeoutMsg: 'nothing was copied' })
+    await browser.waitUntil(async () => typeof (await copied()) === 'string', { timeoutMsg: 'nothing was copied' })
     expect(await copied()).toBe('[[Dracula.zyxp#Dracula#card:A night too late#Aftermath|Aftermath]]')
   })
 
   it('copies a web link', async function () {
     await menuPick('.board-card', CARD, 'Copy web link')
-    await browser.waitUntil(async () => (await copied()) !== undefined, { timeoutMsg: 'nothing was copied' })
+    await browser.waitUntil(async () => typeof (await copied()) === 'string', { timeoutMsg: 'nothing was copied' })
     const vault = await browser.executeObsidian(({ app }) => app.vault.getName())
     expect(await copied()).toBe(
       `obsidian://zyxplot?vault=${encodeURIComponent(vault)}&project=Dracula&board=Dracula&item=card%3AA%20night%20too%20late`
@@ -196,7 +197,7 @@ describe('Copy path', function () {
 
   it('copies a link to a character from its row header', async function () {
     await menuPick('.row-head[data-rowid="abraham-van-helsing"]', '', 'Copy path')
-    await browser.waitUntil(async () => (await copied()) !== undefined, { timeoutMsg: 'nothing was copied' })
+    await browser.waitUntil(async () => typeof (await copied()) === 'string', { timeoutMsg: 'nothing was copied' })
     expect(await copied()).toBe('[[Dracula.zyxp#Dracula#character:Abraham Van Helsing|Abraham Van Helsing]]')
   })
 

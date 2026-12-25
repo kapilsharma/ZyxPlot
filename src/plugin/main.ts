@@ -19,7 +19,7 @@ import { SCHEMA_VERSION } from '@shared/types'
 import { createVaultIo } from './vaultIo'
 import { FolderPickerModal, ProjectPickerModal, TextPromptModal, childPath, findProjectRoots, rootLabel } from './projects'
 import { ProjectStore } from './store'
-import { ZyxSettingTab, loadSettings, needsTabSwitch, switchNoteView, type ZyxSettings } from './settings'
+import { ZyxSettingTab, loadSettings, needsTabSwitch, switchBoardTabs, switchNoteView, type ZyxSettings } from './settings'
 import { NoteOpener } from './notes'
 import { Forms } from './forms'
 import { BOARD_VIEW, BoardView } from './board/boardView'
@@ -486,6 +486,17 @@ export default class ZyxPlotPlugin extends Plugin {
       callback: () => {
         const { next, notice } = switchNoteView(this.prefs.boardNoteView)
         this.prefs.boardNoteView = next
+        void this.saveSettings()
+        new Notice(notice)
+      }
+    })
+    // #155: full board names that scroll, or tabs that shrink, without going to Settings.
+    this.addCommand({
+      id: 'switch-board-tabs',
+      name: 'Switch board tabs (full names that scroll, or shrink to fit)',
+      callback: () => {
+        const { next, notice } = switchBoardTabs(this.prefs.boardTabs)
+        this.prefs.boardTabs = next
         void this.saveSettings()
         new Notice(notice)
       }

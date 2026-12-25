@@ -82,6 +82,13 @@ export class BoardView extends ItemView {
   private calendar: CalendarBoard | null = null
   private headerEl!: HTMLElement
   private mainEl!: HTMLElement
+  /**
+   * #155: where the board tabs were scrolled to, so a redraw keeps it, and the
+   * board they were last drawn for, so a newly chosen board's tab is scrolled
+   * into view.
+   */
+  private tabsScroll = 0
+  private tabsBoard: string | null = null
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -579,7 +586,9 @@ export class BoardView extends ItemView {
 
   private renderTabs(store: ProjectStore): void {
     const snap = store.snapshot!
-    const tabs = this.headerEl.createDiv({ cls: 'board-tabs' })
+    // #155: full names on a row that scrolls, or tabs that shrink (Settings → Board tabs).
+    const scroll = this.plugin.prefs.boardTabs !== 'shrink'
+    const tabs = this.headerEl.createDiv({ cls: ['board-tabs', scroll ? 'tabs-scroll' : 'tabs-shrink'] })
     // A board's % complete (#63) is coloured like a card's.
     const prefs = this.plugin.prefs
     tabs.setCssProps({ '--progress-0': prefs.progressColorStart, '--progress-100': prefs.progressColorEnd, '--progress-h': `${prefs.progressBarHeight ?? 3}px` })
@@ -587,7 +596,6 @@ export class BoardView extends ItemView {
     for (const { board: b } of snap.boards) {
       const tab = el('div', {
         cls: ['board-tab', b.id === this.boardId && 'active'],
-        text: b.name,
         attr: { draggable: store.readOnly ? undefined : 'true' },
         title: boardTabTitle(b),
         on: {
@@ -630,7 +638,11 @@ export class BoardView extends ItemView {
             if (next.some((id, i) => id !== ids[i])) void store.mutate((root) => api.reorderBoards(root, next))
           }
         }
-      })
+      }, [
+        // #155: the name in a span of its own, so a long one is cut off with …
+        // and the % complete after it stays whole.
+        el('span', { cls: 'board-tab-name', text: b.name })
+      ])
       // How far along the board is (#63): a thin bar along the tab, and the number.
       if (b.progress !== undefined) {
         tab.addClass('has-progress')
@@ -640,6 +652,41 @@ export class BoardView extends ItemView {
       tabs.append(tab)
     }
     tabs.append(el('button', { cls: 'board-tab add', text: '+', title: 'New board', on: { click: () => void this.addBoard() } }))
+    if (scroll) this.scrollableTabs(tabs)
+  }
+
+  /**
+   * #155: a row of board tabs that scrolls sideways. The mouse wheel scrolls it
+   * (only while it has somewhere to go, so the page still scrolls otherwise);
+   * a redraw keeps where it was; a newly chosen board's tab is brought into view.
+   */
+  private scrollableTabs(tabs: HTMLElement): void {
+    tabs.addEventListener(
+      'wheel',
+      (e) => {
+        const delta = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX
+        const max = tabs.scrollWidth - tabs.clientWidth
+        if (max <= 0 || (delta < 0 && tabs.scrollLeft <= 0) || (delta > 0 && tabs.scrollLeft >= max)) return
+        e.preventDefault()
+        tabs.scrollLeft += delta
+      },
+      { passive: false }
+    )
+    tabs.addEventListener('scroll', () => (this.tabsScroll = tabs.scrollLeft))
+    // Once the tabs are laid out: back to where they were, then the chosen board's tab in view.
+    window.requestAnimationFrame(() => {
+      tabs.scrollLeft = this.tabsScroll
+      const active = tabs.querySelector<HTMLElement>('.board-tab.active')
+      if (active && this.tabsBoard !== this.boardId) {
+        // Where the tab sits within the whole row, scrolled or not.
+        const left = active.getBoundingClientRect().left - tabs.getBoundingClientRect().left + tabs.scrollLeft
+        const right = left + active.offsetWidth
+        if (left < tabs.scrollLeft) tabs.scrollLeft = left
+        else if (right > tabs.scrollLeft + tabs.clientWidth) tabs.scrollLeft = right - tabs.clientWidth
+      }
+      this.tabsBoard = this.boardId
+      this.tabsScroll = tabs.scrollLeft
+    })
   }
 
   private renderToolbar(store: ProjectStore): void {
