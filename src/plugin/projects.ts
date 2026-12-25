@@ -69,15 +69,25 @@ export class FolderPickerModal extends FuzzySuggestModal<TFolder> {
 }
 
 /** Ask for a single line of text. */
+/** An optional dropdown under the text, such as the new project's story structure (#143). */
+export interface PromptChoice {
+  label: string
+  desc?: string
+  options: { value: string; label: string }[]
+  value: string
+}
+
 export class TextPromptModal extends Modal {
   private value: string
+  private choice: string
   constructor(
     app: App,
-    private readonly opts: { title: string; label: string; value?: string; cta: string },
-    private readonly onSubmit: (value: string) => void
+    private readonly opts: { title: string; label: string; value?: string; cta: string; choice?: PromptChoice },
+    private readonly onSubmit: (value: string, choice: string) => void
   ) {
     super(app)
     this.value = opts.value ?? ''
+    this.choice = opts.choice?.value ?? ''
   }
   override onOpen(): void {
     this.setTitle(this.opts.title)
@@ -85,7 +95,7 @@ export class TextPromptModal extends Modal {
       const v = this.value.trim()
       if (!v) return
       this.close()
-      this.onSubmit(v)
+      this.onSubmit(v, this.choice)
     }
     new Setting(this.contentEl).setName(this.opts.label).addText((t) => {
       t.setValue(this.value).onChange((v) => (this.value = v))
@@ -97,6 +107,16 @@ export class TextPromptModal extends Modal {
       })
       window.setTimeout(() => t.inputEl.focus(), 0)
     })
+    const c = this.opts.choice
+    if (c) {
+      const row = new Setting(this.contentEl).setName(c.label)
+      if (c.desc) row.setDesc(c.desc)
+      row.addDropdown((d) => {
+        d.selectEl.addClass('zyx-prompt-choice')
+        for (const o of c.options) d.addOption(o.value, o.label)
+        d.setValue(this.choice).onChange((v) => (this.choice = v))
+      })
+    }
     new Setting(this.contentEl).addButton((b) => b.setButtonText(this.opts.cta).setCta().onClick(submit))
   }
   override onClose(): void {

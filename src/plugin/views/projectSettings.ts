@@ -9,6 +9,7 @@ import { NOTE_VIEW_DESC, NOTE_VIEW_OPTIONS, asNoteView } from '../settings'
 import { calendarProblems, serializeCalendars, type Calendar } from '../../core/calendars'
 import { boardsOnProjectLevel, cardsHiddenByLevel, hiddenCardsMessage } from '../../core/manuscriptLevelChange'
 import { confirmAction } from '../ui/prompt'
+import { structureChoices } from '../../core/structures'
 
 /**
  * The Project section of StoryLine's Settings: name, column levels, the
@@ -109,6 +110,19 @@ export class ProjectSettingsModal extends Modal {
         }
         if (meta.manuscriptLevel !== null && meta.manuscriptLevel >= levels.length) d.addOption(String(meta.manuscriptLevel), `Level ${meta.manuscriptLevel + 1}`)
         d.setValue(meta.manuscriptLevel === null ? '' : String(meta.manuscriptLevel)).onChange((v) => set('manuscriptLevel', v === '' ? null : Number(v)))
+      })
+
+    new Setting(contentEl)
+      .setName('Story structure for new boards')
+      .setDesc('The guide a new board starts with: Hero’s Journey, Save the Cat, or none. Each board can change its own: right-click its tab → Edit board….')
+      .addDropdown((d) => {
+        d.selectEl.addClass('zyx-default-structure')
+        const choices = structureChoices(null)
+        for (const c of choices) d.addOption(c.value, c.label)
+        // One this version doesn't know (written by hand, or by a later version) stays selectable.
+        const now = meta.defaultStructure ?? ''
+        if (!choices.some((c) => c.value === now)) d.addOption(now, now)
+        d.setValue(now).onChange((v) => set('defaultStructure', v === '' ? null : v))
       })
 
     new Setting(contentEl)

@@ -73,7 +73,8 @@ describe('readMeta / applyMeta', () => {
       rowLabel: 'Character',
       kind: 'story',
       cardStatuses: DEFAULT_CARD_STATUSES,
-      manuscriptLevel: null
+      manuscriptLevel: null,
+      defaultStructure: null
     })
   })
 
@@ -94,7 +95,8 @@ describe('readMeta / applyMeta', () => {
       rowLabel: 'Phase',
       kind: 'general',
       cardStatuses: DEFAULT_CARD_STATUSES,
-      manuscriptLevel: null
+      manuscriptLevel: null,
+      defaultStructure: null
     })
     expect(after.rowLabel).toBe('Phase')
     expect(after.kind).toBe('general')

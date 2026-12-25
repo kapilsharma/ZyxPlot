@@ -5,7 +5,8 @@ import { setYaml } from '@main/data/frontmatter'
 import { createProject } from '@main/projectService'
 import { migrateIfNeeded } from '@main/data/migrate'
 import { askUpgrade, UpgradeReportModal } from './upgrade'
-import { isProject } from '@main/data/repository'
+import { isProject, readBoard, readProject, writeBoard, writeProject } from '@main/data/repository'
+import { structureChoices, withStructureChosen } from '../core/structures'
 import { classify, hidden } from '@main/data/watcher'
 import { basename, dirname, normalize } from '@main/data/paths'
 import { setDocumentSink } from '@main/electronShim'
@@ -247,12 +248,34 @@ export default class ZyxPlotPlugin extends Plugin {
     const parentPath = parent.isRoot() ? '' : parent.path
     new TextPromptModal(
       this.app,
-      { title: 'New Zyx Plot project', label: 'Project name (becomes its folder)', cta: 'Create' },
-      (name) => void this.create(childPath(parentPath, name))
+      {
+        title: 'New Zyx Plot project',
+        label: 'Project name (becomes its folder)',
+        cta: 'Create',
+        // #143: the first board's structure, and the one new boards start with.
+        choice: {
+          label: 'Story structure',
+          desc: 'A guide to where each beat of the story falls, drawn above the board. New boards start with it; each board can change it.',
+          options: structureChoices(null).map((c) => ({ value: c.value, label: c.label })),
+          value: ''
+        }
+      },
+      (name, structure) => void this.create(childPath(parentPath, name), structure || null)
     ).open()
   }
 
-  async create(root: string): Promise<void> {
+  /** #143: the new project's first board shows `structure`, which becomes the project's default for new boards. */
+  private async applyStructure(root: string, structure: string): Promise<void> {
+    const { value: project } = await readProject(root)
+    await writeProject(root, { ...project, defaultStructure: structure })
+    for (const id of project.boards) {
+      const { value: board } = await readBoard(root, id)
+      // A new board has no columns yet: its beats wait for Spread beats.
+      await writeBoard(root, withStructureChosen(board, structure, []))
+    }
+  }
+
+  async create(root: string, structure: string | null = null): Promise<void> {
     try {
       if (await isProject(root)) {
         await this.foreign.refresh()
@@ -264,6 +287,7 @@ export default class ZyxPlotPlugin extends Plugin {
         return
       }
       await createProject(root)
+      if (structure) await this.applyStructure(root, structure)
       // Beside the folder, outside the project (#28).
       await this.links.ensure(root, false)
       new Notice(`Created Zyx Plot project "${rootLabel(root)}".`)

@@ -19,10 +19,12 @@ import {
   colGroupLevels,
   columnLevelItems,
   nonMembers,
+  orderedColumnIds,
   rowGroupNames,
   withAllRowGroups,
   withColumnsAtLevel
 } from '@renderer/components/board/grid-utils'
+import { defaultStructureOf, structureChoices, withStructureChosen, withStructureReset } from '../../core/structures'
 import { api } from '../../storyline/preload'
 import type ZyxPlotPlugin from '../main'
 import type { ProjectStore } from '../store'
@@ -780,11 +782,20 @@ export class BoardView extends ItemView {
   }
 
   async addBoard(): Promise<void> {
-    const got = await askBoard(this.app, { title: 'New board', cta: 'Create' })
+    // #143: a new board starts with the project's default structure, which can be changed here.
+    const got = await askBoard(this.app, {
+      title: 'New board',
+      cta: 'Create',
+      structure: { choices: structureChoices(null), value: defaultStructureOf(this.store?.snapshot?.project) }
+    })
     if (got) {
       const before = new Set(this.store?.snapshot?.boards.map((b) => b.board.id))
       await this.store?.mutate((root) => api.createBoard(root, got.name, got.description))
       const created = this.store?.snapshot?.boards.find((b) => !before.has(b.board.id))
+      if (created && got.structure) {
+        const next = withStructureChosen(created.board, got.structure, orderedColumnIds(created.timeline, created.colGroups))
+        await this.store?.mutate((root) => api.saveBoard(root, next))
+      }
       if (created) this.selectBoard(created.board.id)
     }
   }
@@ -804,17 +815,37 @@ export class BoardView extends ItemView {
         choices: manuscriptLevelChoices(timelineLevelLabels(project), own),
         projectLabel: projectLevel === null ? null : levelLabel(project, projectLevel),
         value: own
+      },
+      // #143: switching keeps every structure's changes; Reset forgets one's.
+      structure: {
+        choices: structureChoices(b),
+        value: shownStructure(b)?.id ?? null,
+        confirmReset: (name) =>
+          confirmAction(this.app, {
+            title: `Reset ${name}?`,
+            message: `Forget what you changed in ${name} on this board (beats moved, renamed or removed, and hints) and spread its beats afresh. Other structures are kept.`,
+            cta: 'Reset'
+          })
       }
     })
     if (!got) return
     const level = got.manuscriptLevel ?? null
     if (level !== own && !(await this.confirmBoardLevel(b.id, own ?? projectLevel, level ?? projectLevel))) return
     if (got.name !== b.name || got.description !== (b.description ?? '')) await store.mutate((root) => api.renameBoard(root, b.id, got.name, got.description))
-    if (level === own) return
-    const now = store.board(b.id)?.board
-    if (!now) return
-    const { manuscriptLevel: _old, ...rest } = now
-    await store.mutate((root) => api.saveBoard(root, level === null ? rest : { ...rest, manuscriptLevel: level }))
+    if (level !== own) {
+      const now = store.board(b.id)?.board
+      if (!now) return
+      const { manuscriptLevel: _old, ...rest } = now
+      await store.mutate((root) => api.saveBoard(root, level === null ? rest : { ...rest, manuscriptLevel: level }))
+    }
+    const wanted = got.structure ?? null
+    if (wanted === (shownStructure(b)?.id ?? null) && !got.structureReset) return
+    const data = store.board(b.id)
+    if (!data) return
+    const cols = orderedColumnIds(data.timeline, data.colGroups)
+    let next = withStructureChosen(data.board, wanted, cols)
+    if (wanted !== null && got.structureReset) next = withStructureReset(next, wanted, cols)
+    await store.mutate((root) => api.saveBoard(root, next))
   }
 
   /** Ask before a board's new Manuscript level hides its manuscript cards (#106, as #121 for the project). */

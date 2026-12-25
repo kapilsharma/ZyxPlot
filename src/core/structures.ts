@@ -154,6 +154,74 @@ export function beatsMovedByHand(structure: BoardStructure, columnIds: string[])
   return structure.beats.some((b, i) => at(b) !== at(fresh.beats[i]))
 }
 
+// ── Choosing a structure (#143) ──────────────────────────────────────────────
+
+/**
+ * The board showing structure `id`, or None for null. A structure the board
+ * has used before comes back as it was left; one used here for the first time
+ * is spread over `columnIds`. Nothing saved is ever dropped, so switching away
+ * and back loses nothing. An id that is neither saved nor built in changes nothing.
+ */
+export function withStructureChosen(board: Board, id: string | null, columnIds: string[]): Board {
+  if (id === null) {
+    const { structure: _shown, ...rest } = board
+    return rest
+  }
+  if (board.structures?.some((s) => s.id === id)) return { ...board, structure: id }
+  const template = structureTemplate(id)
+  if (!template) return board
+  return { ...board, structure: id, structures: [...(board.structures ?? []), structureFromTemplate(template, columnIds)] }
+}
+
+/**
+ * **Reset**: forget what was done to structure `id` on this board. Shown, it is
+ * spread afresh now; not shown, its saved copy is dropped, so it is spread
+ * afresh when next chosen. Only built-in structures can be reset; other ids
+ * are left as they are.
+ */
+export function withStructureReset(board: Board, id: string, columnIds: string[]): Board {
+  const template = structureTemplate(id)
+  if (!template || !board.structures?.some((s) => s.id === id)) return board
+  if (board.structure === id) {
+    return { ...board, structures: board.structures.map((s) => (s.id === id ? structureFromTemplate(template, columnIds) : s)) }
+  }
+  const structures = board.structures.filter((s) => s.id !== id)
+  const { structures: _old, ...rest } = board
+  return structures.length > 0 ? { ...rest, structures } : rest
+}
+
+/** One choice of the Structure dropdown. */
+export interface StructureChoice {
+  /** A structure id; '' is None. */
+  value: string
+  label: string
+  /** The board already has this one, with its own changes: switching back brings them back. */
+  saved: boolean
+}
+
+/**
+ * The Structure dropdown (#143): None, the built-in structures, then any other
+ * structure saved on the board (one written by hand), so it can be chosen again.
+ */
+export function structureChoices(board: Pick<Board, 'structures'> | null): StructureChoice[] {
+  const saved = new Set((board?.structures ?? []).map((s) => s.id))
+  const out: StructureChoice[] = [{ value: '', label: 'None', saved: false }]
+  for (const t of STRUCTURE_TEMPLATES) out.push({ value: t.id, label: t.name, saved: saved.has(t.id) })
+  for (const s of board?.structures ?? []) if (!structureTemplate(s.id)) out.push({ value: s.id, label: s.name, saved: true })
+  return out
+}
+
+/** A dropdown label: the name, and " · your changes kept" for one the board has used. */
+export function structureChoiceLabel(c: StructureChoice): string {
+  return c.saved ? `${c.label} · your changes kept` : c.label
+}
+
+/** The project's default structure, when it is one Zyx Plot knows; otherwise None. */
+export function defaultStructureOf(project: { defaultStructure?: string } | null | undefined): string | null {
+  const id = project?.defaultStructure
+  return id && structureTemplate(id) ? id : null
+}
+
 // ── Editing beats on a board (#142) ─────────────────────────────────────────
 
 /** The board with its shown structure replaced by `next`. Unchanged when none is shown. */
