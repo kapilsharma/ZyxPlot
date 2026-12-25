@@ -72,7 +72,20 @@ export class NoteOpener {
 
   /** The side note tab Zyx Plot opened, if it is still open. */
   get openSideLeaf(): WorkspaceLeaf | null {
-    return this.isOpen(this.sideLeaf) ? this.sideLeaf : null
+    // #157: a tab that now shows a Zyx Plot view (a board opened in it) is no
+    // longer the side note, so the next note doesn't replace that view.
+    if (!this.isOpen(this.sideLeaf) || this.sideLeaf.view.getViewType().startsWith('zyx-plot-')) return null
+    return this.sideLeaf
+  }
+
+  /**
+   * #157: whether `leaf` is the tab Zyx Plot opened beside a board, whatever it
+   * shows now (a `.zyxp` link file opened in it, say), and the tab it was
+   * opened from, if that is still open.
+   */
+  sideOf(leaf: WorkspaceLeaf): { origin: WorkspaceLeaf | null } | null {
+    if (leaf !== this.sideLeaf || !this.isOpen(leaf)) return null
+    return { origin: this.isOpen(this.origin) ? this.origin : null }
   }
 
   /**
@@ -125,7 +138,7 @@ export class NoteOpener {
     let leaf: WorkspaceLeaf
     if (beside) {
       const current = this.app.workspace.getMostRecentLeaf()
-      if (current && current !== this.sideLeaf) this.origin = current
+      if (current && current !== this.openSideLeaf) this.origin = current
       const kind = this.placeKind()
       const reuse = this.openSideLeaf && this.sideKind === kind ? this.openSideLeaf : null
       leaf = reuse ?? (kind === 'split' ? this.app.workspace.getLeaf('split', 'vertical') : this.app.workspace.getLeaf('tab'))

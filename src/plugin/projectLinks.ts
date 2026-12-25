@@ -78,10 +78,29 @@ export class ProjectLinks {
       return
     }
     const board = r.boardId ? { boardId: r.boardId } : {}
+    // #157: opened in the note tab Zyx Plot put beside another project's board
+    // (a `.zyxp` file clicked while that note was open): Zyx Plot works on one
+    // project at a time, so the new project takes over that board's tab, and the
+    // side tab closes, rather than the new board squeezing into the side pane.
+    let target = leaf
+    let closeAfter: WorkspaceLeaf | null = null
+    const side = leaf ? p.notes.sideOf(leaf) : null
+    if (leaf && side) {
+      const boards = p.app.workspace.getLeavesOfType(BOARD_VIEW).filter((l) => l !== leaf)
+      const main = side.origin && boards.includes(side.origin) ? side.origin : (boards[0] ?? null)
+      if (main) {
+        target = main
+        closeAfter = leaf
+      }
+    }
     const show = async (type: string, state: Record<string, unknown>): Promise<WorkspaceLeaf> => {
-      if (!leaf) return p.openView(type, root, state)
-      await leaf.setViewState({ type, active: true, state: { root, ...state } })
-      return leaf
+      if (!target) return p.openView(type, root, state)
+      await target.setViewState({ type, active: true, state: { root, ...state } })
+      if (closeAfter) {
+        closeAfter.detach()
+        p.app.workspace.setActiveLeaf(target, { focus: true })
+      }
+      return target
     }
     if (item?.kind === 'character') {
       await show(CHARACTERS_VIEW, { ...board, characterId: item.id })

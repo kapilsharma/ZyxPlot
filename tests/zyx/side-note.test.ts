@@ -11,6 +11,8 @@ import { NoteOpener } from '../../src/plugin/notes'
 interface FakeLeaf {
   name: string
   detached: boolean
+  /** What the tab shows: a note ('markdown') until something else opens in it. */
+  view: { type: string; getViewType(): string }
   detach(): void
   openFile(): Promise<void>
 }
@@ -18,9 +20,11 @@ interface FakeLeaf {
 function workspace() {
   const leaves: FakeLeaf[] = []
   const leaf = (name: string): FakeLeaf => {
+    const view = { type: name.startsWith('board') ? 'zyx-plot-board' : 'markdown', getViewType: () => view.type }
     const l: FakeLeaf = {
       name,
       detached: false,
+      view,
       detach: () => {
         l.detached = true
         leaves.splice(leaves.indexOf(l), 1)
@@ -82,5 +86,28 @@ describe('closing the side note when its board goes away (#6)', () => {
     await opener.openFile('P/boards/main/notes/a.md')
     ;(opener.openSideLeaf as unknown as FakeLeaf).detach()
     expect(opener.closeSideFrom(asLeaf(board))).toBe(false)
+  })
+})
+
+// #157: another project's board opened in the side note's tab (its .zyxp
+// clicked there): that tab is a board now, so notes no longer go into it.
+describe('a side tab that now shows a board (#157)', () => {
+  it('is no longer the side note: the next note opens a new side tab', async () => {
+    const ws = workspace()
+    const board = ws.leaf('board')
+    ws.focus(board)
+    const opener = new NoteOpener(ws.app, () => 'panel')
+    await opener.openFile('P/boards/main/notes/a.md')
+    const side = opener.openSideLeaf as unknown as FakeLeaf
+    expect(opener.sideOf(asLeaf(side))).toEqual({ origin: board })
+
+    side.view.type = 'zyx-plot-board'
+    expect(opener.openSideLeaf).toBeNull()
+    // Still known as the tab Zyx Plot opened, so a project opened in it can find the board it came from.
+    expect(opener.sideOf(asLeaf(side))).toEqual({ origin: board })
+    ws.focus(side)
+    await opener.openFile('Q/boards/main/notes/b.md')
+    expect(opener.openSideLeaf).not.toBe(side as unknown as WorkspaceLeaf)
+    expect(opener.openSideLeaf).not.toBeNull()
   })
 })
