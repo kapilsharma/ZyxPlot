@@ -48,12 +48,23 @@ import { deleteCardPrompt } from '../../core/deleteCard'
 import type { Calendar } from '../../core/calendars'
 import { GREGORIAN, cardDateLine, cardSpan, spanLines, storedDateProblems } from '../../core/dates'
 import { withCalendarRowsHidden } from '../../core/calendarLayout'
-import { positionedBar, resizedBar, snapPercent } from '../../core/barInsets'
+import { movedBar, positionedBar, resizedBar, snapPercent } from '../../core/barInsets'
 import { dependsLines, resolveDependsOn, type DependsLine } from '../../core/dependsOn'
 import { anyColumnDated, columnSpans, groupDates, unitDates, type ColumnSpan } from '../../core/columnDates'
 import { lower, type Words } from '../words'
-import { shownStructure } from '@shared/structure'
+import { isPlaced, shownStructure, type BoardStructure, type StructureBeat } from '@shared/structure'
 import { NO_BEATS_TEXT, actTip, beatTip, structureBarColors, structureRowNames } from './structureRow'
+import {
+  beatsMovedByHand,
+  placedBeat,
+  renamedBeat,
+  respreadStructure,
+  unplacedBeat,
+  unplacedBeats,
+  withBeat,
+  withHint,
+  withShownStructure
+} from '../../core/structures'
 
 /**
  * The plot grid: a port of StoryLine's BoardGrid.tsx to plain TypeScript.
@@ -140,6 +151,10 @@ export interface GridHost {
   placeRow(boardId: string): boolean
   /** Whether this board shows its story structure (#141); false when hidden from the show/hide menu. */
   structureRow(boardId: string): boolean
+  /** Hide this board's story structure (#142), as 👀 does. */
+  hideStructureRow(boardId: string): void
+  /** Open the Edit board dialog (#142, Change structure…). */
+  editBoard(boardId: string): void
   /** Whether this board draws depends-on lines (#75); false when hidden from the show/hide menu. */
   dependsLines(boardId: string): boolean
   /** Pick the bars a card's note depends on (#75). */
@@ -208,6 +223,8 @@ export class BoardGrid {
   private zoomTimer: number | null = null
   private headerDrag: number | null = null
   private preview: Preview | null = null
+  /** #142: a story-structure beat while it is dragged, drawn in place of the saved one. */
+  private beatPreview: { beatId: string; beat: StructureBeat } | null = null
   private scrollRaf: number | null = null
   private rowHeights = new Map<string, number>()
   private resizeObserver: ResizeObserver
@@ -490,7 +507,8 @@ export class BoardGrid {
       this.host.hideCalendarRows(d.board.id),
       this.showDates(),
       this.host.placeRow(d.board.id),
-      this.host.structureRow(d.board.id)
+      this.host.structureRow(d.board.id),
+      this.beatPreview
     ]
     if (this.layout && key.every((k, i) => k === this.layoutKey[i])) return this.layout
     this.layoutKey = key
@@ -503,9 +521,18 @@ export class BoardGrid {
       this.msLevel(),
       this.showDates(),
       this.placeRowPlaces(),
-      this.host.structureRow(d.board.id) ? shownStructure(d.board) : null
+      this.drawnStructure()
     )
     return this.layout
+  }
+
+  /** The story structure to draw (#141), with a beat being dragged in its new place (#142); null when hidden or none. */
+  private drawnStructure(): BoardStructure | null {
+    const d = this.data!
+    const s = this.host.structureRow(d.board.id) ? shownStructure(d.board) : null
+    const p = this.beatPreview
+    if (!s || !p) return s
+    return { ...s, beats: s.beats.map((b) => (b.id === p.beatId ? p.beat : b)) }
   }
 
   /**
@@ -1185,8 +1212,14 @@ export class BoardGrid {
           style: { gridColumn: '1', gridRow: String(gridRow) },
           title:
             kind === 'acts'
-              ? `${layout.structure.name}: each act runs from its first beat to its last.`
-              : `${layout.structure.name}: a guide to where each beat falls.`
+              ? `${layout.structure.name}: each act runs from its first beat to its last. Right-click for more.`
+              : `${layout.structure.name}: a guide to where each beat falls. Drag a beat to move it, its ends to resize it; right-click for more.`,
+          on: {
+            contextmenu: (e) => {
+              e.preventDefault()
+              this.openStructureMenu(e)
+            }
+          }
         },
         [
           el('span', { cls: 'dates-icon', text: kind === 'acts' || layout.actsLine === null ? '🧭' : '', attr: { 'aria-hidden': 'true' } }),
@@ -1195,7 +1228,19 @@ export class BoardGrid {
       )
     ]
     for (const slot of slots) {
-      out.push(el('div', { cls: 'cell structure-cell', attr: { 'data-slot': String(slot.index) }, style: { gridColumn: String(slot.index + 2), gridRow: String(gridRow) } }))
+      out.push(
+        el('div', {
+          cls: 'cell structure-cell',
+          attr: { 'data-slot': String(slot.index) },
+          style: { gridColumn: String(slot.index + 2), gridRow: String(gridRow) },
+          on: {
+            contextmenu: (e) => {
+              e.preventDefault()
+              this.openStructureMenu(e)
+            }
+          }
+        })
+      )
     }
     const bars = kind === 'acts' ? layout.acts : layout.beats
     if (kind === 'beats' && bars.length === 0 && slots.length > 0) {
@@ -1242,6 +1287,19 @@ export class BoardGrid {
       node.addEventListener('mouseleave', hideCardHoverTip)
       node.addEventListener('pointerdown', hideCardHoverTip)
       node.addEventListener('click', (e) => e.stopPropagation())
+      node.addEventListener('contextmenu', (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        if (kind === 'beats') this.openBeatMenu(e, bar.id)
+        else this.openStructureMenu(e)
+      })
+      // #142: a beat moves when dragged and resizes from its ends; an act follows its beats.
+      if (kind === 'beats' && !this.host.readOnly) {
+        node.classList.add('movable')
+        node.addEventListener('pointerdown', (e) => this.beginBeatDrag(e, bar.id, 'move'))
+        node.prepend(el('span', { cls: 'resize-handle left', on: { pointerdown: (e) => this.beginBeatDrag(e, bar.id, 'start') } }))
+        node.append(el('span', { cls: 'resize-handle right', on: { pointerdown: (e) => this.beginBeatDrag(e, bar.id, 'end') } }))
+      }
       out.push(node)
     }
     return out
@@ -1752,6 +1810,178 @@ export class BoardGrid {
     }
     window.addEventListener('pointermove', move.run)
     window.addEventListener('pointerup', onUp)
+  }
+
+  /**
+   * Drag a story-structure beat (#142): `move` shifts the whole bar, keeping its
+   * length; `start` and `end` resize it from that end. Both snap to tenths of a
+   * column, as calendar-row bars do (#74), and are drawn as a preview until the
+   * pointer is let go. A pointer let go where it went down changes nothing.
+   */
+  private beginBeatDrag(e: PointerEvent, beatId: string, mode: 'move' | 'start' | 'end'): void {
+    if (e.button !== 0) return
+    const beat = shownStructure(this.board)?.beats.find((b) => b.id === beatId)
+    if (!beat || !isPlaced(beat)) return
+    e.preventDefault()
+    e.stopPropagation()
+    hideCardHoverTip()
+    const grid = this.scrollEl
+    const layout = this.layout!
+    const unitIdBySlot = layout.cols.slots.map((s) => (s.kind === 'col' ? s.unit.id : null))
+    const order = orderedColumnIds(this.data!.timeline, this.data!.colGroups)
+    /** Where the pointer is along the time axis: a column and a snapped % into it. Null over a folded group. */
+    const pointAt = (ev: PointerEvent): { unitId: string; pct: number; pos: number } | null => {
+      const rect = grid.getBoundingClientRect()
+      const raw = this.swapped ? ev.clientY - rect.top + grid.scrollTop : ev.clientX - rect.left + grid.scrollLeft
+      const slot = this.swapped
+        ? this.slotAtPos(raw)
+        : Math.min(layout.cols.slots.length - 1, Math.max(0, Math.floor((raw - this.lineHeadSize) / this.slotLen)))
+      const unitId = unitIdBySlot[slot]
+      if (!unitId) return null
+      const size = this.slotTops[slot + 1] - this.slotTops[slot]
+      const pct = snapPercent((raw - this.slotTops[slot]) / (size || 1))
+      return { unitId, pct, pos: order.indexOf(unitId) * 100 + pct }
+    }
+    const from = pointAt(e)
+    const move = rafThrottle((ev: PointerEvent) => {
+      const p = pointAt(ev)
+      if (!p) return
+      let next: StructureBeat
+      if (mode === 'move') {
+        if (!from) return
+        next = movedBar(beat, p.pos - from.pos, order)
+      } else {
+        next = resizedBar(beat, mode, p.unitId, p.pct, order)
+      }
+      this.beatPreview = { beatId, beat: next }
+      this.render()
+    })
+    const stop = (): void => {
+      window.removeEventListener('pointermove', move.run)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+    }
+    const onUp = (): void => {
+      move.flush()
+      stop()
+      const p = this.beatPreview
+      this.beatPreview = null
+      if (p && p.beatId === beatId && JSON.stringify(p.beat) !== JSON.stringify(beat)) this.save(withBeat(this.board, beatId, () => p.beat))
+      else if (p) this.render()
+    }
+    // A touch that turns into a scroll cancels the drag: nothing is saved.
+    const onCancel = (): void => {
+      stop()
+      if (this.beatPreview) {
+        this.beatPreview = null
+        this.render()
+      }
+    }
+    window.addEventListener('pointermove', move.run)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
+  }
+
+  /** The beat bar's menu (#142): rename it, its hint, its exact position, or take it off the board. */
+  private openBeatMenu(e: MouseEvent, beatId: string): void {
+    const beat = shownStructure(this.board)?.beats.find((b) => b.id === beatId)
+    if (!beat) return
+    const menu = new Menu()
+    const ro = this.host.readOnly
+    const edit = (fn: (b: StructureBeat) => StructureBeat): void => this.save(withBeat(this.board, beatId, fn))
+    menu.addItem((i) =>
+      i
+        .setTitle('Rename…')
+        .setIcon('pencil')
+        .setDisabled(ro)
+        .onClick(async () => {
+          const name = await this.host.askText({ title: 'Rename beat', value: beat.label, cta: 'Rename' })
+          if (name !== null) edit((b) => renamedBeat(b, name))
+        })
+    )
+    menu.addItem((i) =>
+      i
+        .setTitle('Edit hint…')
+        .setIcon('info')
+        .setDisabled(ro)
+        .onClick(async () => {
+          const hint = await this.host.askText({ title: `Hint for ${beat.label}`, placeholder: 'What this beat is for', value: beat.hint ?? '', cta: 'Save' })
+          if (hint !== null) edit((b) => withHint(b, hint))
+        })
+    )
+    if (isPlaced(beat)) {
+      menu.addItem((i) =>
+        i
+          .setTitle('Position…')
+          .setIcon('move-horizontal')
+          .setDisabled(ro)
+          .onClick(async () => {
+            const got = await this.host.askPosition({ title: beat.label, startAt: beat.startAt ?? 0, endAt: beat.endAt ?? 100, oneColumn: beat.colStart === beat.colEnd })
+            if (got) edit((b) => positionedBar(b as StructureBeat & { colStart: string; colEnd: string }, got.startAt, got.endAt))
+          })
+      )
+      menu.addItem((i) =>
+        i
+          .setTitle('Remove from row')
+          .setIcon('eye-off')
+          .setDisabled(ro)
+          .onClick(() => edit(unplacedBeat))
+      )
+    }
+    menu.addSeparator()
+    this.addStructureItems(menu, e)
+    menu.showAtMouseEvent(e)
+  }
+
+  /** The structure rows' header menu (#142). */
+  private openStructureMenu(e: MouseEvent): void {
+    const menu = new Menu()
+    this.addStructureItems(menu, e)
+    menu.showAtMouseEvent(e)
+  }
+
+  /** Place beat…, Spread beats, Change structure…, Hide: on the header menu and under a beat's own items. */
+  private addStructureItems(menu: Menu, e: MouseEvent): void {
+    const s = shownStructure(this.board)
+    if (!s) return
+    const ro = this.host.readOnly
+    const order = orderedColumnIds(this.data!.timeline, this.data!.colGroups)
+    const away = unplacedBeats(s, order)
+    menu.addItem((i) =>
+      i
+        .setTitle(away.length ? `Place beat… (${away.length})` : 'Place beat…')
+        .setIcon('plus')
+        .setDisabled(ro || away.length === 0 || order.length === 0)
+        .onClick(() => {
+          // A second menu where the first was, as Obsidian has no public submenu:
+          // the beats not on the board, in story order.
+          const at = { x: e.clientX, y: e.clientY }
+          window.setTimeout(() => {
+            const pick = new Menu()
+            for (const beat of away) pick.addItem((i2) => i2.setTitle(beat.label).onClick(() => this.save(withBeat(this.board, beat.id, (b) => placedBeat(s.id, b, order)))))
+            pick.showAtPosition(at)
+          }, 0)
+        })
+    )
+    menu.addItem((i) =>
+      i
+        .setTitle('Spread beats')
+        .setIcon('align-horizontal-space-around')
+        .setDisabled(ro || order.length === 0)
+        .onClick(async () => {
+          if (beatsMovedByHand(s, order)) {
+            const ok = await this.host.confirm({
+              title: 'Spread beats',
+              message: `Put every beat of ${s.name} back where it usually falls? Beats you moved go back too. Names and hints are kept.`,
+              cta: 'Spread beats'
+            })
+            if (!ok) return
+          }
+          this.save(withShownStructure(this.board, respreadStructure(s, order)))
+        })
+    )
+    menu.addItem((i) => i.setTitle('Change structure…').setIcon('settings').setDisabled(ro).onClick(() => this.host.editBoard(this.board.id)))
+    menu.addItem((i) => i.setTitle('Hide').setIcon('eye-off').onClick(() => this.host.hideStructureRow(this.board.id)))
   }
 
   private beginHeaderResize(e: PointerEvent): void {

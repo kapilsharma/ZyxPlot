@@ -233,7 +233,7 @@ describe('drawing the rows', () => {
   it('says so when no beat is on the board', () => {
     const empty = structureFromTemplate(structureTemplate('heros-journey')!, [])
     const { host, done } = draw(board({ structure: 'heros-journey', structures: [empty] }))
-    expect(host.querySelector('.structure-empty')?.textContent).toBe('No beats on the board yet.')
+    expect(host.querySelector('.structure-empty')?.textContent).toBe('No beats on the board yet: right-click here → Spread beats.')
     expect(host.querySelector('.structure-acts-head')).toBeNull()
     done()
   })

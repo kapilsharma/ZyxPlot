@@ -10,7 +10,8 @@
  *
  * Beat names are the usual terms. The hints are our own words.
  */
-import type { BoardStructure, StructureBeat } from '@shared/structure'
+import type { Board } from '@shared/types'
+import { isPlaced, shownStructure, type BoardStructure, type StructureBeat } from '@shared/structure'
 
 /** A beat of a built-in structure: where it usually falls, in % of the book. */
 export interface TemplateBeat {
@@ -139,6 +140,73 @@ export function structureFromTemplate(template: StructureTemplate, columnIds: st
  * its place.
  */
 export function respreadStructure(structure: BoardStructure, columnIds: string[]): BoardStructure {
+  return respread(structure, columnIds)
+}
+
+/**
+ * Whether any beat sits elsewhere than **Spread beats** would put it: moved by
+ * hand, or placed before columns were added. Only then does Spread beats ask
+ * first (#142).
+ */
+export function beatsMovedByHand(structure: BoardStructure, columnIds: string[]): boolean {
+  const fresh = respread(structure, columnIds)
+  const at = (b: StructureBeat): string => (isPlaced(b) ? `${b.colStart}|${b.colEnd}|${b.startAt ?? 0}|${b.endAt ?? 100}` : '')
+  return structure.beats.some((b, i) => at(b) !== at(fresh.beats[i]))
+}
+
+// ── Editing beats on a board (#142) ─────────────────────────────────────────
+
+/** The board with its shown structure replaced by `next`. Unchanged when none is shown. */
+export function withShownStructure(board: Board, next: BoardStructure): Board {
+  if (!shownStructure(board)) return board
+  return { ...board, structures: (board.structures ?? []).map((s) => (s.id === board.structure ? next : s)) }
+}
+
+/** The board with one beat of its shown structure changed by `edit`. */
+export function withBeat(board: Board, beatId: string, edit: (beat: StructureBeat) => StructureBeat): Board {
+  const s = shownStructure(board)
+  if (!s) return board
+  return withShownStructure(board, { ...s, beats: s.beats.map((b) => (b.id === beatId ? edit(b) : b)) })
+}
+
+/** The beat taken off the board: no columns, no insets. **Remove from row**. */
+export function unplacedBeat(beat: StructureBeat): StructureBeat {
+  const { colStart: _s, colEnd: _e, startAt: _a, endAt: _b, ...rest } = beat
+  return rest
+}
+
+/**
+ * The beat put back on the board where it usually falls (**Place beat…**), on
+ * whole columns. A beat the built-in structures don't know goes on the first
+ * column. Unchanged on a board with no columns.
+ */
+export function placedBeat(structureId: string, beat: StructureBeat, columnIds: string[]): StructureBeat {
+  if (columnIds.length === 0) return beat
+  const known = structureTemplate(structureId)?.beats.find((b) => b.id === beat.id)
+  const [first, last] = known ? columnsFor(known.at, columnIds.length) : [0, 0]
+  return { ...unplacedBeat(beat), colStart: columnIds[first], colEnd: columnIds[last] }
+}
+
+/** The beat renamed; a blank name keeps the old one. */
+export function renamedBeat(beat: StructureBeat, label: string): StructureBeat {
+  const clean = label.trim()
+  return clean ? { ...beat, label: clean } : beat
+}
+
+/** The beat with a new hint; a blank one removes it. */
+export function withHint(beat: StructureBeat, hint: string): StructureBeat {
+  const { hint: _old, ...rest } = beat
+  const clean = hint.trim()
+  return clean ? { ...rest, hint: clean } : rest
+}
+
+/** The beats not on the board, in story order: what **Place beat…** offers. */
+export function unplacedBeats(structure: BoardStructure, columnIds: string[]): StructureBeat[] {
+  const known = new Set(columnIds)
+  return structure.beats.filter((b) => !isPlaced(b) || !known.has(b.colStart) || !known.has(b.colEnd))
+}
+
+function respread(structure: BoardStructure, columnIds: string[]): BoardStructure {
   const template = structureTemplate(structure.id)
   if (!template) return structure
   const fresh = new Map(spreadBeats(template, columnIds).map((b) => [b.id, b]))

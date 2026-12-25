@@ -909,6 +909,11 @@ export class BoardView extends ItemView {
       datesRow: (boardId) => this.calPrefs(boardId).hideDatesRow !== true,
       placeRow: (boardId) => this.calPrefs(boardId).hidePlaceRow !== true,
       structureRow: (boardId) => this.calPrefs(boardId).hideStructureRow !== true,
+      hideStructureRow: (boardId) => this.saveCalPrefs(boardId, { ...this.calPrefs(boardId), hideStructureRow: true }),
+      editBoard: (boardId) => {
+        const b = this.store?.snapshot?.boards.find((d) => d.board.id === boardId)?.board
+        if (b) void this.editBoard(b)
+      },
       editColumnDate: (boardId, kind, id) => this.editColumnDate(boardId, kind, id),
       askPosition: (opts) => askPosition(this.app, opts),
       dependsLines: (boardId) => this.calPrefs(boardId).hideDependsLines !== true,

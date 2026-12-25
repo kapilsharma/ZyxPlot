@@ -2711,6 +2711,13 @@
 .zyx-plot .board-grid .board-card.structure-bar {
   cursor: default;
 }
+/* #142: a beat drags to move; its ends resize it, as a calendar-row bar's do. */
+.zyx-plot .board-grid .board-card.structure-bar.movable {
+  cursor: grab;
+}
+.zyx-plot .board-grid .board-card.structure-bar .resize-handle {
+  touch-action: none;
+}
 .zyx-plot .board-grid .board-card.structure-act {
   font-weight: var(--font-semibold);
 }

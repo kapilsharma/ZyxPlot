@@ -45,4 +45,4 @@ export function actTip(structure: BoardStructure, actId: string): string {
 }
 
 /** What the Beats row says when no beat is on screen. */
-export const NO_BEATS_TEXT = 'No beats on the board yet.'
+export const NO_BEATS_TEXT = 'No beats on the board yet: right-click here → Spread beats.'
