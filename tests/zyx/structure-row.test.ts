@@ -191,8 +191,8 @@ describe('the show/hide menu', () => {
   }
   const items = (c: ShowContext) => showSections(c).flatMap((s) => s.items.map((i) => `${i.label}:${i.shown}`))
 
-  it('has a Story structure item only when the board shows one', () => {
-    expect(items(ctx)).toEqual([])
+  it('has a Story structure switch only when the board shows one; otherwise Story structure… (#147)', () => {
+    expect(items(ctx)).toEqual(['Story structure…:true'])
     expect(items({ ...ctx, hasStructure: true })).toEqual(['Story structure:true'])
     expect(items({ ...ctx, hasStructure: true, hideStructureRow: true })).toEqual(['Story structure:false'])
   })

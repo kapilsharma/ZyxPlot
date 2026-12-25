@@ -216,6 +216,15 @@ export function structureChoiceLabel(c: StructureChoice): string {
   return c.saved ? `${c.label} · your changes kept` : c.label
 }
 
+/**
+ * The boards a new project default can be offered to (#147): those that have
+ * never had a structure. A board that shows one keeps it, and one that went back
+ * to None after using one (it still has saved `structures`) chose that.
+ */
+export function boardsWithoutStructure(boards: Board[]): Board[] {
+  return boards.filter((b) => !b.structure && !(b.structures && b.structures.length > 0))
+}
+
 /** The project's default structure, when it is one Zyx Plot knows; otherwise None. */
 export function defaultStructureOf(project: { defaultStructure?: string } | null | undefined): string | null {
   const id = project?.defaultStructure

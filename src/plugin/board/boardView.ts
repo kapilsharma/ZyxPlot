@@ -286,13 +286,12 @@ export class BoardView extends ItemView {
       if (i > 0) m.addSeparator()
       m.addItem((it) => it.setTitle(section.label).setIsLabel(true))
       for (const item of section.items)
-        m.addItem((it) =>
-          it
-            .setTitle(item.label)
-            .setChecked(item.shown)
-            .setDisabled(item.disabled)
-            .onClick(() => this.toggleShown(board, item))
-        )
+        m.addItem((it) => {
+          it.setTitle(item.label).setDisabled(item.disabled)
+          // #147: an action item has no tick; it opens Edit board….
+          if (item.action) it.onClick(() => void this.editBoard(board))
+          else it.setChecked(item.shown).onClick(() => this.toggleShown(board, item))
+        })
     })
     // Under the button, so it opens in the same place from a click or the keyboard.
     const r = button.getBoundingClientRect()

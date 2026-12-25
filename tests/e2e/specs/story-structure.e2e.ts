@@ -1,5 +1,5 @@
 import { browser, expect } from '@wdio/globals'
-import { ACTIVE, PROJECT, clickButton, contextMenu, freshStart, menuItem, openBoard, readVaultFile, showMenu, zyxErrors } from '../helpers'
+import { ACTIVE, PROJECT, clickButton, command, contextMenu, freshStart, menuItem, openBoard, readVaultFile, showMenu, zyxErrors } from '../helpers'
 
 // #139: story structures on a board. Chosen in Edit board… (#143), drawn above
 // the Manuscript row (#141), its beats edited from their menu (#142).
@@ -111,6 +111,41 @@ describe('Story structure', function () {
     await browser.waitUntil(async () => (await saved()).structure === undefined, { timeoutMsg: 'still shown' })
     expect((await saved()).structures).toHaveLength(2)
     await browser.$(`${ACTIVE} .structure-head`).waitForExist({ reverse: true })
+  })
+
+  it('logged no errors', async function () {
+    expect(await zyxErrors()).toEqual([])
+  })
+})
+
+// #147: the default in project settings reaches the boards that have none, when the author says so.
+describe('Default story structure', function () {
+  before(async function () {
+    await freshStart()
+    await openBoard()
+  })
+
+  it('👀 on a board with no structure leads to Edit board…', async function () {
+    await showMenu('Story structure…')
+    await browser.$(STRUCTURE).waitForDisplayed()
+    await clickButton('Cancel')
+    await dialogsClosed()
+  })
+
+  it('setting the default offers it to the boards with none, and shows it there', async function () {
+    await command('project-settings')
+    const pick = browser.$('.modal-container .zyx-default-structure')
+    await pick.waitForDisplayed()
+    await pick.selectByAttribute('value', 'heros-journey')
+    await clickButton('Save project settings')
+    const message = browser.$('.zyx-confirm-message')
+    await message.waitForDisplayed()
+    expect(await message.getText()).toContain('Dracula')
+    await clickButton('Show it')
+    await dialogsClosed()
+    await browser.waitUntil(async () => (await saved()).structure === 'heros-journey', { timeoutMsg: 'not shown on the board' })
+    expect(JSON.parse((await readVaultFile(`${PROJECT}/project.json`))!).defaultStructure).toBe('heros-journey')
+    await browser.waitUntil(async () => (await beatLabels()).includes('Ordinary World'), { timeoutMsg: 'no beats drawn' })
   })
 
   it('logged no errors', async function () {

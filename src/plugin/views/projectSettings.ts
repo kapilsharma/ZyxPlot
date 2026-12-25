@@ -9,7 +9,9 @@ import { NOTE_VIEW_DESC, NOTE_VIEW_OPTIONS, asNoteView } from '../settings'
 import { calendarProblems, serializeCalendars, type Calendar } from '../../core/calendars'
 import { boardsOnProjectLevel, cardsHiddenByLevel, hiddenCardsMessage } from '../../core/manuscriptLevelChange'
 import { confirmAction } from '../ui/prompt'
-import { structureChoices } from '../../core/structures'
+import { boardsWithoutStructure, structureChoices, structureTemplate, withStructureChosen } from '../../core/structures'
+import { orderedColumnIds } from '@renderer/components/board/grid-utils'
+import type { BoardData } from '@shared/ipc'
 
 /**
  * The Project section of StoryLine's Settings: name, column levels, the
@@ -113,8 +115,8 @@ export class ProjectSettingsModal extends Modal {
       })
 
     new Setting(contentEl)
-      .setName('Story structure for new boards')
-      .setDesc('The guide a new board starts with: Hero’s Journey, Save the Cat, or none. Each board can change its own: right-click its tab → Edit board….')
+      .setName('Default story structure')
+      .setDesc('The guide drawn above the Manuscript row: Hero’s Journey, Save the Cat, or none. New boards start with it, and when you change it you can add it to the boards that have none. Each board can change its own: right-click its tab → Edit board….')
       .addDropdown((d) => {
         d.selectEl.addClass('zyx-default-structure')
         const choices = structureChoices(null)
@@ -195,11 +197,39 @@ export class ProjectSettingsModal extends Modal {
             return
           }
           if (!(await this.confirmManuscriptLevel())) return
+          const addTo = await this.boardsForNewDefault()
           await this.store.mutate((root) => api.saveProjectMeta(root, meta))
+          for (const b of addTo) {
+            // Only offered when the new default is a structure, so it is one here.
+            const next = withStructureChosen(b.board, meta.defaultStructure, orderedColumnIds(b.timeline, b.colGroups))
+            await this.store.mutate((root) => api.saveBoard(root, next))
+          }
           if (serializeCalendars(this.calendars) !== serializeCalendars(this.store.calendars)) await this.store.saveCalendars(this.calendars)
           this.close()
         })
     )
+  }
+
+  /**
+   * #147: when the default story structure changes to one, offer it to the
+   * boards that have never had a structure; the default alone only reaches
+   * boards made later. The boards to add it to, or none when declined.
+   */
+  private async boardsForNewDefault(): Promise<BoardData[]> {
+    const snapshot = this.store.snapshot
+    const id = this.meta.defaultStructure
+    if (!snapshot || !id || id === readMeta(snapshot.project).defaultStructure) return []
+    const template = structureTemplate(id)
+    const without = new Set(boardsWithoutStructure(snapshot.boards.map((d) => d.board)))
+    const boards = snapshot.boards.filter((d) => without.has(d.board))
+    if (!template || boards.length === 0) return []
+    const names = boards.map((b) => b.board.name).join(', ')
+    const ok = await confirmAction(this.app, {
+      title: `Show ${template.name} on your boards?`,
+      message: `Also show ${template.name} on ${boards.length === 1 ? 'the board' : `the ${boards.length} boards`} with no structure yet: ${names}? Either way, new boards start with it.`,
+      cta: 'Show it'
+    })
+    return ok ? boards : []
   }
 
   /**

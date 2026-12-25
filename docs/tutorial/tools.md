@@ -23,7 +23,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | + Column / + Row | A new column or row, with its full form |
 | Add character… | Put a character who is already in the project onto this board. Shown when someone isn't on it |
 | Hidden: | Hidden rows and columns. Click one to show it again |
-| 👀 | Show or hide rows: the Dates row, the Place row, calendar rows and depends-on lines (the timeline band), the story structure, the Manuscript row, plot rows and character rows |
+| 👀 | Show or hide rows: the Dates row, the Place row, calendar rows and depends-on lines (the timeline band), the story structure, the Manuscript row, plot rows and character rows. On a board with no structure, **Story structure…** opens Edit board… to choose one |
 | 🎓 | Revision mode: card titles hidden until you click them. 👁 reveals all, ⊘ hides all again |
 | ⊟ | Fold or open all row groups, or show the columns at one level |
 | ⤢ / ⤡ | Expand or collapse all cards |
@@ -85,7 +85,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | Family | Family trees: **Tree settings**, **+ Add person**, **Show missing people**, **Convert to timeline**. **+** makes another tree; right-click a tree's tab to rename, duplicate or delete it |
 | Places | Where the story happens: each place has a name, an icon and a note, and is shared by every board. The number is how many cards happen there. **+ Place** adds one. Two places can't have the same name. Deleting a place keeps its cards |
 | Chapters | The column tree and the form of the column or group you click. Drag to reorder or move into a group; ↑ / ↓ move within one. **+ Add**, **+ Add multiple** |
-| Settings | Note opened from a board, project name, column levels, Manuscript row, story structure for new boards, row label, project kind, card statuses, calendars |
+| Settings | Note opened from a board, project name, column levels, Manuscript row, default story structure (offered to boards with none when you change it), row label, project kind, card statuses, calendars |
 
 ## Commands
 

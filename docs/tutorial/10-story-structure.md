@@ -10,7 +10,7 @@ This chapter works in the example, **Zyx Stories**, on the board **Thettana**.
 
 ## Choose a structure
 
-1. Right-click the board tab **Thettana** → **Edit board…**.
+1. Right-click the board tab **Thettana** → **Edit board…**. (On a board with no structure, **👀 → Story structure…** opens it too.)
 2. Under **Story structure**, pick **Save the Cat (15 beats)**.
 3. Press **Save**.
 
@@ -80,7 +80,7 @@ Each structure you use on a board is kept with your changes, so you can try one 
 
 - **A new project:** the **New Zyx Plot project** window has a **Story structure** choice. The first board shows it, and new boards start with it.
 - **A new board:** the **New board** window offers the same choice, set to the project's default.
-- **Settings → Story structure for new boards** changes the project's default.
+- **Settings → Default story structure** sets the project's default. When you change it, Zyx Plot offers to show it on the boards that have none yet; boards that already chose a structure, or went back to None, keep theirs.
 - A new board has no columns yet, so its beats wait. Add your chapters, then right-click the Beats row → **Spread beats**.
 
 ## Where it is kept

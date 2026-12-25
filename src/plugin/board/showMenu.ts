@@ -11,7 +11,7 @@
 import type { Board } from '@shared/types'
 
 /** What a switch turns on or off, and where it is kept. */
-export type ShowKey = 'datesRow' | 'placeRow' | 'calendarRows' | 'dependsLines' | 'structureRow' | 'manuscriptRow' | 'plotRows' | 'characterRows'
+export type ShowKey = 'datesRow' | 'placeRow' | 'calendarRows' | 'dependsLines' | 'structureRow' | 'chooseStructure' | 'manuscriptRow' | 'plotRows' | 'characterRows'
 
 export interface ShowItem {
   key: ShowKey
@@ -20,6 +20,11 @@ export interface ShowItem {
   shown: boolean
   /** Can't be changed: a board.json flag on a read-only project. */
   disabled: boolean
+  /**
+   * Not a switch but a way in (#147): no tick, and a click opens something.
+   * **Story structure…** on a board with none opens Edit board….
+   */
+  action?: boolean
 }
 
 export interface ShowSection {
@@ -74,6 +79,8 @@ export function showSections(ctx: ShowContext): ShowSection[] {
   if (ctx.hasCalendarRows) band.push({ key: 'calendarRows', label: 'Calendar rows', shown: !ctx.hideCalendarRows, disabled: false })
   if (ctx.hasCalendarRows && ctx.hasDependsOn) band.push({ key: 'dependsLines', label: 'Depends-on lines', shown: !ctx.hideDependsLines, disabled: false })
   if (ctx.hasStructure) band.push({ key: 'structureRow', label: 'Story structure', shown: !ctx.hideStructureRow, disabled: false })
+  // #147: a board with none can choose one from here too (it opens Edit board…).
+  else if (!readOnly) band.push({ key: 'chooseStructure', label: 'Story structure…', shown: true, disabled: false, action: true })
   const rows: ShowItem[] = []
   if (ctx.hasManuscript) rows.push({ key: 'manuscriptRow', label: 'Manuscript row', shown: !board.hideManuscriptRow, disabled: readOnly })
   if (ctx.hasPlotRows) {
@@ -88,7 +95,7 @@ export function showSections(ctx: ShowContext): ShowSection[] {
 
 /** Whether anything is hidden, so the button can say so. */
 export function anyHidden(sections: ShowSection[]): boolean {
-  return sections.some((s) => s.items.some((i) => !i.shown))
+  return sections.some((s) => s.items.some((i) => !i.action && !i.shown))
 }
 
 /** The board.json flag behind a switch, or null for one kept in Zyx Plot's settings. */

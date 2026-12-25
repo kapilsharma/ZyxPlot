@@ -62,7 +62,8 @@ describe('row and column words (#94)', () => {
       hideCalendarRows: false,
       hasManuscript: false,
       hasPlotRows: true,
-      readOnly: false
+      // Read-only, so the band's Story structure… (#147) stays out of this list of row names.
+      readOnly: true
     }
     const rowLabels = (c: ShowContext) => showSections(c).flatMap((s) => s.items.map((i) => i.label))
     expect(rowLabels({ ...ctx, rowWord: 'Topic' })).toEqual(['Plot rows', 'Topic rows'])
