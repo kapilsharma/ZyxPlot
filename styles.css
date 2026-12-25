@@ -1949,10 +1949,13 @@
 
 /* What a link went to (#36): a card, a column or group header, or a heading in
    a note, outlined for a few seconds. */
+/* #151: the outlined cards stay at the cards' own level (2), under the sticky row
+   names (3) and column headers (4): scrolled past them, they slide underneath. The
+   outline needs no lift: cards sit at least 6px apart, so no neighbour covers it. */
 .zyx-plot .board-card.zyx-link-target {
   outline: 3px solid var(--interactive-accent);
   outline-offset: 2px;
-  z-index: 4;
+  z-index: 2;
 }
 .zyx-plot .board-grid .zyx-link-target:not(.board-card) {
   outline: 3px solid var(--interactive-accent);
@@ -1963,7 +1966,7 @@
 .zyx-plot .board-card.zyx-selected {
   outline: 2px solid var(--interactive-accent);
   outline-offset: 1px;
-  z-index: 3;
+  z-index: 2;
 }
 .zyx-plot .board-grid .zyx-selected-head {
   background-color: color-mix(in srgb, var(--interactive-accent) 22%, var(--background-secondary));

@@ -51,6 +51,27 @@ describe('A link followed beside the open board', function () {
     expect(s.colHead.length).toBeGreaterThan(0)
   })
 
+  // #151: scrolled under the sticky row names, the selected card goes behind them.
+  it('the selected card slides under the row names when the board scrolls', async function () {
+    await browser.executeObsidian(({ app }) => {
+      const el = app.workspace.getLeavesOfType('zyx-plot-board')[0].view.containerEl
+      const scroll = el.querySelector<HTMLElement>('.board-scroll')!
+      const card = el.querySelector<HTMLElement>('.board-card.zyx-selected')!
+      const headRight = el.querySelector<HTMLElement>('.row-head')!.getBoundingClientRect().right
+      // Put the card's left edge 60px under the row names.
+      scroll.scrollLeft += card.getBoundingClientRect().left - (headRight - 60)
+    })
+    await browser.pause(400)
+    const onTop = await browser.executeObsidian(({ app }) => {
+      const el = app.workspace.getLeavesOfType('zyx-plot-board')[0].view.containerEl
+      const card = el.querySelector<HTMLElement>('.board-card.zyx-selected')!.getBoundingClientRect()
+      const headRight = el.querySelector<HTMLElement>('.row-head')!.getBoundingClientRect().right
+      const hit = document.elementFromPoint(headRight - 20, card.top + card.height / 2) as HTMLElement | null
+      return { underHead: card.left < headRight - 20, rowHead: !!hit?.closest('.row-head'), card: !!hit?.closest('.board-card') }
+    })
+    expect(onTop).toEqual({ underHead: true, rowHead: true, card: false })
+  })
+
   it('the selection follows the note being edited, and clears for a note not on the board', async function () {
     await browser.executeObsidian(async ({ app }) => {
       const file = app.vault.getFileByPath('Writing.md')!
