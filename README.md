@@ -27,7 +27,7 @@ The board is where most of the planning happens. It uses the plot-grid method:
 - Both row and columns can be grouped that can collapse.
 - **Cards** sit where a row meets a column: what this character does at this point in the story.
 
-The board can also show or hide rows and columns, collapse groups, zoom in and out, mark each card's status and percent complete, give a card its own background colour, show an image on a card (right-click a card to set these), add a Manuscript row, filter, and save views as presets. **👀** shows or hides kinds of rows (calendar, Manuscript, plot, character) from one menu. **⇄** swaps a board's rows and columns, so chapters run down the side and characters across the top.
+The board can also show or hide rows and columns, collapse groups, zoom in and out, mark each card's status and percent complete, give a card its own background colour, show an image on a card (right-click a card to set these), add a Manuscript row, filter, and save views as presets. **👀** shows or hides kinds of rows (calendar, story structure, Manuscript, plot, character) from one menu. **⇄** swaps a board's rows and columns, so chapters run down the side and characters across the top.
 
 ### Cards are notes
 
@@ -57,6 +57,12 @@ Keep the board short and high level, and put the details in the note. Because ca
 - Filter the board by place to see only what happens there, or the cards that have no place yet.
 - The **Place row** at the top of the board names the places of each column's cards, so you can read where the story goes at a glance. Rest the mouse on a cell to see who is where.
 
+### Story structure
+
+- Draw a known story shape over a board as a guide: **Hero's Journey** (12 stages in 3 acts) or **Save the Cat** (15 beats in 4 acts). Pick it in a board's **Edit board…**, or when you create a project.
+- Its beats sit above the Manuscript row, each where it usually falls in a book. Drag them to where they happen in your story, rename them, or rest the mouse on one to read what it is for.
+- It is only a guide: your cards don't have to fit it. Switch to another structure and back without losing your changes.
+
 ### Family tree
 
 ![A family tree drawn from character properties](./images/04-family-tree.png)
@@ -85,7 +91,7 @@ Each project has its own settings (above): column levels, row labels, card statu
 
 ## Status
 
-**Early but working (version 2).** Boards, cards, filters, presets, revision mode, the Manuscript and plot rows, Characters, Places, Chapters, family trees, Markdown export and spreadsheet export (Excel and CSV) all work. It has not yet had much real-world use, so keep a backup of projects you care about.
+**Early but working (version 2).** Boards, cards, filters, presets, revision mode, the Manuscript and plot rows, story structures, Characters, Places, Chapters, family trees, Markdown export and spreadsheet export (Excel and CSV) all work. It has not yet had much real-world use, so keep a backup of projects you care about.
 
 ### Good to know
 - **Notes are ordinary Obsidian notes:** search, backlinks, graph and other plugins work on them.

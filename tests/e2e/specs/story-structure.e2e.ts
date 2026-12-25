@@ -43,7 +43,7 @@ describe('Story structure', function () {
     await browser.waitUntil(async () => (await saved()).structure === 'save-the-cat', { timeoutMsg: 'the structure was not saved' })
     expect((await saved()).structures![0].beats).toHaveLength(15)
     await browser.waitUntil(async () => (await beatLabels()).includes('Opening Image'), { timeoutMsg: 'no beats on the board' })
-    expect(await browser.$(`${ACTIVE} .structure-acts-head`).getText()).toContain('Save the Cat (15 beats)')
+    expect(await browser.$(`${ACTIVE} .structure-acts-head`).getText()).toContain('Save the Cat')
     // Acts, then Beats, both above any Manuscript or character row.
     const order = await browser.execute((a) => {
       const top = (sel: string): number => document.querySelector(`${a} ${sel}`)?.getBoundingClientRect().top ?? -1

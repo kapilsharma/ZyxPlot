@@ -26,9 +26,19 @@ export function structureBarColors(actIndex: number, kind: 'act' | 'beat', theme
   return { fill, text: textOn(fill) }
 }
 
-/** The row headers: the structure's name on the top row, "Beats" under acts. */
+/**
+ * A structure's name for its row header, which is narrow: without the bracketed
+ * count, so "Save the Cat (15 beats)" is "Save the Cat". The full name stays in
+ * the dropdown and the header's hover tip.
+ */
+export function shortStructureName(name: string): string {
+  return name.replace(/\s*\([^)]*\)\s*$/, '') || name
+}
+
+/** The row headers: the structure's short name on the top row, "Beats" under acts. */
 export function structureRowNames(structure: BoardStructure, hasActs: boolean): { acts: string; beats: string } {
-  return { acts: structure.name, beats: hasActs ? 'Beats' : structure.name }
+  const name = shortStructureName(structure.name)
+  return { acts: name, beats: hasActs ? 'Beats' : name }
 }
 
 /** A beat's hover text: its name, then what it is for. */

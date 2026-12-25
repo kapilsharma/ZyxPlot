@@ -2,7 +2,7 @@
 
 Welcome to Zyx Plot!
 
-**What you will learn:** This tutorial takes you from installing Zyx Plot to a planned story: a board with characters, chapters and cards, a second board for your world's timeline, family trees, your story's own calendar, links from your notes, exports, and the places where your story happens. Follow the chapters in order, one step at a time. Each step says what to do and what you should see.
+**What you will learn:** This tutorial takes you from installing Zyx Plot to a planned story: a board with characters, chapters and cards, a second board for your world's timeline, family trees, your story's own calendar, links from your notes, exports, the places where your story happens, and a story structure such as Save the Cat as a guide over your chapters. Follow the chapters in order, one step at a time. Each step says what to do and what you should see.
 
 **What you need:** You need Obsidian 1.13 or later, on a desktop computer/laptop (Windows, macOS or Linux). Zyx Plot works on phones and tablets too, and chapter 8 says what is different there.
 
@@ -33,6 +33,7 @@ The tutorial follows a real story: **Thettana: The Great Exodus**, a series of s
 7. [Links and notes](07-links-and-notes.md): link to a board, a card or a character from any note.
 8. [Export, phone and AI](08-export-phone-ai.md): Markdown, PDF and spreadsheets; working on a phone; letting an AI assistant read your plot.
 9. [Places](09-places.md): where each card happens, and seeing only what happens in one place.
+10. [Story structure](10-story-structure.md): Hero's Journey or Save the Cat drawn over your chapters, its beats moved to where they happen in your story.
 
 Reference: [the tools](tools.md), every button, menu and command.
 
@@ -48,6 +49,8 @@ Reference: [the tools](tools.md), every button, menu and command.
 | Card | What happens where a row meets a column. Each card is a note in the board's `notes/` folder |
 | Place | Where a card happens: a house, a city, a ship. Every board of the project shares the same places, and each has a note in the `places/` folder |
 | Manuscript row | A row along the top about the text: one card per chapter, for quick notes, a link to where it is written, and where it stands |
+| Story structure | A known shape for a story, such as the Hero's Journey or Save the Cat, drawn above the Manuscript row as a guide. Each board chooses its own |
+| Beat | One step of a story structure, such as the *Catalyst* or the *Midpoint*: a thin bar over the chapters where it happens. Beats are grouped into acts |
 | Calendar | Your story's own way of counting years, such as the Visok Calendar (`VC`). Zyx Plot always saves dates as Gregorian years and works out the others |
 | Link file | A small `.zyxp` file beside the project folder. Click it, or link to it from a note, to open the project |
 

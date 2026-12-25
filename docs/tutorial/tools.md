@@ -23,7 +23,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | + Column / + Row | A new column or row, with its full form |
 | Add character… | Put a character who is already in the project onto this board. Shown when someone isn't on it |
 | Hidden: | Hidden rows and columns. Click one to show it again |
-| 👀 | Show or hide rows: the Dates row, the Place row, calendar rows and depends-on lines (the timeline band), the Manuscript row, plot rows and character rows |
+| 👀 | Show or hide rows: the Dates row, the Place row, calendar rows and depends-on lines (the timeline band), the story structure, the Manuscript row, plot rows and character rows |
 | 🎓 | Revision mode: card titles hidden until you click them. 👁 reveals all, ⊘ hides all again |
 | ⊟ | Fold or open all row groups, or show the columns at one level |
 | ⤢ / ⤡ | Expand or collapse all cards |
@@ -45,6 +45,8 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | Fold a group | Click the ▾ in front of a row group or column group |
 | Widen the names | Drag the right edge of the name column |
 | Read hover text | Rest the mouse on a card that shows ℹ️ |
+| Move a story-structure beat | Drag it; drag its left or right end to make it longer or shorter. It snaps to tenths of a column |
+| Read what a beat is for | Rest the mouse on it; on an act, to read its beats |
 
 ## Menus
 
@@ -65,11 +67,15 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | Add hover text… / Edit hover text… | A short reminder shown when the mouse rests on the card. **Ctrl+Enter** saves |
 | Delete card | Remove the card, or the card and its note |
 
+**A story-structure beat:** Rename…, Edit hint…, Position… (where in its first and last column it starts and ends), Remove from row, then the items of the structure rows below.
+
+**The structure rows** (their names, an act, or an empty cell): Place beat… (put back a beat that is off the board), Spread beats (every beat back where it usually falls; asks first if you moved any), Change structure… (opens Edit board…), Hide.
+
 **A row's name:** Open note, the Copy path items, Move up, Move down, Hide row, Remove from this board.
 
 **A column header:** Hide, Open note, Set date…, the Copy path items. **A column group's header** (an act, a part): Open note, Set date…, the Copy path items.
 
-**A board tab:** Edit board… (name, description, and the board's own Manuscript row level), Dates on cards…, % complete…, Move left, Move right, Delete (the board's folder, notes and all, goes to the trash), the Copy path items. Drag a tab to reorder the boards.
+**A board tab:** Edit board… (name, description, the board's own Manuscript row level, and its story structure: None, Hero's Journey or Save the Cat. A structure you used shows **· your changes kept**; **Reset…** forgets them), Dates on cards…, % complete…, Move left, Move right, Delete (the board's folder, notes and all, goes to the trash), the Copy path items. Drag a tab to reorder the boards.
 
 ## The project's tabs
 
@@ -79,7 +85,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | Family | Family trees: **Tree settings**, **+ Add person**, **Show missing people**, **Convert to timeline**. **+** makes another tree; right-click a tree's tab to rename, duplicate or delete it |
 | Places | Where the story happens: each place has a name, an icon and a note, and is shared by every board. The number is how many cards happen there. **+ Place** adds one. Two places can't have the same name. Deleting a place keeps its cards |
 | Chapters | The column tree and the form of the column or group you click. Drag to reorder or move into a group; ↑ / ↓ move within one. **+ Add**, **+ Add multiple** |
-| Settings | Note opened from a board, project name, column levels, Manuscript row, row label, project kind, card statuses, calendars |
+| Settings | Note opened from a board, project name, column levels, Manuscript row, story structure for new boards, row label, project kind, card statuses, calendars |
 
 ## Commands
 
@@ -120,6 +126,6 @@ They open in your browser. Zyx Plot itself never goes online.
 
 ## In the file explorer
 
-Right-click a folder: **New Zyx Plot project here…**, or for a project folder **Open as Zyx Plot project**, **Create Zyx Plot link file** and **Copy Zyx Plot link**.
+Right-click a folder: **New Zyx Plot project here…** (a name, and the story structure its first board starts with), or for a project folder **Open as Zyx Plot project**, **Create Zyx Plot link file** and **Copy Zyx Plot link**.
 
 [← Tutorial home](HOME.md)

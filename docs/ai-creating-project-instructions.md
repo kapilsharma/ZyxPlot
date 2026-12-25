@@ -132,6 +132,11 @@ Write **all** of these keys:
 - `rowGroupOrder` — order of row blocks: each group label used in `rowGroups`,
   plus the id of any member that has no group. May be `[]`.
 - `cards` — see §7. Leave the other keys exactly as shown.
+- **Story structure** — omit unless the author asks for one. Then don't write
+  `structure`/`structures` by hand: leave them out and tell the author to pick it
+  in Zyx Plot (right-click the board tab → **Edit board…** → **Story structure**),
+  which places every beat with its hint. To make new boards start with one, set
+  `"defaultStructure": "save-the-cat"` (or `"heros-journey"`) in `project.json`.
 
 ## 5. Columns
 

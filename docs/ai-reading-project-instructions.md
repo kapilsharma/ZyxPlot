@@ -109,6 +109,7 @@ row** to get each character's arc.
 | `cardStatuses` | The status list for cards (see §8). **Absent = the five built-in statuses.** `[]` = statuses turned off. |
 | `views` | Family-tree tab order: the ids of the files in `views/`. A tree file not listed comes after. |
 | `manuscriptLevel` | Turns on the **Manuscript row** (see §6, Card): the column depth its cells snap to — `0` = the top level (a Novel), `1` = the next (a Chapter)… A number, not a name, so renaming a level never changes it. **Absent = no Manuscript row.** |
+| `defaultStructure` | The story structure new boards start with (Zyx Plot 2.7.0): `"heros-journey"` or `"save-the-cat"`. Only a default for new boards; each board's own is in its `board.json`. Absent = none. |
 
 ## 4. `board.json`
 
@@ -151,8 +152,44 @@ row** to get each character's arc.
 | `hidePlotRows`, `hideCharacterRows` | **View state only** (booleans; absent = `false`). Hide a whole kind of row (`plot` vs character) at once — never treat the hidden rows as deleted. |
 | `hideManuscriptRow` | **View state only** (boolean; absent = `false`). Hides the Manuscript row on this board; its cards and prose are untouched. |
 | `manuscriptLevel` | This board's own Manuscript row level (Zyx Plot 2.6.0), as in `project.json`: the column depth its cells snap to. Absent = the project's level. A board with one has a Manuscript row even when `project.json` has none. |
+| `structure`, `structures` | The board's **story structure** (Zyx Plot 2.7.0), a guide drawn above the Manuscript row; see §4a. `structure` is the id of the one shown (absent = none); `structures` holds every structure used on the board. |
 | `colOrder` | Legacy, ignore it. Column order comes from the column tree (§5). |
 | `views` | Legacy (version 4 kept the tree order here), ignore it. The order is `project.json` → `views`. |
+
+## 4a. Story structure (`board.json` → `structure`, `structures`)
+
+A known story shape, such as the Hero's Journey or Save the Cat, laid over the board's columns as a
+**guide** (Zyx Plot 2.7.0 or later). It says where the author means each beat of the story to fall.
+It is **not** plot: no card belongs to a beat, nothing is checked against it, and a card outside
+its "usual" beat is not a mistake.
+
+```json
+"structure": "save-the-cat",
+"structures": [
+  {
+    "id": "save-the-cat",
+    "name": "Save the Cat (15 beats)",
+    "acts": [{ "id": "act-1", "label": "Act 1" }],
+    "beats": [
+      { "id": "catalyst", "label": "Catalyst", "act": "act-1",
+        "hint": "The event that knocks the hero's life off course.",
+        "colStart": "summon", "colEnd": "summon", "startAt": 40 }
+    ]
+  }
+]
+```
+
+| Field | Meaning |
+|---|---|
+| `structure` | Id of the structure the board shows. Absent = none shown. |
+| `structures[]` | Every structure used on this board, at most one per `id`, each with the author's own changes. Ones not shown are kept so the author can switch back. |
+| `id`, `name` | Which structure it is (`heros-journey`, `save-the-cat`, or one written by hand) and its full name. |
+| `acts[]` | The acts, in order (`id`, `label`). Empty for a one-level structure. An act is drawn from its first placed beat to its last; it has no position of its own. |
+| `beats[]` | The beats in story order. `label` is the author's name for it; `act` the act it belongs to; `hint` what it is for. |
+| `colStart`, `colEnd`, `startAt`, `endAt` | Where the beat sits, like a calendar-row bar (§6): from the start of `colStart` to the end of `colEnd`, optionally starting `startAt`% into the first column and ending `endAt`% into the last. **No `colStart`/`colEnd` = not on the board** (the author removed it, or there were no columns yet). |
+
+To answer "where is the midpoint of this book?", find the beat in the shown structure and read the
+columns it covers. Don't move beats to match cards, or cards to match beats, unless the author asks.
 
 ## 5. Columns: `timeline/` and `colgroups/`
 
@@ -462,6 +499,8 @@ to **not edit the same card in the app at the same time** — or close the app.
 | Edit a chapter/scene note | Body of `timeline/<id>.md` or `colgroups/<id>.md`. |
 | Rename a chapter | Its `label` (keep the `id` and filename). |
 | Add a column | New `timeline/<slug>.md` with `id` (= filename stem), `label`, `order`, optional `parent`. To insert between siblings, renumber the siblings' `order` (1, 2, 3…). |
+| Move a story-structure beat | In `board.json` → `structures`, the beat's `colStart`/`colEnd` (timeline unit ids; `colStart` not after `colEnd`), and `startAt`/`endAt` (0–100) only for a start or end part-way into a column. Rename it with `label`. |
+| Delete a column on a board with a structure | As Zyx Plot does, never delete a beat: in **every** entry of `structures`, a beat whose `colStart` or `colEnd` is that column moves that end to the next column of its span (dropping that end's `startAt`/`endAt`); a beat on that column only moves to the next column (the one before, at the end of the book). |
 | Add a character | New `<project>/characters/<slug>.md` (unique across the whole project) with `id`, `type: character`, `name`, `colour: '#RRGGBB'`; then add the id to `members` and `rowOrder` in the `board.json` of each board it should be a row on. |
 | Put an existing character on another board | Add its id to that board's `members` and `rowOrder`. Don't copy the file. |
 | Set a row's group | That board's `rowGroups`: `"<characterId>": "<label>"`; add the label to `rowGroupOrder` if it is new. |

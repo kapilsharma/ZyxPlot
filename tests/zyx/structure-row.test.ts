@@ -161,9 +161,12 @@ describe('colours, names and tips', () => {
     expect(structureBarColors(-1, 'act', 'light').fill).toBe(PALETTE.grey.light)
   })
 
-  it('names the rows: the structure on top, Beats under acts', () => {
-    expect(structureRowNames(cat(), true)).toEqual({ acts: 'Save the Cat (15 beats)', beats: 'Beats' })
+  it('names the rows: the structure’s short name on top, Beats under acts', () => {
+    expect(structureRowNames(cat(), true)).toEqual({ acts: 'Save the Cat', beats: 'Beats' })
+    expect(structureRowNames(structureFromTemplate(structureTemplate('heros-journey')!, ids), true).acts).toBe("Hero's Journey")
     expect(structureRowNames(oneLevel(), false).beats).toBe('Three beats')
+    // A name that is all brackets keeps them.
+    expect(structureRowNames({ ...oneLevel(), name: '(mine)' }, false).beats).toBe('(mine)')
   })
 
   it('a beat’s tip is its name and hint; an act’s, its name and beats', () => {
@@ -221,7 +224,8 @@ describe('drawing the rows', () => {
 
   it('draws a header, the act and beat bars, and no clickable cells', () => {
     const { host, done } = draw(board({ structure: 'save-the-cat', structures: [cat()] }))
-    expect(host.querySelector('.structure-acts-head')?.textContent).toContain('Save the Cat (15 beats)')
+    expect(host.querySelector('.structure-acts-head')?.textContent).toContain('Save the Cat')
+    expect(host.querySelector<HTMLElement>('.structure-acts-head')?.title).toContain('Save the Cat (15 beats)')
     expect(host.querySelector('.structure-beats-head')?.textContent).toContain('Beats')
     expect(host.querySelectorAll('.structure-act')).toHaveLength(4)
     expect(host.querySelectorAll('.structure-beat')).toHaveLength(15)
