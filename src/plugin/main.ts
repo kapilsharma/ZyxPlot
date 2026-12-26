@@ -544,10 +544,10 @@ export default class ZyxPlotPlugin extends Plugin {
     }
     this.addCommand({
       id: 'create-link-file',
-      name: 'Create link file for the open project',
+      name: 'Create link file for the current project',
       callback: withProject((root) => void this.links.ensure(root, true))
     })
-    this.addCommand({ id: 'copy-project-link', name: 'Copy link to the open project', callback: withProject((root) => void this.links.copyUri(root)) })
+    this.addCommand({ id: 'copy-project-link', name: 'Copy link to the current project', callback: withProject((root) => void this.links.copyUri(root)) })
     // #149: when files changed outside Obsidian and its file watcher missed some.
     this.addCommand({
       id: 'reload-project',
@@ -586,7 +586,7 @@ export default class ZyxPlotPlugin extends Plugin {
         new Notice(notice)
       }
     })
-    // #160: lock the open project against accidental changes, or unlock it.
+    // #160: lock the current project against accidental changes, or unlock it.
     this.addCommand({
       id: 'toggle-lock',
       name: 'Lock or unlock the project',
@@ -616,7 +616,7 @@ export default class ZyxPlotPlugin extends Plugin {
     })
     // #112: the tutorial, in the browser.
     this.addCommand({ id: 'open-tutorial', name: 'Open the tutorial', callback: () => openHelp('tutorial') })
-    // #58: a year in any of the open project's calendars (Gregorian only without a project).
+    // #58: a year in any of the current project's calendars (Gregorian only without a project).
     this.addCommand({
       id: 'convert-date',
       name: 'Convert a date…',

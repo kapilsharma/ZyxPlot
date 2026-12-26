@@ -8,7 +8,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 
 | Do | How |
 | --- | --- |
-| Open a project | The ribbon icon (a grid of four squares), **Zyx Plot: Open project**, or click the project's `.zyxp` link file |
+| Open a project | The ribbon icon (a grid of four squares), **Zyx Plot: Open project**, or click the project's `.zyxp` link file. It opens in a new tab, beside the projects already open; one already open comes to the front |
 | Lock the project | The padlock beside the project's name. Locked, nothing in the project can be changed (zoom and collapsing groups still work) and card notes open in Reading view; **Unlock** in the banner, or the padlock, opens it again. Kept on this device |
 | Switch views | The tabs at the top: **Boards**, **Characters**, **Family**, **Places**, **Chapters** (your own name for columns) and **Settings** |
 | Switch boards | The board tabs under them. **+** adds a board. When they don't fit, the mouse wheel scrolls them; **Settings → Zyx Plot → Board tabs** can shrink them instead. Rest the mouse on a tab for its full name |
@@ -92,18 +92,20 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 
 Run them from the command palette (**Ctrl+P**, or **Cmd+P** on a Mac). Each starts with **Zyx Plot:**. None has a hotkey until you set one in **Settings → Hotkeys**.
 
+With several projects open, a command acts on the **current project**: the one in the active tab, or the one the active note belongs to, or else the one you used last.
+
 | Command | Does |
 | --- | --- |
 | Open project | Open a project of the vault |
 | Create project… | Make a new project in a folder you choose |
 | Create example project… | Write the example, Zyx Stories, into a folder you choose |
-| Create link file for the open project | Make the `.zyxp` file beside the project folder |
-| Copy link to the open project | Copy an `obsidian://` link to it |
-| Reload project from disk | Read the open project's files again, when some were changed outside Obsidian and the board didn't follow. Opening the project again does the same |
+| Create link file for the current project | Make the `.zyxp` file beside the project folder |
+| Copy link to the current project | Copy an `obsidian://` link to it |
+| Reload project from disk | Read the current project's files again, when some were changed outside Obsidian and the board didn't follow. Opening the project again does the same |
 | Show board / Show rows (characters) / Show timeline (columns) / Show family tree / Show places | Open that view |
 | Switch how board notes open (new tab, popup, side tab) | Change **Note opened from a board** without opening Settings |
 | Switch board tabs (full names that scroll, or shrink to fit) | Change **Board tabs** without opening Settings |
-| Lock or unlock the project | Lock the open project against accidental changes, or unlock it |
+| Lock or unlock the project | Lock the current project against accidental changes, or unlock it |
 | Project settings… | Open the project's settings |
 | Convert a date… | A year in every calendar of the project |
 | Open the tutorial | This tutorial, in your browser |

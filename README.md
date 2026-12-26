@@ -103,6 +103,8 @@ Each project has its own settings (above): column levels, row labels, card statu
   notes when Zyx Plot saves them.
 - **Small and plain.** Written in plain TypeScript with no UI framework bundled: Obsidian provides the
   editor, Markdown rendering and popups.
+- **Several projects at once.** Each project opens in its own tabs, beside the ones already open.
+  Commands act on the project in the active tab.
 - **Newer projects open read-only.** A project saved by a newer version of the file format opens
   read-only until you update Zyx Plot.
 - **Upgrading from Zyx Plot 1.x.** Zyx Plot 2 keeps characters, family trees and pictures at
