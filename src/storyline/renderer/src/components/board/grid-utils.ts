@@ -700,6 +700,12 @@ export interface PlacedCard {
    * can hold more than one card instead of them landing on top of each other.
    */
   stackIndex: number
+  /**
+   * Zyx Plot #154: how many levels the cluster of overlapping cards this card
+   * belongs to uses. A row is as deep as its deepest cluster; a shallower one
+   * is drawn in the middle of the row rather than at its top. Absent means one.
+   */
+  clusterDepth?: number
 }
 
 export interface BoardLayout {
@@ -756,6 +762,8 @@ export interface PlacedStructureBar {
   endFrac: number
   /** Level within its line where bars overlap, as cards (#66). */
   stackIndex: number
+  /** Levels its cluster of overlapping bars uses, as cards (Zyx Plot #154). */
+  clusterDepth?: number
 }
 
 export interface StructureLayout {
@@ -1006,9 +1014,13 @@ export const markerKey = (lineIndex: number, slotIndex: number): string => `${li
  * overlap therefore stay on level 0 and a board that never stacks looks exactly
  * as it did before.
  *
- * Mutates `stackIndex` in place and returns the depth needed.
+ * Zyx Plot #154: it also sets each card's `clusterDepth`, the levels used by
+ * its cluster: the run of cards linked by overlaps. A cluster starts with every
+ * level free, so its levels are 0 to clusterDepth - 1.
+ *
+ * Mutates `stackIndex` and `clusterDepth` in place and returns the depth needed.
  */
-function assignStackLevels(cards: (SlotSpan & { stackIndex: number })[]): number {
+function assignStackLevels(cards: (SlotSpan & { stackIndex: number; clusterDepth?: number })[]): number {
   // Zyx Plot #74: by where the bars really start and end, so two bars sharing a
   // column without overlapping (0–40% and 60–100%) sit on one level.
   const from = (pc: SlotSpan): number => pc.startSlot + pc.startFrac
@@ -1016,13 +1028,24 @@ function assignStackLevels(cards: (SlotSpan & { stackIndex: number })[]): number
   const ordered = [...cards].sort((a, b) => from(a) - from(b) || to(a) - to(b))
   /** Where each level's last bar ends. */
   const levelEnds: number[] = []
+  let cluster: typeof cards = []
+  let clusterEnd = -Infinity
+  const closeCluster = (): void => {
+    const depth = Math.max(1, ...cluster.map((c) => c.stackIndex + 1))
+    for (const c of cluster) c.clusterDepth = depth
+    cluster = []
+  }
 
   for (const pc of ordered) {
+    if (from(pc) >= clusterEnd) closeCluster()
     let level = levelEnds.findIndex((end) => end <= from(pc))
     if (level === -1) level = levelEnds.length
     levelEnds[level] = to(pc)
     pc.stackIndex = level
+    cluster.push(pc)
+    clusterEnd = Math.max(clusterEnd, to(pc))
   }
+  closeCluster()
   return Math.max(1, levelEnds.length)
 }
 

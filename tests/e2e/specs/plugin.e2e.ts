@@ -41,6 +41,8 @@ describe('Zyx Plot loads', function () {
       'show-family',
       'show-places',
       'switch-note-view',
+      // #155
+      'switch-board-tabs',
       // The board
       'new-board',
       'swap-rows-columns',
@@ -77,6 +79,7 @@ describe('Zyx Plot loads', function () {
         heading: 'Board',
         names: [
           'Note opened from a board',
+          'Board tabs',
           'Escape closes the side note',
           'Card text size',
           'Image card height',

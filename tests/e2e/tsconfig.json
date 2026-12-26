@@ -4,5 +4,5 @@
     "types": ["node", "@wdio/globals/types", "@wdio/mocha-framework", "wdio-obsidian-service"]
   },
   "exclude": [],
-  "include": ["./**/*.ts", "../../wdio.conf.mts", "../../wdio.mobile.conf.mts", "../../wdio.tutorial.conf.mts", "../../wdio.earliest.conf.mts", "../../wdio.demo.conf.mts", "../../src/plugin/example/virtual.d.ts"]
+  "include": ["./**/*.ts", "../../wdio.conf.mts", "../../wdio.mobile.conf.mts", "../../wdio.tutorial.conf.mts", "../../wdio.earliest.conf.mts", "../../wdio.demo.conf.mts", "../../wdio.readme.conf.mts", "../../src/plugin/example/virtual.d.ts"]
 }

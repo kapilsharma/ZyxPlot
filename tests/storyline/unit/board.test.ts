@@ -438,6 +438,43 @@ describe('card stacking (#66)', () => {
     expect(layout.fullCards.map((c) => c.stackIndex).sort()).toEqual([0, 1, 2])
     expect(layout.stackDepth.get(layout.rows.lineOfChar.get('a')!)).toBe(3)
   })
+
+  // Zyx Plot #154: a cluster shallower than its row is drawn in the middle of it.
+  it('gives each cluster of overlapping cards its own depth', () => {
+    const layout = buildBoardLayout(
+      board({
+        cards: [
+          at('alone', 'a', 'ch1'),
+          at('pair1', 'a', 'ch2'),
+          at('pair2', 'a', 'ch2'),
+          at('trio1', 'a', 'ch4'),
+          at('trio2', 'a', 'ch4'),
+          at('trio3', 'a', 'ch4')
+        ]
+      }),
+      chars,
+      timeline,
+      note
+    )
+    const depth = new Map(layout.fullCards.map((c) => [c.card.id, c.clusterDepth]))
+    expect(depth.get('alone')).toBe(1)
+    expect([depth.get('pair1'), depth.get('pair2')]).toEqual([2, 2])
+    expect([depth.get('trio1'), depth.get('trio2'), depth.get('trio3')]).toEqual([3, 3, 3])
+    expect(layout.stackDepth.get(layout.rows.lineOfChar.get('a')!)).toBe(3)
+  })
+
+  it('links cards into one cluster through a card spanning them', () => {
+    // span covers ch1–ch3; c1 sits under it in ch1 and c3 in ch3: one cluster, two levels.
+    const layout = buildBoardLayout(
+      board({ cards: [at('span', 'a', 'ch1', 'ch3'), at('c1', 'a', 'ch1'), at('c3', 'a', 'ch3'), at('later', 'a', 'ch4')] }),
+      chars,
+      timeline,
+      note
+    )
+    const depth = new Map(layout.fullCards.map((c) => [c.card.id, c.clusterDepth]))
+    expect([depth.get('span'), depth.get('c1'), depth.get('c3')]).toEqual([2, 2, 2])
+    expect(depth.get('later')).toBe(1)
+  })
 })
 
 describe('withFilters (#140)', () => {

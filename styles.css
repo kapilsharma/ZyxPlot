@@ -46,6 +46,15 @@
   flex-direction: column;
   height: 100%;
 }
+/* #155: a board tab's name stays on one line. When the tabs don't fit (a
+   narrow board, say with a note open beside it), Settings → Board tabs decides:
+   - .tabs-scroll (the default): every name whole, and the row scrolls sideways
+     (the mouse wheel scrolls it, see boardView.ts). No scrollbar: the line under
+     the tabs is drawn as an inset shadow, which a tab covers, since a scrolling
+     row would clip the active tab's usual -1px overlap of a border.
+   - .tabs-shrink: the tabs shrink, like a browser's, and a long name is cut off
+     with …; the tooltip shows it whole.
+   The + button never shrinks. */
 .zyx-plot .board-tabs {
   display: flex;
   align-items: center;
@@ -53,7 +62,31 @@
   padding: 8px 16px 0;
   border-bottom: 1px solid var(--border);
 }
+.zyx-plot .board-tabs.tabs-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  border-bottom: none;
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+.zyx-plot .board-tabs.tabs-scroll::-webkit-scrollbar {
+  display: none;
+}
+.zyx-plot .board-tabs.tabs-scroll .board-tab {
+  flex: 0 0 auto;
+}
+.zyx-plot .board-tabs.tabs-scroll .board-tab.active {
+  margin-bottom: 0;
+}
+.zyx-plot .board-tabs.tabs-shrink .board-tab {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 16em;
+}
 .zyx-plot .board-tab {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
   padding: 6.4px 12.8px;
   border: 1px solid var(--border);
   border-bottom: none;
@@ -70,7 +103,13 @@
   font-weight: 600;
   margin-bottom: -1px;
 }
+.zyx-plot .board-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .zyx-plot .board-tab.add {
+  flex-shrink: 0;
   border-radius: 6px;
   font-size: 16px;
   line-height: 1;
@@ -2608,6 +2647,7 @@
   pointer-events: none;
 }
 .zyx-plot .board-tab-pct {
+  flex-shrink: 0;
   margin-left: 6px;
   font-size: var(--font-ui-smaller);
   font-weight: normal;

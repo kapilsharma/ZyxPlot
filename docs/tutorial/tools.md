@@ -10,7 +10,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | --- | --- |
 | Open a project | The ribbon icon (a grid of four squares), **Zyx Plot: Open project**, or click the project's `.zyxp` link file |
 | Switch views | The tabs at the top: **Boards**, **Characters**, **Family**, **Places**, **Chapters** (your own name for columns) and **Settings** |
-| Switch boards | The board tabs under them. **+** adds a board |
+| Switch boards | The board tabs under them. **+** adds a board. When they don't fit, the mouse wheel scrolls them; **Settings → Zyx Plot → Board tabs** can shrink them instead. Rest the mouse on a tab for its full name |
 | Zoom the board | **−** / **100%** / **+** in the toolbar, or **Ctrl** + scroll (**Cmd** on a Mac) |
 | Back to the board from a note | **Escape**, in a note opened from a board |
 
@@ -101,6 +101,7 @@ Run them from the command palette (**Ctrl+P**, or **Cmd+P** on a Mac). Each star
 | Reload project from disk | Read the open project's files again, when some were changed outside Obsidian and the board didn't follow. Opening the project again does the same |
 | Show board / Show rows (characters) / Show timeline (columns) / Show family tree / Show places | Open that view |
 | Switch how board notes open (new tab, popup, side tab) | Change **Note opened from a board** without opening Settings |
+| Switch board tabs (full names that scroll, or shrink to fit) | Change **Board tabs** without opening Settings |
 | Project settings… | Open the project's settings |
 | Convert a date… | A year in every calendar of the project |
 | Open the tutorial | This tutorial, in your browser |

@@ -75,7 +75,7 @@ Keep the board short and high level, and put the details in the note. Because ca
 <table>
   <tr>
     <td><img src="./images/05-settings-1.png" alt="Project settings: general, project and column levels" /></td>
-    <td><img src="./images/06-settings-2.png" alt="Project settings: rows, project kind and card statuses" /></td>
+    <td><img src="./images/06-settings-2.png" alt="Project settings: card statuses and calendars" /></td>
   </tr>
 </table>
 

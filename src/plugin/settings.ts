@@ -26,6 +26,8 @@ import { openHelp } from './help'
 export type ZyxSettings = AppSettings & {
   /** Escape closes the note Zyx Plot opened to the side (StoryLine's side panel closes on Escape). */
   escapeClosesSideNote: boolean
+  /** #155: board tabs that don't fit: full names and a row that scrolls, or tabs that shrink and cut long names off. */
+  boardTabs: BoardTabs
   /** Thickness of the % complete bar along a card's bottom edge, in px (#26). */
   progressBarHeight: number
   /**
@@ -134,12 +136,40 @@ export function needsTabSwitch(raw: unknown): boolean {
   return !!raw && typeof raw === 'object' && (raw as { noteViewTabDefault?: unknown }).noteViewTabDefault !== true
 }
 
+/**
+ * #155: what board tabs do when there are more than fit. 'scroll' keeps every
+ * name whole and lets the row of tabs scroll sideways (the mouse wheel scrolls
+ * it); 'shrink' shrinks the tabs, like a browser's, and cuts long names off
+ * with …. Either way a tab's tooltip starts with its full name.
+ */
+export type BoardTabs = 'scroll' | 'shrink'
+
+export const BOARD_TABS_OPTIONS: Record<BoardTabs, string> = {
+  scroll: 'Full names, scroll',
+  shrink: 'Shrink to fit'
+}
+
+export const BOARD_TABS_DESC =
+  'When a project has more board tabs than fit: keep every name whole and scroll the tabs sideways (the mouse wheel scrolls them), or shrink the tabs and cut long names off with …. Either way, resting the mouse on a tab shows its full name.'
+
+/** A saved board-tabs value; anything else is 'scroll', the default. */
+export function asBoardTabs(value: unknown): BoardTabs {
+  return value === 'shrink' ? 'shrink' : 'scroll'
+}
+
+/** The command that switches board tabs (#155): the other choice, and the notice that says which is on. */
+export function switchBoardTabs(current: BoardTabs): { next: BoardTabs; notice: string } {
+  return current === 'scroll'
+    ? { next: 'shrink', notice: 'Board tabs now shrink to fit; long names are cut off.' }
+    : { next: 'scroll', notice: 'Board tabs now show full names and scroll.' }
+}
+
 export const NOTE_VIEW_DESC =
   'What a click on a card, a row name or a column note opens: the note in a tab next to the board’s (one tab, reused), a read-only popup over the board, or the note in a tab on the right, beside the board. On a phone or tablet, “to the side” opens a tab too.'
 
 export function loadSettings(raw: unknown): ZyxSettings {
   const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<ZyxSettings>
-  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], swappedHeaderWidths: {}, cardDateCalendars: {}, calendarViews: {}, ...data }
+  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, boardTabs: 'scroll', progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], swappedHeaderWidths: {}, cardDateCalendars: {}, calendarViews: {}, ...data }
   s.progressBarHeight = clampProgressBarHeight(s.progressBarHeight)
   s.cardImageMaxHeight = clampCardImageHeight(s.cardImageMaxHeight)
   s.cardImageTitle = normalizeCardImageTitle(s.cardImageTitle)
@@ -149,6 +179,7 @@ export function loadSettings(raw: unknown): ZyxSettings {
   if (needsTabSwitch(raw)) s.boardNoteView = 'tab'
   s.noteViewTabDefault = true
   if (typeof s.escapeClosesSideNote !== 'boolean') s.escapeClosesSideNote = true
+  s.boardTabs = asBoardTabs(s.boardTabs)
   s.swappedBoards = Array.isArray(s.swappedBoards) ? s.swappedBoards.filter((k): k is string => typeof k === 'string') : []
   const widths = s.swappedHeaderWidths && typeof s.swappedHeaderWidths === 'object' ? s.swappedHeaderWidths : {}
   s.swappedHeaderWidths = Object.fromEntries(Object.entries(widths).filter(([, w]) => typeof w === 'number' && Number.isFinite(w) && w > 0))
@@ -197,6 +228,7 @@ export class ZyxSettingTab extends PluginSettingTab {
   override async setControlValue(key: string, value: unknown): Promise<void> {
     const s = this.plugin.prefs
     if (key === 'boardNoteView') s.boardNoteView = asNoteView(value)
+    else if (key === 'boardTabs') s.boardTabs = asBoardTabs(value)
     else if (key === 'cardImageTitle') s.cardImageTitle = normalizeCardImageTitle(value)
     else (s as unknown as Record<string, unknown>)[key] = value
     await this.plugin.saveSettings()
@@ -231,6 +263,12 @@ export class ZyxSettingTab extends PluginSettingTab {
             name: 'Note opened from a board',
             desc: NOTE_VIEW_DESC,
             control: { type: 'dropdown', key: 'boardNoteView', options: NOTE_VIEW_OPTIONS }
+          },
+          {
+            name: 'Board tabs',
+            desc: BOARD_TABS_DESC,
+            aliases: ['tabs', 'board names', 'scroll tabs'],
+            control: { type: 'dropdown', key: 'boardTabs', options: BOARD_TABS_OPTIONS }
           },
           {
             name: 'Escape closes the side note',

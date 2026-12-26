@@ -43,7 +43,7 @@ At the top of every Zyx Plot tab is the project's name and five tabs:
 | **Chapters** | The columns as a tree: acts, chapters, scenes. It takes your own name for columns (chapter 2) |
 | **Settings** | The project's settings. It is different from obsidian settings as different projects can have different settings. |
 
-Under them are the **board tabs**. A new project has one board, **Main Board**. The **+** beside it adds another.
+Under them are the **board tabs**. A new project has one board, **Main Board**. The **+** beside it adds another. When there are more tabs than fit, scroll them sideways with the mouse wheel, or choose in **Settings → Zyx Plot → Board tabs** to shrink them instead, cutting long names off with **…**. Rest the mouse on a tab to read its full name.
 
 Under the board tabs is the **toolbar**: **Save preset**, **+ Column** and **+ Row** on the left, and on the right the buttons that change what the board shows, zoom, **📤** to export, and last, **?** for help: this tutorial, the README, and where to report a problem. [The tools](tools.md) lists them all; this tutorial show them as they come up.
 
