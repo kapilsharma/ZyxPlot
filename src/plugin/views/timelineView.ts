@@ -23,6 +23,7 @@ import type { LinkTarget } from '../deepLink'
 import { addLinkItems } from '../ui/linkMenu'
 import { renderColumnGroupForm, renderTimelineForm } from '../forms'
 import { entityPath } from '../notes'
+import { parentForLevel } from '../../core/levelParent'
 
 export const TIMELINE_VIEW = 'zyx-plot-timeline'
 
@@ -106,7 +107,15 @@ export class TimelineView extends ProjectView {
       b.addEventListener('click', fn)
     }
     addBtn(`+ ${leafWord}`, () => this.select(null, { kind: 'unit', parent: null }))
-    for (let d = 0; d < levels.length - 1; d++) addBtn(`+ ${word(d)}`, () => this.select(null, { kind: 'node', parent: null }))
+    // #167: a new group of a level below the top goes inside a group of the level above
+    // (a Culture inside a Range): the selected one, or the last. None yet: add that first.
+    for (let d = 0; d < levels.length - 1; d++) {
+      const parent = parentForLevel(tree, d, this.selected)
+      const b = actions.createEl('button', { text: `+ ${word(d)}` })
+      b.disabled = ro || parent === undefined
+      if (parent === undefined) b.title = `Add a ${word(d - 1).toLowerCase()} first: a ${word(d).toLowerCase()} goes inside one.`
+      b.addEventListener('click', () => this.select(null, { kind: 'node', parent: parent ?? null }))
+    }
     addBtn('+ Add multiple', () => forms.addOutline(store, boardId))
 
     if (rows.length === 0) {
@@ -236,9 +245,13 @@ export class TimelineView extends ProjectView {
       if (this.creating) {
         const { kind, parent } = this.creating
         const label = kind === 'unit' ? leafWord : word(parent ? tree.depthOf({ kind: 'node', id: parent }) + 1 : 0)
-        formEl.createEl('h3', { text: `New ${label.toLowerCase()}` })
+        const heading = formEl.createEl('h3', { text: `New ${label.toLowerCase()}` })
         const host = formEl.createDiv()
-        const hooks = { onSaved: () => this.select(null), onCancel: () => this.select(null) }
+        const hooks = {
+          onSaved: () => this.select(null),
+          onCancel: () => this.select(null),
+          onLevelWord: (w: string) => heading.setText(`New ${w.toLowerCase()}`)
+        }
         if (kind === 'node') renderColumnGroupForm(host, store, boardId, null, parent, hooks)
         else renderTimelineForm(host, store, boardId, null, parent, hooks)
       } else if (group) {

@@ -85,7 +85,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | Characters | The cast with search, filters and **Sort by** / **then by** (name, group, family, role, age, born, a custom field…), the form of the one you click, and their note. **+ Add**, **+ Add multiple** |
 | Family | Family trees: **Tree settings**, **+ Add person**, **Show missing people**, **Convert to timeline**. **+** makes another tree; right-click a tree's tab to rename, duplicate or delete it |
 | Places | Where the story happens: each place has a name, an icon and a note, and is shared by every board. The number is how many cards happen there. **+ Place** adds one. Two places can't have the same name. Deleting a place keeps its cards |
-| Chapters | The column tree and the form of the column or group you click. Drag to reorder or move into a group; ↑ / ↓ move within one. **+ Add**, **+ Add multiple** |
+| Chapters | The column tree and the form of the column or group you click. Drag to reorder or move into a group; ↑ / ↓ move within one. A **+** button for each level, named after it (**+ Act**, **+ Short**): a group of a lower level goes inside the selected group of the level above, or the last one (pick another under **Inside**). **+ Add multiple** |
 | Settings | Note opened from a board, project name, column levels, Manuscript row, default story structure (offered to boards with none when you change it), row label, project kind, card statuses, calendars |
 
 ## Commands
