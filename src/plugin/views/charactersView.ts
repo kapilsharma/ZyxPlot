@@ -19,6 +19,8 @@ import { addLinkItems } from '../ui/linkMenu'
 import { addBoardMember, removeBoardMember } from '@renderer/components/board/grid-utils'
 import { deleteEverywhereMessage, isMember, removeBlocked } from '../membership'
 import { lower, words, type Words } from '../words'
+import { normalize } from '@main/data/paths'
+import { DEFAULT_SORT, sectionOf, sortCharacters, sortKeys, type CharacterSort, type SortKey } from '../../core/characterSort'
 
 export const CHARACTERS_VIEW = 'zyx-plot-characters'
 
@@ -217,6 +219,33 @@ export class CharactersView extends ProjectView {
         )
       }
     }
+    // #159: sort by a first key, then a second within it; remembered per project on this device.
+    const sortKey = normalize(store.root)
+    const sort = this.plugin.prefs.characterSort[sortKey] ?? DEFAULT_SORT
+    const keys = sortKeys(characters)
+    const labelOf = (k: SortKey): string => keys.find((x) => x.key === k)?.label ?? k.replace(/^custom:/, '')
+    const setSort = (next: CharacterSort): void => {
+      if (next.first === DEFAULT_SORT.first && next.then === DEFAULT_SORT.then) delete this.plugin.prefs.characterSort[sortKey]
+      else this.plugin.prefs.characterSort[sortKey] = next
+      void this.plugin.saveSettings()
+      this.refresh()
+    }
+    const picker = (label: string, value: SortKey, onPick: (k: SortKey) => void): HTMLElement => {
+      const select = el('select', { cls: 'dropdown', attr: { 'aria-label': label } })
+      const options = keys.some((k) => k.key === value) ? keys : [...keys, { key: value, label: labelOf(value) }]
+      for (const k of options) select.append(el('option', { text: k.label, attr: { value: k.key } }))
+      select.value = value
+      select.addEventListener('change', () => onPick(select.value as SortKey))
+      return el('label', { cls: 'entity-sort-pick' }, [el('span', { cls: 'muted small', text: label }), select])
+    }
+    list.append(
+      el('div', { cls: 'entity-sort' }, [
+        picker('Sort by', sort.first, (k) => setSort({ ...sort, first: k })),
+        picker('then by', sort.then, (k) => setSort({ ...sort, then: k }))
+      ])
+    )
+    const ctx = { calendars: store.calendars, rows: w.rows }
+
     const ul = list.createEl('ul')
     const matches = (c: Character): boolean => {
       if (mixed && this.kind !== 'any' && kindOf(c) !== this.kind) return false
@@ -230,7 +259,7 @@ export class CharactersView extends ProjectView {
     }
     const drawItems = (): void => {
       ul.empty()
-      const shown = characters.filter(matches)
+      const shown = sortCharacters(characters.filter(matches), sort, ctx)
       if (shown.length === 0) {
         ul.append(
           el('p', {
@@ -240,7 +269,12 @@ export class CharactersView extends ProjectView {
         )
         return
       }
+      // A heading each time the first key's value changes (#159): "Researchers", "No group".
+      let section: string | null = null
       for (const c of shown) {
+        const head = sectionOf(c, sort.first, ctx, labelOf(sort.first))
+        if (head !== null && head !== section) ul.append(el('li', { cls: 'entity-section', text: head }))
+        section = head
         ul.append(
           el('li', {}, [
             el('button', { cls: ['entity-row', c.id === this.selectedId && !this.creating && 'active'], on: { click: () => this.select(c.id), contextmenu: (e) => this.characterMenu(e, store, data, c) } }, [

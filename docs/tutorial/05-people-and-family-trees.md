@@ -9,6 +9,7 @@ This chapter works in the example, **Zyx Stories**.
 Press the **Characters** tab. It has three columns:
 
 - **On the left, the cast:** everyone in the project, with a search box and filters: **Whole project**, **On this board** (the board you came from), **On a tree**, and **Reference** (on neither: someone you keep notes on).
+  **Sort by** and **then by** order the list: by name (the default), or by group, role, family, species, gender, age, born, died, row type or any custom field, with a heading for each group or family. Zyx Plot remembers the choice for the project.
 - **In the middle, the form** of the person you click: name, colour, row type, role, age, species, group, tags, and the family fields below.
 - **On the right, their note.** **Write a note** (or **Edit note**) opens the character's file as an ordinary Obsidian note.
 
