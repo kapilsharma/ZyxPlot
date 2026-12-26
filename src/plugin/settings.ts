@@ -34,6 +34,11 @@ export type ZyxSettings = AppSettings & {
    * by name. Kept here, like swap, so the project's files don't change.
    */
   characterSort: Record<string, CharacterSort>
+  /**
+   * #160: project folders the author locked against accidental changes, on
+   * this device. Kept here, like swap, so the project's files don't change.
+   */
+  lockedProjects: string[]
   /** Thickness of the % complete bar along a card's bottom edge, in px (#26). */
   progressBarHeight: number
   /**
@@ -175,7 +180,7 @@ export const NOTE_VIEW_DESC =
 
 export function loadSettings(raw: unknown): ZyxSettings {
   const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<ZyxSettings>
-  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, boardTabs: 'scroll', characterSort: {}, progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], swappedHeaderWidths: {}, cardDateCalendars: {}, calendarViews: {}, ...data }
+  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, boardTabs: 'scroll', characterSort: {}, lockedProjects: [], progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], swappedHeaderWidths: {}, cardDateCalendars: {}, calendarViews: {}, ...data }
   s.progressBarHeight = clampProgressBarHeight(s.progressBarHeight)
   s.cardImageMaxHeight = clampCardImageHeight(s.cardImageMaxHeight)
   s.cardImageTitle = normalizeCardImageTitle(s.cardImageTitle)
@@ -193,6 +198,7 @@ export function loadSettings(raw: unknown): ZyxSettings {
       return [k, { first: asSortKey(o.first, DEFAULT_SORT.first), then: asSortKey(o.then, DEFAULT_SORT.then) }]
     })
   )
+  s.lockedProjects = Array.isArray(s.lockedProjects) ? s.lockedProjects.filter((k): k is string => typeof k === 'string') : []
   s.swappedBoards = Array.isArray(s.swappedBoards) ? s.swappedBoards.filter((k): k is string => typeof k === 'string') : []
   const widths = s.swappedHeaderWidths && typeof s.swappedHeaderWidths === 'object' ? s.swappedHeaderWidths : {}
   s.swappedHeaderWidths = Object.fromEntries(Object.entries(widths).filter(([, w]) => typeof w === 'number' && Number.isFinite(w) && w > 0))

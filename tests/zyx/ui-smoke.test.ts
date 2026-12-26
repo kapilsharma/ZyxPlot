@@ -55,6 +55,10 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
     manuscriptLevel: () => manuscriptLevel(store.snapshot!.project),
     words: () => words(store.snapshot!.project),
     saveBoard: (b) => void store.mutate((r) => api.saveBoard(r, b)),
+    saveBoardView: (b) => void store.mutateView((r) => api.saveBoard(r, b)),
+    get canChangeView() {
+      return !store.newerVersion
+    },
     createCard: (input) => store.mutate((r) => api.createCard(r, input)),
     updateCard: (boardId, card) => void store.mutate((r) => api.updateCard(r, boardId, card)),
     deleteCard: (boardId, id) => void store.mutate((r) => api.deleteCard(r, boardId, id)),

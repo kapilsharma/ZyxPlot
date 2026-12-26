@@ -205,6 +205,8 @@ export default class ZyxPlotPlugin extends Plugin {
         }
         // #150: on desktop, outside changes are a cue to look for ones Obsidian missed.
         const store = new ProjectStore(root, version > SCHEMA_VERSION, !Platform.isMobile)
+        // #160: locked on this device before it opens, so opening writes nothing either.
+        store.setLocked(this.isLocked(root))
         await store.open()
         this.calendarNotice(await store.loadCalendars())
         this.store?.dispose()
@@ -405,6 +407,25 @@ export default class ZyxPlotPlugin extends Plugin {
     return leaf
   }
 
+  /** #160: whether the author locked the project at `root` on this device. */
+  isLocked(root: string): boolean {
+    return this.prefs.lockedProjects.includes(normalize(root))
+  }
+
+  /**
+   * #160: lock or unlock a project against accidental changes. Kept in the
+   * plugin's settings (this device), so the project's files don't change.
+   * A project saved by a newer version stays read-only either way.
+   */
+  async toggleLock(store: ProjectStore): Promise<void> {
+    const key = normalize(store.root)
+    const on = !store.locked
+    this.prefs.lockedProjects = on ? [...this.prefs.lockedProjects.filter((k) => k !== key), key] : this.prefs.lockedProjects.filter((k) => k !== key)
+    store.setLocked(on)
+    await this.saveSettings()
+    new Notice(on ? `Locked "${rootLabel(store.root)}": nothing in it can be changed until you unlock it.` : `Unlocked "${rootLabel(store.root)}".`)
+  }
+
   /** The board view the user is looking at, or the first one. */
   activeBoardView(): BoardView | null {
     const active = this.app.workspace.getActiveViewOfType(BoardView)
@@ -488,6 +509,15 @@ export default class ZyxPlotPlugin extends Plugin {
         this.prefs.boardNoteView = next
         void this.saveSettings()
         new Notice(notice)
+      }
+    })
+    // #160: lock the open project against accidental changes, or unlock it.
+    this.addCommand({
+      id: 'toggle-lock',
+      name: 'Lock or unlock the project',
+      callback: () => {
+        if (this.store) void this.toggleLock(this.store)
+        else new Notice('Open a Zyx Plot project first.')
       }
     })
     // #155: full board names that scroll, or tabs that shrink, without going to Settings.

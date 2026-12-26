@@ -128,8 +128,10 @@ export class NoteOpener {
    * Open a file where notes from the board go (reused: split off beside the
    * board, or the note tab, #47), or with `beside` false in a fresh tab.
    * `subpath` (`#Heading`, `#^block`) scrolls to that part of the note.
+   * `reading` (#160: a locked or read-only project) opens it in Reading view,
+   * where an accidental keystroke changes nothing; the author can still switch to editing.
    */
-  async openFile(path: string, beside = true, subpath = ''): Promise<void> {
+  async openFile(path: string, beside = true, subpath = '', reading = false): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(path)
     if (!(file instanceof TFile)) {
       new Notice(`File not found: ${path}`)
@@ -147,14 +149,14 @@ export class NoteOpener {
     } else {
       leaf = this.app.workspace.getLeaf('tab')
     }
-    await leaf.openFile(file, subpath ? { eState: { subpath } } : undefined)
+    await leaf.openFile(file, subpath || reading ? { ...(subpath ? { eState: { subpath } } : {}), ...(reading ? { state: { mode: 'preview' } } : {}) } : undefined)
     this.app.workspace.setActiveLeaf(leaf, { focus: true })
   }
 
   /** Open a card's note, as a popup or in the side tab. `heading` (`A` or `A#B`) scrolls to it (#36). */
   openNote(store: ProjectStore, boardId: string, noteId: string, heading = ''): void {
     const path = entityPath(store.root, boardId, 'note', noteId)
-    if (this.mode() !== 'popup') void this.openFile(path, true, this.headingSubpath(path, heading))
+    if (this.mode() !== 'popup') void this.openFile(path, true, this.headingSubpath(path, heading), store.readOnly)
     else new NotePopup(this.app, store, boardId, noteId, this, heading).open()
   }
 
@@ -189,7 +191,7 @@ export class NoteOpener {
 
   openEntity(store: ProjectStore, boardId: string, kind: EntityBodyKind, id: string, heading = ''): void {
     const path = entityPath(store.root, boardId, kind, id)
-    if (this.mode() !== 'popup') void this.openFile(path, true, this.headingSubpath(path, heading))
+    if (this.mode() !== 'popup') void this.openFile(path, true, this.headingSubpath(path, heading), store.readOnly)
     else new EntityPopup(this.app, store, boardId, kind, id, this, heading).open()
   }
 

@@ -1726,6 +1726,25 @@
   margin: 0;
   font-size: 16.8px;
 }
+/* #160: the project name and its lock, side by side. */
+.zyx-plot .project-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.zyx-plot .zyx-lock {
+  color: var(--text-faint);
+}
+.zyx-plot .zyx-lock.is-locked {
+  color: var(--interactive-accent);
+}
+.zyx-plot .zyx-banner.zyx-locked {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-left: 3px solid var(--interactive-accent);
+}
 .zyx-plot .project-head .tabs {
   display: flex;
   gap: 4px;

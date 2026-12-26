@@ -40,16 +40,48 @@ export class ProjectStore {
   /** #150: every project file's size and modified time when last seen; null when not checking. */
   private stamps: Stamps | null = null
 
+  /**
+   * #160: locked by the author against accidental changes, on this device:
+   * read-only like a newer project, until unlocked. Set by the plugin.
+   */
+  private lockedNow = false
+
   constructor(
     readonly root: string,
     /** True when the project's schema is newer than this build: never write. */
-    readonly readOnly: boolean,
+    readonly newerVersion: boolean,
     /**
      * #150: after outside changes, check every file for others Obsidian missed.
      * On for desktop; phones and tablets rely on Reload project from disk.
      */
     private readonly checkMissed = false
   ) {}
+
+  /** Nothing can be changed: the project was saved by a newer version, or the author locked it (#160). */
+  get readOnly(): boolean {
+    return this.newerVersion || this.lockedNow
+  }
+
+  /** #160: whether the author locked the project (a newer version's project is read-only, not locked). */
+  get locked(): boolean {
+    return this.lockedNow
+  }
+
+  /** #160: lock or unlock; the views follow. */
+  setLocked(on: boolean): void {
+    if (this.lockedNow === on) return
+    this.lockedNow = on
+    this.emit()
+  }
+
+  /** Why an edit was refused. */
+  private readOnlyError(): Error {
+    return new Error(
+      this.newerVersion
+        ? 'This project was saved by a newer version, so Zyx Plot opens it read-only. Update Zyx Plot to edit it.'
+        : 'Project locked. Unlock it first to edit.'
+    )
+  }
 
   /** Note what every project file looks like now (#150). */
   private async restamp(): Promise<void> {
@@ -138,7 +170,7 @@ export class ProjectStore {
   /** Save the calendars (already checked with `calendarProblems`). Nothing is written when none exist and there were none. */
   async saveCalendars(calendars: Calendar[]): Promise<void> {
     if (this.readOnly) {
-      this.fail(new Error('This project was saved by a newer version, so Zyx Plot opens it read-only. Update Zyx Plot to edit it.'))
+      this.fail(this.readOnlyError())
       return
     }
     const path = join(this.root, CALENDARS_FILE)
@@ -171,12 +203,30 @@ export class ProjectStore {
   }
 
   /**
+   * #160: a change to how the board looks (zoom, collapsed groups), which a
+   * locked project still allows: reading a crowded plan needs it, and it moves
+   * nothing. A project saved by a newer version still writes nothing.
+   */
+  async mutateView(fn: (root: string) => Promise<SnapshotReply>): Promise<void> {
+    if (this.newerVersion) {
+      this.fail(this.readOnlyError())
+      return
+    }
+    this.error = null
+    try {
+      await this.receive(await fn(this.root))
+    } catch (err) {
+      this.fail(err)
+    }
+  }
+
+  /**
    * Run a mutation and merge its reply. Errors are kept in `error` (and
    * reported), not thrown, the way StoryLine's `run` sets its error bar.
    */
   async mutate(fn: (root: string) => Promise<SnapshotReply>): Promise<void> {
     if (this.readOnly) {
-      this.fail(new Error('This project was saved by a newer version, so Zyx Plot opens it read-only. Update Zyx Plot to edit it.'))
+      this.fail(this.readOnlyError())
       return
     }
     this.error = null

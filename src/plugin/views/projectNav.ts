@@ -1,4 +1,4 @@
-import type { WorkspaceLeaf } from 'obsidian'
+import { setIcon, type WorkspaceLeaf } from 'obsidian'
 import { hasFamilyFeatures, rowLabel, timelineLabel } from '@shared/project'
 import { pluralize } from '@renderer/lib/text'
 import type ZyxPlotPlugin from '../main'
@@ -33,7 +33,22 @@ export function renderProjectNav(
   const project = store.snapshot?.project
   if (!project) return
   const head = parent.createDiv({ cls: 'project-head' })
-  head.createEl('h1', { cls: 'project-title', text: project.name })
+  const title = head.createDiv({ cls: 'project-title-row' })
+  title.createEl('h1', { cls: 'project-title', text: project.name })
+  // #160: the lock, beside the name in every view, so a locked project shows it.
+  const lock = title.createEl('button', {
+    cls: ['zyx-lock', 'clickable-icon', store.locked ? 'is-locked' : ''].join(' '),
+    attr: {
+      'aria-label': store.newerVersion
+        ? 'Read-only: saved by a newer version of Zyx Plot'
+        : store.locked
+          ? 'Locked: nothing in this project can be changed. Click to unlock.'
+          : 'Lock the project against accidental changes'
+    }
+  })
+  setIcon(lock, store.readOnly ? 'lock' : 'lock-open')
+  lock.disabled = store.newerVersion
+  lock.addEventListener('click', () => void plugin.toggleLock(store))
   const nav = head.createEl('nav', { cls: 'tabs' })
   const tabs: Array<{ key: NavTab; label: string }> = [
     { key: 'boards', label: 'Boards' },
@@ -53,5 +68,13 @@ export function renderProjectNav(
       if (t.key === current) return
       void leaf.setViewState({ type: NAV_VIEWS[t.key], active: true, state: { root: store.root, boardId } })
     })
+  }
+  if (store.newerVersion) {
+    parent.createDiv({ cls: 'zyx-banner', text: 'Read-only: this project was saved by a newer version. Update Zyx Plot to edit it.' })
+  } else if (store.locked) {
+    // #160: why nothing can be changed, and the way out.
+    const bar = parent.createDiv({ cls: 'zyx-banner zyx-locked' })
+    bar.createSpan({ text: '🔒 Locked: nothing in this project can be changed until you unlock it.' })
+    bar.createEl('button', { text: 'Unlock' }).addEventListener('click', () => void plugin.toggleLock(store))
   }
 }
