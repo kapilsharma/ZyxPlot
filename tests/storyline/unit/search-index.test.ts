@@ -174,6 +174,16 @@ describe('cache invalidation', () => {
     expect(await searchProject(root, 'gap')).toHaveLength(2)
   })
 
+  it('another project being invalidated keeps this one cached; this one, however spelled, drops it (#162)', async () => {
+    await searchProject(root, 'newly') // warm the cache
+    await writeNote(root, 'adm', { id: 'fresh', uid: 'n_0009', title: 'Fresh', body: 'A newly written note.' })
+    invalidateSearchIndex(join(root, '..', 'another-project'))
+    expect(await searchProject(root, 'newly')).toEqual([])
+    // Another spelling of the same folder: `/` separators and a trailing slash.
+    invalidateSearchIndex(root.replace(/\\/g, '/') + '/')
+    expect(await searchProject(root, 'newly')).toHaveLength(1)
+  })
+
   it('invalidating with no argument clears everything, and the index rebuilds', async () => {
     expect(await searchProject(root, 'gap')).toHaveLength(2)
     invalidateSearchIndex()

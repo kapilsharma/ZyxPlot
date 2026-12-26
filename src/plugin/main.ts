@@ -679,7 +679,7 @@ export default class ZyxPlotPlugin extends Plugin {
       }
       const change = classify(rel, type)
       if (change) {
-        noteExternalChange()
+        noteExternalChange(store.root)
         store.externalChange(change)
         return
       }
@@ -687,13 +687,13 @@ export default class ZyxPlotPlugin extends Plugin {
       // report it as its board going away, so the store reloads in full (StoryLine's folderBoard rule).
       // So does the project's characters, trees or places folder as a whole.
       if (rel === 'characters' || rel === 'views' || rel === 'places') {
-        noteExternalChange()
+        noteExternalChange(store.root)
         store.externalChange({ kind: 'board', id: '*', boardId: '*', type: 'unlink' })
         return
       }
       const parts = rel.split('/')
       if (parts[0] === 'boards' && parts.length >= 2 && parts.length <= 3 && !parts[1].startsWith('.')) {
-        noteExternalChange()
+        noteExternalChange(store.root)
         store.externalChange({ kind: 'board', id: parts[1], boardId: parts[1], type: 'unlink' })
       }
     }

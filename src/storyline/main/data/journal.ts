@@ -36,14 +36,22 @@ export function recordTouch(path: string, type: TouchType): void {
   touches.set(key, type)
 }
 
-/** Take every recorded touch, oldest first, and forget them. */
-export function drainTouches(): Touch[] {
-  const out = [...touches].map(([path, type]) => ({ path, type }))
-  touches.clear()
+/**
+ * Take the recorded touches `which` accepts (every one, given nothing), oldest
+ * first, and forget them. Zyx Plot #162: several projects can be open, so the
+ * index drains only the touches of the project it updates; the others' wait.
+ */
+export function drainTouches(which?: (path: string) => boolean): Touch[] {
+  const out: Touch[] = []
+  for (const [path, type] of touches) {
+    if (which && !which(path)) continue
+    out.push({ path, type })
+    touches.delete(path)
+  }
   return out
 }
 
-/** Forget every recorded touch — a fresh index has read the files anyway. */
-export function clearTouches(): void {
-  touches.clear()
+/** Forget the touches `which` accepts (every one, given nothing): a fresh index has read the files anyway. */
+export function clearTouches(which?: (path: string) => boolean): void {
+  drainTouches(which)
 }

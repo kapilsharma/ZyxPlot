@@ -94,10 +94,11 @@ const randomUUID = (): string => crypto.randomUUID()
 /**
  * Zyx Plot: called when an external edit arrives (a vault event). An external
  * edit is the other way project content changes, so the search index has to
- * drop here too (Issue #59). Replaces StoryLine's `pushChange`.
+ * drop here too (Issue #59). Replaces StoryLine's `pushChange`. Given the
+ * project's root, only that project's cache goes (#162); given nothing, all.
  */
-export function noteExternalChange(): void {
-  invalidateSearchIndex()
+export function noteExternalChange(root?: string): void {
+  invalidateSearchIndex(root)
 }
 
 // ── Cascade helpers ─────────────────────────────────────────────────────────────

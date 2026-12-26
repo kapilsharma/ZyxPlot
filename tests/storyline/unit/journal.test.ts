@@ -32,6 +32,17 @@ describe('journal', () => {
     expect(drainTouches()).toHaveLength(1)
   })
 
+  it('drains only the paths asked for; the rest wait for their own project (#162)', () => {
+    recordTouch(join('/a', 'one.md'), 'change')
+    recordTouch(join('/b', 'two.md'), 'change')
+    recordTouch(join('/a', 'three.md'), 'unlink')
+    const inA = (p: string): boolean => p.startsWith('/a/')
+    expect(drainTouches(inA).map((t) => t.path)).toEqual(['/a/one.md', '/a/three.md'])
+    expect(drainTouches(inA)).toEqual([])
+    clearTouches(inA)
+    expect(drainTouches().map((t) => t.path)).toEqual(['/b/two.md'])
+  })
+
   it('clear forgets everything', () => {
     recordTouch(join('/p', 'a.md'), 'change')
     clearTouches()
