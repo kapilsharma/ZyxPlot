@@ -10,7 +10,7 @@ import { structureChoices, withStructureChosen } from '../core/structures'
 import { classify, hidden } from '@main/data/watcher'
 import { basename, dirname, normalize } from '@main/data/paths'
 import { setDocumentSink } from '@main/electronShim'
-import { disposeIpc, noteExternalChange, registerIpc } from '@main/ipc'
+import { disposeIpc, forgetProject, noteExternalChange, registerIpc } from '@main/ipc'
 import { setApiHost } from '../storyline/preload'
 import { readSchemaVersion, refuseForeign } from '../core/project'
 import { ForeignProjects } from './foreignProjects'
@@ -19,6 +19,7 @@ import { SCHEMA_VERSION } from '@shared/types'
 import { createVaultIo } from './vaultIo'
 import { FolderPickerModal, ProjectPickerModal, TextPromptModal, childPath, findProjectRoots, rootLabel } from './projects'
 import { ProjectStore } from './store'
+import { OpenProjects } from './openProjects'
 import { ZyxSettingTab, loadSettings, needsTabSwitch, switchBoardTabs, switchNoteView, type ZyxSettings } from './settings'
 import { NoteOpener } from './notes'
 import { Forms } from './forms'
@@ -31,13 +32,16 @@ import { ProjectSettingsModal } from './views/projectSettings'
 import { ConvertDateModal } from './views/convertDate'
 import { disposeHoverTip } from './ui/hoverTip'
 import { handleEditorFiles } from './attachments'
-import { ProjectLinks } from './projectLinks'
+import { LINK_VIEW, ProjectLinks } from './projectLinks'
 import { openHelp } from './help'
 import { OWN_WRITE_MS } from './ownWrite'
 import { isLinkPath } from './projectLink'
 import { movedSwapValues, movedSwaps } from './board/swap'
 import { EXAMPLE_NAME, exampleRoot, writeExample } from './example/example'
 import { linkPathFor } from './projectLink'
+
+/** The tabs that show a project, by view type (#163: a project is held while one is open). */
+const PROJECT_VIEWS = [BOARD_VIEW, CHARACTERS_VIEW, PLACES_VIEW, TIMELINE_VIEW, FAMILY_VIEW]
 
 /** A board name as part of a file name: letters, digits, `.`, `-` and `_` only. */
 const safeFileName = (name: string): string => name.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'export'
@@ -50,9 +54,18 @@ export default class ZyxPlotPlugin extends Plugin {
   links!: ProjectLinks
   /** `project.json` files that belong to other programs (#129). */
   foreign!: ForeignProjects
-  /** The open project (one at a time, as in StoryLine). */
-  store: ProjectStore | null = null
-  private opening: Promise<ProjectStore | null> | null = null
+  /**
+   * Every open project, one store each (#163): a project is held while a tab
+   * shows it, and let go a few seconds after its last tab closes.
+   */
+  readonly projects = new OpenProjects<ProjectStore>(
+    (root) => this.projectInUse(root),
+    (store) => this.released(store)
+  )
+  /** Projects being opened, by normalized root, so two tabs asking at once open one store. */
+  private opening = new Map<string, Promise<ProjectStore | null>>()
+  /** The project whose tab was last active (normalized root), for commands with no project tab in front. */
+  private lastRoot: string | null = null
   private storeListeners = new Set<() => void>()
   /** Normalized path → time of our last write, to skip the vault event it causes. */
   private ownWrites = new Map<string, number>()
@@ -94,6 +107,7 @@ export default class ZyxPlotPlugin extends Plugin {
     this.addRibbonIcon('layout-grid', 'Zyx Plot: open project', () => void this.pickAndOpen())
     this.registerCommands()
     this.registerLiveReload()
+    this.registerProjectTabs()
     this.registerEscapeToClose()
 
     // Pictures pasted or dropped into a project note go to the board's assets (#4).
@@ -151,8 +165,7 @@ export default class ZyxPlotPlugin extends Plugin {
   }
 
   override onunload(): void {
-    this.store?.dispose()
-    this.store = null
+    this.projects.dispose()
     disposeIpc()
     disposeHoverTip()
   }
@@ -164,14 +177,56 @@ export default class ZyxPlotPlugin extends Plugin {
 
   // ── Projects ─────────────────────────────────────────────────────────────
 
+  /** The store of the project at `root`, if it is open. */
+  storeFor(root: string | null | undefined): ProjectStore | null {
+    return typeof root === 'string' ? this.projects.get(root) : null
+  }
+
+  /**
+   * The project whose tab was last active, or else the one opened last. Until
+   * #164 every command and view still asks this; then only the command rule does.
+   */
+  get store(): ProjectStore | null {
+    return this.storeFor(this.lastRoot) ?? this.projects.all().at(-1) ?? null
+  }
+
+  /** The project folder a tab shows (a Zyx Plot view, or a link file), normalized; null for any other tab. */
+  private leafRoot(leaf: WorkspaceLeaf): string | null {
+    // From the saved state, so a tab Obsidian hasn't loaded yet (deferred) counts too.
+    const { type, state } = leaf.getViewState()
+    if (PROJECT_VIEWS.includes(type)) return typeof state?.root === 'string' ? normalize(state.root) : null
+    if (type === LINK_VIEW && typeof state?.file === 'string') {
+      const root = this.links.resolve(state.file)
+      return root === null ? null : normalize(root)
+    }
+    return null
+  }
+
+  /** Whether any tab still shows the project at `root` (normalized). */
+  private projectInUse(root: string): boolean {
+    let used = false
+    this.app.workspace.iterateAllLeaves((leaf) => {
+      if (!used && this.leafRoot(leaf) === root) used = true
+    })
+    return used
+  }
+
+  /** A project was let go: forget its data too, and tell the views. */
+  private released(store: ProjectStore): void {
+    forgetProject(store.root)
+    if (this.lastRoot === normalize(store.root)) this.lastRoot = null
+    for (const fn of [...this.storeListeners]) fn()
+  }
+
   onStoreChange(fn: () => void): () => void {
     this.storeListeners.add(fn)
     return () => this.storeListeners.delete(fn)
   }
 
   /**
-   * The store for `root`, opening the project if it isn't the open one. A
-   * project newer than this build opens read-only (guiding decision 1).
+   * The store for `root`, opening the project if it isn't open yet; other open
+   * projects stay open (#163). A project newer than this build opens read-only
+   * (guiding decision 1).
    *
    * `fresh` (#149): when the author opens the project (its link file, Open
    * project, the folder menu), an already open one is read from disk again, as
@@ -179,18 +234,21 @@ export default class ZyxPlotPlugin extends Plugin {
    * the copy in memory, kept current by vault events.
    */
   async ensureStore(root: string, { fresh = false }: { fresh?: boolean } = {}): Promise<ProjectStore | null> {
+    const key = normalize(root)
     const held = async (): Promise<ProjectStore | null> => {
-      const store = this.store
-      if (!store || normalize(store.root) !== normalize(root)) return null
+      const store = this.projects.get(key)
+      if (!store) return null
       if (fresh) this.calendarNotice(await store.reload())
       return store
     }
     const open = await held()
     if (open) return open
-    if (this.opening) await this.opening.catch(() => null)
-    const opened = await held()
-    if (opened) return opened
-    this.opening = (async () => {
+    const pending = this.opening.get(key)
+    if (pending) {
+      await pending.catch(() => null)
+      return held()
+    }
+    const opening = (async () => {
       try {
         if (!(await isProject(root))) throw new Error(`"${rootLabel(root)}" is not a Zyx Plot project (no project.json).`)
         await refuseForeign(root)
@@ -209,8 +267,8 @@ export default class ZyxPlotPlugin extends Plugin {
         store.setLocked(this.isLocked(root))
         await store.open()
         this.calendarNotice(await store.loadCalendars())
-        this.store?.dispose()
-        this.store = store
+        this.projects.add(store)
+        this.lastRoot = key
         if (store.readOnly) new Notice(`"${rootLabel(root)}" was saved by a newer version (schema v${version}). It opens read-only until you update Zyx Plot.`, 10000)
         for (const fn of [...this.storeListeners]) fn()
         return store
@@ -218,10 +276,11 @@ export default class ZyxPlotPlugin extends Plugin {
         this.fail(`Could not open "${rootLabel(root)}"`, err)
         return null
       } finally {
-        this.opening = null
+        this.opening.delete(key)
       }
     })()
-    return this.opening
+    this.opening.set(key, opening)
+    return opening
   }
 
   /** A broken calendars.json falls back to Gregorian only; say why (#58). */
@@ -353,9 +412,9 @@ export default class ZyxPlotPlugin extends Plugin {
   }
 
   /**
-   * A folder was renamed or moved in the vault. When it is (or holds) the open
-   * project, point the open project and its views at the new place, so they
-   * keep working (a `.zyxp` rename renames the folder too, #28).
+   * A folder was renamed or moved in the vault. When it is (or holds) an open
+   * project, point that project and its views at the new place, so they keep
+   * working (a `.zyxp` rename renames the folder too, #28).
    */
   projectMoved(oldPath: string, newPath: string): void {
     const from = normalize(oldPath)
@@ -383,16 +442,20 @@ export default class ZyxPlotPlugin extends Plugin {
       if (r === from) return to
       return r.startsWith(from + '/') ? to + r.slice(from.length) : null
     }
-    const next = this.store ? moved(this.store.root) : null
-    if (next === null) return
-    for (const type of [BOARD_VIEW, CHARACTERS_VIEW, PLACES_VIEW, TIMELINE_VIEW, FAMILY_VIEW]) {
+    // #163: the old place is gone, so its store goes now, not when its tabs close.
+    const gone = this.projects.all().filter((s) => moved(s.root) !== null)
+    if (gone.length === 0) return
+    // The last active project keeps that place at its new path.
+    const last = this.lastRoot === null ? null : (moved(this.lastRoot) ?? this.lastRoot)
+    for (const s of gone) this.projects.free(s.root)
+    for (const type of PROJECT_VIEWS) {
       for (const leaf of this.app.workspace.getLeavesOfType(type)) {
         const view = leaf.view as unknown as { root?: string | null; getState(): Record<string, unknown> }
         const root = typeof view.root === 'string' ? moved(view.root) : null
         if (root !== null) void leaf.setViewState({ type, state: { ...view.getState(), root } })
       }
     }
-    void this.ensureStore(next)
+    for (const s of gone) void this.ensureStore(moved(s.root)!).then(() => (this.lastRoot = last))
   }
 
   /** Show a project view (reusing an open one for this project). */
@@ -661,14 +724,28 @@ export default class ZyxPlotPlugin extends Plugin {
 
   // ── Live reload (replaces StoryLine's file watcher) ─────────────────────
 
+  /**
+   * #163: remember the project whose tab was last active (for commands), and
+   * let a project go a few seconds after its last tab closes.
+   */
+  private registerProjectTabs(): void {
+    this.registerEvent(
+      this.app.workspace.on('active-leaf-change', (leaf) => {
+        const root = leaf ? this.leafRoot(leaf) : null
+        if (root !== null) this.lastRoot = root
+      })
+    )
+    this.registerEvent(this.app.workspace.on('layout-change', () => this.projects.sweepSoon()))
+  }
+
   private registerLiveReload(): void {
     const report = (path: string, type: ChangeType): void => {
-      const store = this.store
-      if (!store) return
-      const root = normalize(store.root)
+      // #163: to the project that holds the path; the inner one when one sits in another's folder.
+      const owner = this.projects.owner(path)
+      if (!owner) return
+      const { store, rel } = owner
       const p = normalize(path)
-      const rel = root === '' ? p : p.startsWith(root + '/') ? p.slice(root.length + 1) : null
-      if (rel === null || hidden(rel)) return
+      if (hidden(rel)) return
       // Our own write comes back as a vault event; the store already has it (#130).
       const at = this.ownWrites.get(p)
       if (at !== undefined && Date.now() - at < OWN_WRITE_MS && type !== 'unlink') return

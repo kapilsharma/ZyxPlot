@@ -1046,6 +1046,15 @@ export function registerIpc(_window?: unknown): void {
   })
 }
 
+/**
+ * Zyx Plot #163: forget one project, its last tab closed: its held snapshot, its
+ * pending touches and its search cache. Opening it again reads it from disk.
+ */
+export function forgetProject(root: string): void {
+  dropIndex(root)
+  invalidateSearchIndex(root)
+}
+
 /** Zyx Plot: forget the open project (replaces StoryLine's `disposeIpc`, which also stopped the watcher). */
 export function disposeIpc(): void {
   dropIndex()
