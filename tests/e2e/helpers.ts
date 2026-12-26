@@ -17,10 +17,9 @@ export async function freshStart(): Promise<void> {
     })
     // Defaults, in memory only: settings saved since 1.7.0 (no tab switch, nothing saved).
     await plugins.zyxPlot.applySavedSettings({ noteViewTabDefault: true })
-    // Close the open project, so the next spec opens it fresh, as Obsidian does
-    // at start-up, not one an earlier spec opened before the vault was reset.
-    plugins.zyxPlot.store?.dispose()
-    plugins.zyxPlot.store = null
+    // Close every open project (#163), so the next spec opens it fresh, as Obsidian
+    // does at start-up, not one an earlier spec opened before the vault was reset.
+    for (const store of plugins.zyxPlot.projects.all()) plugins.zyxPlot.projects.free(store.root)
   })
   await obsidianPage.resetVault()
   await watchErrors()

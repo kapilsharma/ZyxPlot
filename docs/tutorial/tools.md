@@ -8,7 +8,8 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 
 | Do | How |
 | --- | --- |
-| Open a project | The ribbon icon (a grid of four squares), **Zyx Plot: Open project**, or click the project's `.zyxp` link file |
+| Open a project | The ribbon icon (a grid of four squares), **Zyx Plot: Open project**, or click the project's `.zyxp` link file. It opens in a new tab, beside the projects already open; one already open comes to the front |
+| Lock the project | The padlock beside the project's name. Locked, nothing in the project can be changed (zoom and collapsing groups still work) and card notes open in Reading view; **Unlock** in the banner, or the padlock, opens it again. Kept on this device |
 | Switch views | The tabs at the top: **Boards**, **Characters**, **Family**, **Places**, **Chapters** (your own name for columns) and **Settings** |
 | Switch boards | The board tabs under them. **+** adds a board. When they don't fit, the mouse wheel scrolls them; **Settings → Zyx Plot → Board tabs** can shrink them instead. Rest the mouse on a tab for its full name |
 | Zoom the board | **−** / **100%** / **+** in the toolbar, or **Ctrl** + scroll (**Cmd** on a Mac) |
@@ -81,27 +82,30 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 
 | Tab | Holds |
 | --- | --- |
-| Characters | The cast with search and filters, the form of the one you click, and their note. **+ Add**, **+ Add multiple** |
+| Characters | The cast with search, filters and **Sort by** / **then by** (name, group, family, role, age, born, a custom field…), the form of the one you click, and their note. **+ Add**, **+ Add multiple** |
 | Family | Family trees: **Tree settings**, **+ Add person**, **Show missing people**, **Convert to timeline**. **+** makes another tree; right-click a tree's tab to rename, duplicate or delete it |
 | Places | Where the story happens: each place has a name, an icon and a note, and is shared by every board. The number is how many cards happen there. **+ Place** adds one. Two places can't have the same name. Deleting a place keeps its cards |
-| Chapters | The column tree and the form of the column or group you click. Drag to reorder or move into a group; ↑ / ↓ move within one. **+ Add**, **+ Add multiple** |
+| Chapters | The column tree and the form of the column or group you click. Drag to reorder or move into a group; ↑ / ↓ move within one. A **+** button for each level, named after it (**+ Act**, **+ Short**): a group of a lower level goes inside the selected group of the level above, or the last one (pick another under **Inside**). **+ Add multiple** |
 | Settings | Note opened from a board, project name, column levels, Manuscript row, default story structure (offered to boards with none when you change it), row label, project kind, card statuses, calendars |
 
 ## Commands
 
 Run them from the command palette (**Ctrl+P**, or **Cmd+P** on a Mac). Each starts with **Zyx Plot:**. None has a hotkey until you set one in **Settings → Hotkeys**.
 
+With several projects open, a command acts on the **current project**: the one in the active tab, or the one the active note belongs to, or else the one you used last.
+
 | Command | Does |
 | --- | --- |
 | Open project | Open a project of the vault |
 | Create project… | Make a new project in a folder you choose |
 | Create example project… | Write the example, Zyx Stories, into a folder you choose |
-| Create link file for the open project | Make the `.zyxp` file beside the project folder |
-| Copy link to the open project | Copy an `obsidian://` link to it |
-| Reload project from disk | Read the open project's files again, when some were changed outside Obsidian and the board didn't follow. Opening the project again does the same |
+| Create link file for the current project | Make the `.zyxp` file beside the project folder |
+| Copy link to the current project | Copy an `obsidian://` link to it |
+| Reload project from disk | Read the current project's files again, when some were changed outside Obsidian and the board didn't follow. Opening the project again does the same |
 | Show board / Show rows (characters) / Show timeline (columns) / Show family tree / Show places | Open that view |
 | Switch how board notes open (new tab, popup, side tab) | Change **Note opened from a board** without opening Settings |
 | Switch board tabs (full names that scroll, or shrink to fit) | Change **Board tabs** without opening Settings |
+| Lock or unlock the project | Lock the current project against accidental changes, or unlock it |
 | Project settings… | Open the project's settings |
 | Convert a date… | A year in every calendar of the project |
 | Open the tutorial | This tutorial, in your browser |

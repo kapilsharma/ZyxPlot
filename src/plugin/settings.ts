@@ -11,6 +11,7 @@ import {
   type BoardNoteView
 } from '@shared/config'
 import type ZyxPlotPlugin from './main'
+import { DEFAULT_SORT, asSortKey, type CharacterSort } from '../core/characterSort'
 import type { Breaks } from '../core/timeScale'
 import { openHelp } from './help'
 
@@ -28,6 +29,16 @@ export type ZyxSettings = AppSettings & {
   escapeClosesSideNote: boolean
   /** #155: board tabs that don't fit: full names and a row that scrolls, or tabs that shrink and cut long names off. */
   boardTabs: BoardTabs
+  /**
+   * #159: how the Characters tab's list is sorted, per project folder. Absent =
+   * by name. Kept here, like swap, so the project's files don't change.
+   */
+  characterSort: Record<string, CharacterSort>
+  /**
+   * #160: project folders the author locked against accidental changes, on
+   * this device. Kept here, like swap, so the project's files don't change.
+   */
+  lockedProjects: string[]
   /** Thickness of the % complete bar along a card's bottom edge, in px (#26). */
   progressBarHeight: number
   /**
@@ -169,7 +180,7 @@ export const NOTE_VIEW_DESC =
 
 export function loadSettings(raw: unknown): ZyxSettings {
   const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<ZyxSettings>
-  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, boardTabs: 'scroll', progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], swappedHeaderWidths: {}, cardDateCalendars: {}, calendarViews: {}, ...data }
+  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, boardTabs: 'scroll', characterSort: {}, lockedProjects: [], progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], swappedHeaderWidths: {}, cardDateCalendars: {}, calendarViews: {}, ...data }
   s.progressBarHeight = clampProgressBarHeight(s.progressBarHeight)
   s.cardImageMaxHeight = clampCardImageHeight(s.cardImageMaxHeight)
   s.cardImageTitle = normalizeCardImageTitle(s.cardImageTitle)
@@ -180,6 +191,14 @@ export function loadSettings(raw: unknown): ZyxSettings {
   s.noteViewTabDefault = true
   if (typeof s.escapeClosesSideNote !== 'boolean') s.escapeClosesSideNote = true
   s.boardTabs = asBoardTabs(s.boardTabs)
+  const sorts = s.characterSort && typeof s.characterSort === 'object' ? s.characterSort : {}
+  s.characterSort = Object.fromEntries(
+    Object.entries(sorts).map(([k, v]): [string, CharacterSort] => {
+      const o = (v && typeof v === 'object' ? v : {}) as Partial<CharacterSort>
+      return [k, { first: asSortKey(o.first, DEFAULT_SORT.first), then: asSortKey(o.then, DEFAULT_SORT.then) }]
+    })
+  )
+  s.lockedProjects = Array.isArray(s.lockedProjects) ? s.lockedProjects.filter((k): k is string => typeof k === 'string') : []
   s.swappedBoards = Array.isArray(s.swappedBoards) ? s.swappedBoards.filter((k): k is string => typeof k === 'string') : []
   const widths = s.swappedHeaderWidths && typeof s.swappedHeaderWidths === 'object' ? s.swappedHeaderWidths : {}
   s.swappedHeaderWidths = Object.fromEntries(Object.entries(widths).filter(([, w]) => typeof w === 'number' && Number.isFinite(w) && w > 0))

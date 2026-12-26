@@ -1,4 +1,4 @@
-import { MarkdownView, Notice, Platform, Plugin, TAbstractFile, TFile, TFolder, normalizePath, parseYaml, stringifyYaml, type WorkspaceLeaf } from 'obsidian'
+import { FileView, ItemView, MarkdownView, Notice, Platform, Plugin, TAbstractFile, TFile, TFolder, normalizePath, parseYaml, stringifyYaml, type WorkspaceLeaf } from 'obsidian'
 import type { ChangeType } from '@shared/changes'
 import { setIo } from '@main/data/io'
 import { setYaml } from '@main/data/frontmatter'
@@ -10,7 +10,7 @@ import { structureChoices, withStructureChosen } from '../core/structures'
 import { classify, hidden } from '@main/data/watcher'
 import { basename, dirname, normalize } from '@main/data/paths'
 import { setDocumentSink } from '@main/electronShim'
-import { disposeIpc, noteExternalChange, registerIpc } from '@main/ipc'
+import { disposeIpc, forgetProject, noteExternalChange, registerIpc } from '@main/ipc'
 import { setApiHost } from '../storyline/preload'
 import { readSchemaVersion, refuseForeign } from '../core/project'
 import { ForeignProjects } from './foreignProjects'
@@ -19,6 +19,7 @@ import { SCHEMA_VERSION } from '@shared/types'
 import { createVaultIo } from './vaultIo'
 import { FolderPickerModal, ProjectPickerModal, TextPromptModal, childPath, findProjectRoots, rootLabel } from './projects'
 import { ProjectStore } from './store'
+import { OpenProjects } from './openProjects'
 import { ZyxSettingTab, loadSettings, needsTabSwitch, switchBoardTabs, switchNoteView, type ZyxSettings } from './settings'
 import { NoteOpener } from './notes'
 import { Forms } from './forms'
@@ -31,13 +32,16 @@ import { ProjectSettingsModal } from './views/projectSettings'
 import { ConvertDateModal } from './views/convertDate'
 import { disposeHoverTip } from './ui/hoverTip'
 import { handleEditorFiles } from './attachments'
-import { ProjectLinks } from './projectLinks'
+import { LINK_VIEW, ProjectLinks } from './projectLinks'
 import { openHelp } from './help'
 import { OWN_WRITE_MS } from './ownWrite'
 import { isLinkPath } from './projectLink'
 import { movedSwapValues, movedSwaps } from './board/swap'
 import { EXAMPLE_NAME, exampleRoot, writeExample } from './example/example'
 import { linkPathFor } from './projectLink'
+
+/** The tabs that show a project, by view type (#163: a project is held while one is open). */
+const PROJECT_VIEWS = [BOARD_VIEW, CHARACTERS_VIEW, PLACES_VIEW, TIMELINE_VIEW, FAMILY_VIEW]
 
 /** A board name as part of a file name: letters, digits, `.`, `-` and `_` only. */
 const safeFileName = (name: string): string => name.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'export'
@@ -50,9 +54,18 @@ export default class ZyxPlotPlugin extends Plugin {
   links!: ProjectLinks
   /** `project.json` files that belong to other programs (#129). */
   foreign!: ForeignProjects
-  /** The open project (one at a time, as in StoryLine). */
-  store: ProjectStore | null = null
-  private opening: Promise<ProjectStore | null> | null = null
+  /**
+   * Every open project, one store each (#163): a project is held while a tab
+   * shows it, and let go a few seconds after its last tab closes.
+   */
+  readonly projects = new OpenProjects<ProjectStore>(
+    (root) => this.projectInUse(root),
+    (store) => this.released(store)
+  )
+  /** Projects being opened, by normalized root, so two tabs asking at once open one store. */
+  private opening = new Map<string, Promise<ProjectStore | null>>()
+  /** The project whose tab was last active (normalized root), for commands with no project tab in front. */
+  private lastRoot: string | null = null
   private storeListeners = new Set<() => void>()
   /** Normalized path → time of our last write, to skip the vault event it causes. */
   private ownWrites = new Map<string, number>()
@@ -78,7 +91,7 @@ export default class ZyxPlotPlugin extends Plugin {
     )
     setYaml({ parse: (text): unknown => parseYaml(text), stringify: (data) => stringifyYaml(data) })
     this.installApiHost()
-    setDocumentSink({ save: (markdown, name) => this.saveExport(markdown, name) })
+    setDocumentSink({ save: (markdown, name, _options, root) => this.saveExport(markdown, name, root) })
     registerIpc()
 
     this.registerView(BOARD_VIEW, (leaf) => new BoardView(leaf, this))
@@ -94,6 +107,7 @@ export default class ZyxPlotPlugin extends Plugin {
     this.addRibbonIcon('layout-grid', 'Zyx Plot: open project', () => void this.pickAndOpen())
     this.registerCommands()
     this.registerLiveReload()
+    this.registerProjectTabs()
     this.registerEscapeToClose()
 
     // Pictures pasted or dropped into a project note go to the board's assets (#4).
@@ -151,8 +165,7 @@ export default class ZyxPlotPlugin extends Plugin {
   }
 
   override onunload(): void {
-    this.store?.dispose()
-    this.store = null
+    this.projects.dispose()
     disposeIpc()
     disposeHoverTip()
   }
@@ -164,14 +177,61 @@ export default class ZyxPlotPlugin extends Plugin {
 
   // ── Projects ─────────────────────────────────────────────────────────────
 
+  /** The store of the project at `root`, if it is open. */
+  storeFor(root: string | null | undefined): ProjectStore | null {
+    return typeof root === 'string' ? this.projects.get(root) : null
+  }
+
+  /**
+   * The project a command acts on (#164), in this order: the active tab's, when
+   * it is a Zyx Plot view or a link file; the one holding the note in the active
+   * tab; the one whose tab was last active; else the one opened last. Null when
+   * no project is open. Views never ask this: each uses its own project.
+   */
+  get store(): ProjectStore | null {
+    const view = this.app.workspace.getActiveViewOfType(ItemView)
+    const activeRoot = view ? this.leafRoot(view.leaf) : null
+    const activeFile = activeRoot === null && view instanceof FileView ? (view.file?.path ?? null) : null
+    return this.projects.front(activeRoot, activeFile, this.lastRoot)
+  }
+
+  /** The project folder a tab shows (a Zyx Plot view, or a link file), normalized; null for any other tab. */
+  private leafRoot(leaf: WorkspaceLeaf): string | null {
+    // From the saved state, so a tab Obsidian hasn't loaded yet (deferred) counts too.
+    const { type, state } = leaf.getViewState()
+    if (PROJECT_VIEWS.includes(type)) return typeof state?.root === 'string' ? normalize(state.root) : null
+    if (type === LINK_VIEW && typeof state?.file === 'string') {
+      const root = this.links.resolve(state.file)
+      return root === null ? null : normalize(root)
+    }
+    return null
+  }
+
+  /** Whether any tab still shows the project at `root` (normalized). */
+  private projectInUse(root: string): boolean {
+    let used = false
+    this.app.workspace.iterateAllLeaves((leaf) => {
+      if (!used && this.leafRoot(leaf) === root) used = true
+    })
+    return used
+  }
+
+  /** A project was let go: forget its data too, and tell the views. */
+  private released(store: ProjectStore): void {
+    forgetProject(store.root)
+    if (this.lastRoot === normalize(store.root)) this.lastRoot = null
+    for (const fn of [...this.storeListeners]) fn()
+  }
+
   onStoreChange(fn: () => void): () => void {
     this.storeListeners.add(fn)
     return () => this.storeListeners.delete(fn)
   }
 
   /**
-   * The store for `root`, opening the project if it isn't the open one. A
-   * project newer than this build opens read-only (guiding decision 1).
+   * The store for `root`, opening the project if it isn't open yet; other open
+   * projects stay open (#163). A project newer than this build opens read-only
+   * (guiding decision 1).
    *
    * `fresh` (#149): when the author opens the project (its link file, Open
    * project, the folder menu), an already open one is read from disk again, as
@@ -179,18 +239,21 @@ export default class ZyxPlotPlugin extends Plugin {
    * the copy in memory, kept current by vault events.
    */
   async ensureStore(root: string, { fresh = false }: { fresh?: boolean } = {}): Promise<ProjectStore | null> {
+    const key = normalize(root)
     const held = async (): Promise<ProjectStore | null> => {
-      const store = this.store
-      if (!store || normalize(store.root) !== normalize(root)) return null
+      const store = this.projects.get(key)
+      if (!store) return null
       if (fresh) this.calendarNotice(await store.reload())
       return store
     }
     const open = await held()
     if (open) return open
-    if (this.opening) await this.opening.catch(() => null)
-    const opened = await held()
-    if (opened) return opened
-    this.opening = (async () => {
+    const pending = this.opening.get(key)
+    if (pending) {
+      await pending.catch(() => null)
+      return held()
+    }
+    const opening = (async () => {
       try {
         if (!(await isProject(root))) throw new Error(`"${rootLabel(root)}" is not a Zyx Plot project (no project.json).`)
         await refuseForeign(root)
@@ -205,10 +268,12 @@ export default class ZyxPlotPlugin extends Plugin {
         }
         // #150: on desktop, outside changes are a cue to look for ones Obsidian missed.
         const store = new ProjectStore(root, version > SCHEMA_VERSION, !Platform.isMobile)
+        // #160: locked on this device before it opens, so opening writes nothing either.
+        store.setLocked(this.isLocked(root))
         await store.open()
         this.calendarNotice(await store.loadCalendars())
-        this.store?.dispose()
-        this.store = store
+        this.projects.add(store)
+        this.lastRoot = key
         if (store.readOnly) new Notice(`"${rootLabel(root)}" was saved by a newer version (schema v${version}). It opens read-only until you update Zyx Plot.`, 10000)
         for (const fn of [...this.storeListeners]) fn()
         return store
@@ -216,10 +281,11 @@ export default class ZyxPlotPlugin extends Plugin {
         this.fail(`Could not open "${rootLabel(root)}"`, err)
         return null
       } finally {
-        this.opening = null
+        this.opening.delete(key)
       }
     })()
-    return this.opening
+    this.opening.set(key, opening)
+    return opening
   }
 
   /** A broken calendars.json falls back to Gregorian only; say why (#58). */
@@ -351,9 +417,9 @@ export default class ZyxPlotPlugin extends Plugin {
   }
 
   /**
-   * A folder was renamed or moved in the vault. When it is (or holds) the open
-   * project, point the open project and its views at the new place, so they
-   * keep working (a `.zyxp` rename renames the folder too, #28).
+   * A folder was renamed or moved in the vault. When it is (or holds) an open
+   * project, point that project and its views at the new place, so they keep
+   * working (a `.zyxp` rename renames the folder too, #28).
    */
   projectMoved(oldPath: string, newPath: string): void {
     const from = normalize(oldPath)
@@ -381,16 +447,20 @@ export default class ZyxPlotPlugin extends Plugin {
       if (r === from) return to
       return r.startsWith(from + '/') ? to + r.slice(from.length) : null
     }
-    const next = this.store ? moved(this.store.root) : null
-    if (next === null) return
-    for (const type of [BOARD_VIEW, CHARACTERS_VIEW, PLACES_VIEW, TIMELINE_VIEW, FAMILY_VIEW]) {
+    // #163: the old place is gone, so its store goes now, not when its tabs close.
+    const gone = this.projects.all().filter((s) => moved(s.root) !== null)
+    if (gone.length === 0) return
+    // The last active project keeps that place at its new path.
+    const last = this.lastRoot === null ? null : (moved(this.lastRoot) ?? this.lastRoot)
+    for (const s of gone) this.projects.free(s.root)
+    for (const type of PROJECT_VIEWS) {
       for (const leaf of this.app.workspace.getLeavesOfType(type)) {
         const view = leaf.view as unknown as { root?: string | null; getState(): Record<string, unknown> }
         const root = typeof view.root === 'string' ? moved(view.root) : null
         if (root !== null) void leaf.setViewState({ type, state: { ...view.getState(), root } })
       }
     }
-    void this.ensureStore(next)
+    for (const s of gone) void this.ensureStore(moved(s.root)!).then(() => (this.lastRoot = last))
   }
 
   /** Show a project view (reusing an open one for this project). */
@@ -405,15 +475,41 @@ export default class ZyxPlotPlugin extends Plugin {
     return leaf
   }
 
-  /** The board view the user is looking at, or the first one. */
+  /** #160: whether the author locked the project at `root` on this device. */
+  isLocked(root: string): boolean {
+    return this.prefs.lockedProjects.includes(normalize(root))
+  }
+
+  /**
+   * #160: lock or unlock a project against accidental changes. Kept in the
+   * plugin's settings (this device), so the project's files don't change.
+   * A project saved by a newer version stays read-only either way.
+   */
+  async toggleLock(store: ProjectStore): Promise<void> {
+    const key = normalize(store.root)
+    const on = !store.locked
+    this.prefs.lockedProjects = on ? [...this.prefs.lockedProjects.filter((k) => k !== key), key] : this.prefs.lockedProjects.filter((k) => k !== key)
+    store.setLocked(on)
+    await this.saveSettings()
+    new Notice(on ? `Locked "${rootLabel(store.root)}": nothing in it can be changed until you unlock it.` : `Unlocked "${rootLabel(store.root)}".`)
+  }
+
+  /**
+   * The board view the user is looking at, or else a board tab of the project
+   * commands act on (#164: never another project's).
+   */
   activeBoardView(): BoardView | null {
     const active = this.app.workspace.getActiveViewOfType(BoardView)
     if (active) return active
-    const leaf = this.app.workspace.getLeavesOfType(BOARD_VIEW)[0]
+    const store = this.store
+    if (!store) return null
+    const leaf = this.app.workspace
+      .getLeavesOfType(BOARD_VIEW)
+      .find((l) => l.view instanceof BoardView && l.view.activeStore === store)
     return (leaf?.view as BoardView | undefined) ?? null
   }
 
-  /** The open project and the board the user is working on. */
+  /** The project commands act on and the board the user is working on. */
   context(): { store: ProjectStore; boardId: string } | null {
     const view = this.activeBoardView()
     const store = view?.activeStore ?? this.store
@@ -448,10 +544,10 @@ export default class ZyxPlotPlugin extends Plugin {
     }
     this.addCommand({
       id: 'create-link-file',
-      name: 'Create link file for the open project',
+      name: 'Create link file for the current project',
       callback: withProject((root) => void this.links.ensure(root, true))
     })
-    this.addCommand({ id: 'copy-project-link', name: 'Copy link to the open project', callback: withProject((root) => void this.links.copyUri(root)) })
+    this.addCommand({ id: 'copy-project-link', name: 'Copy link to the current project', callback: withProject((root) => void this.links.copyUri(root)) })
     // #149: when files changed outside Obsidian and its file watcher missed some.
     this.addCommand({
       id: 'reload-project',
@@ -490,6 +586,15 @@ export default class ZyxPlotPlugin extends Plugin {
         new Notice(notice)
       }
     })
+    // #160: lock the current project against accidental changes, or unlock it.
+    this.addCommand({
+      id: 'toggle-lock',
+      name: 'Lock or unlock the project',
+      callback: () => {
+        if (this.store) void this.toggleLock(this.store)
+        else new Notice('Open a Zyx Plot project first.')
+      }
+    })
     // #155: full board names that scroll, or tabs that shrink, without going to Settings.
     this.addCommand({
       id: 'switch-board-tabs',
@@ -511,7 +616,7 @@ export default class ZyxPlotPlugin extends Plugin {
     })
     // #112: the tutorial, in the browser.
     this.addCommand({ id: 'open-tutorial', name: 'Open the tutorial', callback: () => openHelp('tutorial') })
-    // #58: a year in any of the open project's calendars (Gregorian only without a project).
+    // #58: a year in any of the current project's calendars (Gregorian only without a project).
     this.addCommand({
       id: 'convert-date',
       name: 'Convert a date…',
@@ -631,14 +736,28 @@ export default class ZyxPlotPlugin extends Plugin {
 
   // ── Live reload (replaces StoryLine's file watcher) ─────────────────────
 
+  /**
+   * #163: remember the project whose tab was last active (for commands), and
+   * let a project go a few seconds after its last tab closes.
+   */
+  private registerProjectTabs(): void {
+    this.registerEvent(
+      this.app.workspace.on('active-leaf-change', (leaf) => {
+        const root = leaf ? this.leafRoot(leaf) : null
+        if (root !== null) this.lastRoot = root
+      })
+    )
+    this.registerEvent(this.app.workspace.on('layout-change', () => this.projects.sweepSoon()))
+  }
+
   private registerLiveReload(): void {
     const report = (path: string, type: ChangeType): void => {
-      const store = this.store
-      if (!store) return
-      const root = normalize(store.root)
+      // #163: to the project that holds the path; the inner one when one sits in another's folder.
+      const owner = this.projects.owner(path)
+      if (!owner) return
+      const { store, rel } = owner
       const p = normalize(path)
-      const rel = root === '' ? p : p.startsWith(root + '/') ? p.slice(root.length + 1) : null
-      if (rel === null || hidden(rel)) return
+      if (hidden(rel)) return
       // Our own write comes back as a vault event; the store already has it (#130).
       const at = this.ownWrites.get(p)
       if (at !== undefined && Date.now() - at < OWN_WRITE_MS && type !== 'unlink') return
@@ -649,7 +768,7 @@ export default class ZyxPlotPlugin extends Plugin {
       }
       const change = classify(rel, type)
       if (change) {
-        noteExternalChange()
+        noteExternalChange(store.root)
         store.externalChange(change)
         return
       }
@@ -657,13 +776,13 @@ export default class ZyxPlotPlugin extends Plugin {
       // report it as its board going away, so the store reloads in full (StoryLine's folderBoard rule).
       // So does the project's characters, trees or places folder as a whole.
       if (rel === 'characters' || rel === 'views' || rel === 'places') {
-        noteExternalChange()
+        noteExternalChange(store.root)
         store.externalChange({ kind: 'board', id: '*', boardId: '*', type: 'unlink' })
         return
       }
       const parts = rel.split('/')
       if (parts[0] === 'boards' && parts.length >= 2 && parts.length <= 3 && !parts[1].startsWith('.')) {
-        noteExternalChange()
+        noteExternalChange(store.root)
         store.externalChange({ kind: 'board', id: parts[1], boardId: parts[1], type: 'unlink' })
       }
     }
@@ -707,8 +826,8 @@ export default class ZyxPlotPlugin extends Plugin {
    * Where a board's Markdown export goes: a note beside the project folder
    * (never inside it, so the project stays exactly what StoryLine expects).
    */
-  private async saveExport(markdown: string, suggestedName: string): Promise<{ path: string; bytes: number }> {
-    const path = this.exportPath(suggestedName, 'md')
+  private async saveExport(markdown: string, suggestedName: string, root: string): Promise<{ path: string; bytes: number }> {
+    const path = this.exportPath(root, suggestedName, 'md')
     await this.app.vault.create(path, markdown)
     return { path, bytes: new TextEncoder().encode(markdown).length }
   }
@@ -718,23 +837,22 @@ export default class ZyxPlotPlugin extends Plugin {
    * Markdown export. The byte-order mark tells Excel the file is UTF-8, so
    * accented letters survive.
    */
-  async saveSpreadsheet(csv: string, boardName: string): Promise<string> {
-    const path = this.exportPath(safeFileName(boardName), 'csv')
+  async saveSpreadsheet(root: string, csv: string, boardName: string): Promise<string> {
+    const path = this.exportPath(root, safeFileName(boardName), 'csv')
     await this.app.vault.create(path, '\uFEFF' + csv)
     return path
   }
 
   /** A board's Excel export (#19), beside the project folder like the CSV export. */
-  async saveWorkbook(bytes: Uint8Array, boardName: string): Promise<string> {
-    const path = this.exportPath(safeFileName(boardName), 'xlsx')
+  async saveWorkbook(root: string, bytes: Uint8Array, boardName: string): Promise<string> {
+    const path = this.exportPath(root, safeFileName(boardName), 'xlsx')
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
     await this.app.vault.createBinary(path, buffer)
     return path
   }
 
   /** `<parent of project>/<project> - <name>.<ext>`, numbered when that file exists. */
-  private exportPath(suggestedName: string, ext: string): string {
-    const root = this.store?.root ?? ''
+  private exportPath(root: string, suggestedName: string, ext: string): string {
     const parent = dirname(root)
     const project = basename(root) || 'Project'
     const base = `${project} - ${suggestedName}`

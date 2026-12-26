@@ -94,10 +94,11 @@ const randomUUID = (): string => crypto.randomUUID()
 /**
  * Zyx Plot: called when an external edit arrives (a vault event). An external
  * edit is the other way project content changes, so the search index has to
- * drop here too (Issue #59). Replaces StoryLine's `pushChange`.
+ * drop here too (Issue #59). Replaces StoryLine's `pushChange`. Given the
+ * project's root, only that project's cache goes (#162); given nothing, all.
  */
-export function noteExternalChange(): void {
-  invalidateSearchIndex()
+export function noteExternalChange(root?: string): void {
+  invalidateSearchIndex(root)
 }
 
 // ── Cascade helpers ─────────────────────────────────────────────────────────────
@@ -1041,8 +1042,17 @@ export function registerIpc(_window?: unknown): void {
       boardData.board.name.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'export'
     // Zyx Plot: no save dialog or PDF renderer here. The plugin decides where
     // the Markdown goes (a note in the vault); PDF is Obsidian's "Export to PDF".
-    return documentSink().save(markdown, safeName, options)
+    return documentSink().save(markdown, safeName, options, root)
   })
+}
+
+/**
+ * Zyx Plot #163: forget one project, its last tab closed: its held snapshot, its
+ * pending touches and its search cache. Opening it again reads it from disk.
+ */
+export function forgetProject(root: string): void {
+  dropIndex(root)
+  invalidateSearchIndex(root)
 }
 
 /** Zyx Plot: forget the open project (replaces StoryLine's `disposeIpc`, which also stopped the watcher). */

@@ -125,6 +125,13 @@ export interface GridHost {
   /** What the project calls rows and columns (#94). */
   words(): Words
   saveBoard(board: Board): void
+  /**
+   * #160: save a change to how the board looks (zoom, collapsed groups), which
+   * a locked project allows. `canChangeView` is false only for a project saved
+   * by a newer version.
+   */
+  saveBoardView(board: Board): void
+  readonly canChangeView: boolean
   createCard(input: NewCardInput): Promise<void>
   updateCard(boardId: string, card: Card): void
   deleteCard(boardId: string, cardId: string): void
@@ -1698,17 +1705,23 @@ export class BoardGrid {
     this.host.saveBoard(next)
   }
 
+  /** A change to how the board looks only (#160: allowed while the project is locked). */
+  private saveView(next: Board): void {
+    if (!this.host.canChangeView) return
+    this.host.saveBoardView(next)
+  }
+
   private toggleColGroup(id: string): void {
     const b = this.board
     const set = b.collapsedColGroups.includes(id) ? b.collapsedColGroups.filter((g) => g !== id) : [...b.collapsedColGroups, id]
-    this.save({ ...b, collapsedColGroups: set })
+    this.saveView({ ...b, collapsedColGroups: set })
   }
   private toggleRowGroup(group: string): void {
     const b = this.board
     const set = b.collapsedRowGroups.includes(group)
       ? b.collapsedRowGroups.filter((g) => g !== group)
       : [...b.collapsedRowGroups, group]
-    this.save({ ...b, collapsedRowGroups: set })
+    this.saveView({ ...b, collapsedRowGroups: set })
   }
 
   private revealGroup(ids: string[]): void {
@@ -1743,8 +1756,7 @@ export class BoardGrid {
     if (this.zoomTimer !== null) window.clearTimeout(this.zoomTimer)
     this.zoomTimer = window.setTimeout(() => {
       this.zoomTimer = null
-      if (this.host.readOnly) return
-      this.host.saveBoard({ ...this.board, zoom: next })
+      this.saveView({ ...this.board, zoom: next })
     }, ZOOM_SAVE_DELAY)
   }
 

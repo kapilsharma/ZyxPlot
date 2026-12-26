@@ -1726,6 +1726,25 @@
   margin: 0;
   font-size: 16.8px;
 }
+/* #160: the project name and its lock, side by side. */
+.zyx-plot .project-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.zyx-plot .zyx-lock {
+  color: var(--text-faint);
+}
+.zyx-plot .zyx-lock.is-locked {
+  color: var(--interactive-accent);
+}
+.zyx-plot .zyx-banner.zyx-locked {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-left: 3px solid var(--interactive-accent);
+}
 .zyx-plot .project-head .tabs {
   display: flex;
   gap: 4px;
@@ -1803,6 +1822,34 @@
   gap: 4px;
   flex-wrap: wrap;
   margin-bottom: 9.6px;
+}
+/* #159: Sort by / then by above the Characters list, and a heading per value of the first key. */
+.zyx-plot .entity-sort {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 9.6px;
+}
+.zyx-plot .entity-sort-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 7em;
+  min-width: 0;
+}
+.zyx-plot .entity-sort-pick select {
+  width: 100%;
+}
+.zyx-plot .entity-list .entity-section {
+  margin-top: 8px;
+  padding: 2px 4px;
+  font-size: var(--font-ui-smaller);
+  font-weight: 600;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+}
+.zyx-plot .entity-list .entity-section:first-child {
+  margin-top: 0;
 }
 .zyx-plot .entity-list ul {
   list-style: none;

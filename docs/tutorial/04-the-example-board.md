@@ -11,9 +11,11 @@ Zyx Plot comes with the finished plan of the story you started: **Zyx Stories**,
 
 You should see:
 - a new folder `Zyx Stories` and its link file, beside your `Thettana`;
-- the example open on its board **Thettana**:
+- the example open on its board **Thettana**, in a new tab:
 
 ![The example's Thettana board](images/04-example-board.png)
+
+Your own **Thettana** is still open in its tab. Several projects can be open at once, each in its own tabs: click from one tab to the other to compare them.
 
 The example is an ordinary project, written into your vault: change anything you like. To start again, run the command once more: it never writes over your copy, but makes `Zyx Stories (2)`.
 

@@ -13,18 +13,21 @@
 import { SEARCH_KINDS, searchEntries, type SearchEntry, type SearchHit, type SearchScope } from '@shared/search'
 import { listBoardIds, listCharacters, listNotes, listTimeline, readBoard, readEntityBody } from './repository'
 import { normalizeEntityBody } from '@shared/entityBody'
+import { normalize } from './paths'
 
+/** Normalized root → its entries (Zyx Plot #162: two spellings of one root are one entry). */
 const cache = new Map<string, SearchEntry[]>()
 
 /** Drop the cached index for `root`, or every root when called with nothing. */
 export function invalidateSearchIndex(root?: string): void {
   if (root === undefined) cache.clear()
-  else cache.delete(root)
+  else cache.delete(normalize(root))
 }
 
 /** Read every searchable body in the project. Cached; see the module comment. */
 async function entriesFor(root: string): Promise<SearchEntry[]> {
-  const cached = cache.get(root)
+  const key = normalize(root)
+  const cached = cache.get(key)
   if (cached) return cached
 
   const entries: SearchEntry[] = []
@@ -76,7 +79,7 @@ async function entriesFor(root: string): Promise<SearchEntry[]> {
     }
   }
 
-  cache.set(root, entries)
+  cache.set(key, entries)
   return entries
 }
 

@@ -43,6 +43,8 @@ describe('Zyx Plot loads', function () {
       'switch-note-view',
       // #155
       'switch-board-tabs',
+      // #160
+      'toggle-lock',
       // The board
       'new-board',
       'swap-rows-columns',

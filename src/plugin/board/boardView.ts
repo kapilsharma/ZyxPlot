@@ -42,7 +42,7 @@ import { renderFilterBar } from './filterBar'
 import { boardForExport, buildBoardLayout, toCsv, toHtmlTable, toTsv, type SheetLayout } from './spreadsheet'
 import { toXlsx } from './xlsx'
 import { join, normalize } from '@main/data/paths'
-import { detachedNotice, noProjectNotice } from '../views/projectView'
+import { noProjectNotice } from '../views/projectView'
 import { renderProjectNav } from '../views/projectNav'
 import { ImagePicker } from '../notes'
 import { CardDateModal, NewDatedCardModal, type DatePatch } from '../views/cardDate'
@@ -169,10 +169,11 @@ export class BoardView extends ItemView {
     this.plugin.notes.closeSideFrom(this.leaf)
   }
 
-  /** Another project was opened: let go of ours rather than reopening it (see ProjectView). */
+  /** A project was opened or let go: keep to our own (#164; see ProjectView). */
   private followStore(): void {
-    const current = this.plugin.store
-    if (current && this.root !== null && normalize(current.root) === normalize(this.root)) {
+    const own = this.plugin.storeFor(this.root)
+    if (own === this.store) return
+    if (own && this.root !== null) {
       void this.attach(this.root)
       return
     }
@@ -223,10 +224,6 @@ export class BoardView extends ItemView {
     this.headerEl.empty()
     if (!store || !snap) {
       this.grid?.setData(null)
-      if (this.root !== null && this.plugin.store && normalize(this.plugin.store.root) !== normalize(this.root)) {
-        detachedNotice(this.headerEl, this.root, () => void this.attach(this.root!))
-        return
-      }
       if (this.root === null) noProjectNotice(this.headerEl, this.plugin)
       else this.headerEl.createEl('p', { cls: 'muted placeholder', text: 'Loading…' })
       return
@@ -236,12 +233,7 @@ export class BoardView extends ItemView {
     ;(this.leaf as unknown as { updateHeader?: () => void }).updateHeader?.()
     renderProjectNav(this.headerEl, { plugin: this.plugin, store, leaf: this.leaf, current: 'boards', boardId: this.boardId })
 
-    if (store.readOnly) {
-      this.headerEl.createDiv({
-        cls: 'zyx-banner',
-        text: 'Read-only: this project was saved by a newer version. Update Zyx Plot to edit it.'
-      })
-    }
+    // The read-only and #160 locked banners come with the project nav.
     if (store.error) {
       const bar = this.headerEl.createDiv({ cls: 'zyx-banner zyx-error' })
       bar.createSpan({ text: store.error })
@@ -781,16 +773,16 @@ export class BoardView extends ItemView {
     }
     const hasRowGroups = rowGroupNames(board, data.characters).length > 0
     const levelItems = columnLevelItems(snap.project, colGroupLevels(data.colGroups))
-    const groupsBtn = btn('⊟', 'Collapse or expand all row and column groups', () => {}, { disabled: ro || (!hasRowGroups && levelItems.length === 0) })
+    const groupsBtn = btn('⊟', 'Collapse or expand all row and column groups', () => {}, { disabled: store.newerVersion || (!hasRowGroups && levelItems.length === 0) })
     groupsBtn.onclick = (e) => {
       const m = new Menu()
-      m.addItem((i) => i.setTitle('Collapse all rows').setDisabled(!hasRowGroups).onClick(() => this.saveBoard(withAllRowGroups(board, data.characters, true))))
-      m.addItem((i) => i.setTitle('Expand all rows').setDisabled(!hasRowGroups).onClick(() => this.saveBoard(withAllRowGroups(board, data.characters, false))))
+      m.addItem((i) => i.setTitle('Collapse all rows').setDisabled(!hasRowGroups).onClick(() => this.saveBoardView(withAllRowGroups(board, data.characters, true))))
+      m.addItem((i) => i.setTitle('Expand all rows').setDisabled(!hasRowGroups).onClick(() => this.saveBoardView(withAllRowGroups(board, data.characters, false))))
       m.addSeparator()
       for (const { depth, label } of levelItems)
-        m.addItem((i) => i.setTitle(label).onClick(() => this.saveBoard(withColumnsAtLevel(board, data.colGroups, depth))))
+        m.addItem((i) => i.setTitle(label).onClick(() => this.saveBoardView(withColumnsAtLevel(board, data.colGroups, depth))))
       m.addItem((i) =>
-        i.setTitle('Expand all columns').setDisabled(levelItems.length === 0).onClick(() => this.saveBoard(withColumnsAtLevel(board, data.colGroups, null)))
+        i.setTitle('Expand all columns').setDisabled(levelItems.length === 0).onClick(() => this.saveBoardView(withColumnsAtLevel(board, data.colGroups, null)))
       )
       m.showAtMouseEvent(e)
     }
@@ -822,9 +814,9 @@ export class BoardView extends ItemView {
       const options = btn('⚙', 'Calendar view: rulers and empty stretches', () => {})
       options.onclick = (e) => this.openCalendarMenu(e, board.id)
     } else {
-      btn('−', 'Zoom out', () => this.zoom('out'), { disabled: ro })
-      btn(`${Math.round((board.zoom || 1) * 100)}%`, 'Reset zoom (Ctrl/Cmd + scroll also zooms)', () => this.zoom('reset'), { disabled: ro })
-      btn('+', 'Zoom in', () => this.zoom('in'), { disabled: ro })
+      btn('−', 'Zoom out', () => this.zoom('out'), { disabled: store.newerVersion })
+      btn(`${Math.round((board.zoom || 1) * 100)}%`, 'Reset zoom (Ctrl/Cmd + scroll also zooms)', () => this.zoom('reset'), { disabled: store.newerVersion })
+      btn('+', 'Zoom in', () => this.zoom('in'), { disabled: store.newerVersion })
     }
     btn('📤', 'Export board to a Markdown note or a spreadsheet…', () => new ExportModal(this.plugin, store, board.id, this.ui).open())
     // Help (#112), always the last button: the tutorial and other pages, in the browser.
@@ -843,9 +835,14 @@ export class BoardView extends ItemView {
     void this.store?.mutate((root) => api.saveBoard(root, next))
   }
 
+  /** #160: zoom and collapsed groups: how the board looks, which a locked project still allows. */
+  saveBoardView(next: Board): void {
+    void this.store?.mutateView((root) => api.saveBoard(root, next))
+  }
+
   zoom(direction: 'in' | 'out' | 'reset'): void {
     const data = this.store?.board(this.boardId)
-    if (data) this.saveBoard({ ...data.board, zoom: stepZoom(data.board.zoom || 1, direction) })
+    if (data) this.saveBoardView({ ...data.board, zoom: stepZoom(data.board.zoom || 1, direction) })
   }
 
   async addBoard(): Promise<void> {
@@ -957,6 +954,7 @@ export class BoardView extends ItemView {
 
   private gridHost(): GridHost {
     const isReadOnly = (): boolean => this.store?.readOnly ?? true
+    const canChangeView = (): boolean => !!this.store && !this.store.newerVersion
     return {
       get readOnly() {
         return isReadOnly()
@@ -982,6 +980,10 @@ export class BoardView extends ItemView {
       },
       words: () => words(this.store?.snapshot?.project),
       saveBoard: (b) => this.saveBoard(b),
+      saveBoardView: (b) => this.saveBoardView(b),
+      get canChangeView() {
+        return canChangeView()
+      },
       createCard: async (input: NewCardInput) => {
         await this.store?.mutate((root) => api.createCard(root, input))
       },
@@ -1183,7 +1185,7 @@ class ExportModal extends Modal {
     if (!got) return
     this.close()
     try {
-      const path = await this.plugin.saveSpreadsheet(toCsv(got.layout.cells), got.name)
+      const path = await this.plugin.saveSpreadsheet(this.store.root, toCsv(got.layout.cells), got.name)
       new Notice(`Exported to ${path}`, 8000)
     } catch (err) {
       new Notice(`Export failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -1195,7 +1197,7 @@ class ExportModal extends Modal {
     if (!got) return
     this.close()
     try {
-      const path = await this.plugin.saveWorkbook(toXlsx(got.layout, got.name), got.name)
+      const path = await this.plugin.saveWorkbook(this.store.root, toXlsx(got.layout, got.name), got.name)
       new Notice(`Exported to ${path}`, 8000)
     } catch (err) {
       new Notice(`Export failed: ${err instanceof Error ? err.message : String(err)}`)

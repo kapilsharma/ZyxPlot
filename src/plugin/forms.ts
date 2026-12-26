@@ -77,6 +77,8 @@ export interface FormHooks {
   extra?: Array<{ text: string; onClick: () => void }>
   /** Focus the first field when drawn (modals; not the inline split view). */
   autofocus?: boolean
+  /** #167: a new column group's level word changed with its "Inside" choice ("Culture", "Century"). */
+  onLevelWord?: (word: string) => void
 }
 
 /** A modal around a form renderer. */
@@ -582,13 +584,27 @@ export function renderColumnGroupForm(
 ): void {
   body.empty()
   let parent = initial ? (initial.parent ?? null) : defaultParent
-  const word = groupWord(store, boardId, parent)
   let label = initial?.label ?? ''
+  let nameInput: HTMLInputElement | null = null
   new Setting(body).setName('Name').addText((t) => {
-    t.setPlaceholder(`${word} name`).setValue(label).onChange((v) => (label = v))
+    t.setPlaceholder(`${groupWord(store, boardId, parent)} name`).setValue(label).onChange((v) => (label = v))
+    nameInput = t.inputEl
     if (hooks.autofocus) window.setTimeout(() => t.inputEl.focus(), 0)
   })
-  parentPicker(body, store, boardId, parent, (v) => (parent = v), initial ? { kind: 'node', id: initial.id } : undefined)
+  // #167: the level follows "Inside": inside a Range it is a Culture, so the name box says so.
+  parentPicker(
+    body,
+    store,
+    boardId,
+    parent,
+    (v) => {
+      parent = v
+      const word = groupWord(store, boardId, parent)
+      nameInput?.setAttribute('placeholder', `${word} name`)
+      hooks.onLevelWord?.(word)
+    },
+    initial ? { kind: 'node', id: initial.id } : undefined
+  )
   formActions(
     body,
     initial ? 'Save' : 'Create',

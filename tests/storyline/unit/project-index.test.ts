@@ -27,7 +27,8 @@ vi.mock('electron', () => ({
 
 import { registerIpc } from '@main/ipc'
 import { loadSnapshot } from '@main/projectService'
-import { indexSnapshot, openIndex } from '@main/projectIndex'
+import { dropIndex, indexSnapshot, openIndex } from '@main/projectIndex'
+import { recordTouch } from '@main/data/journal'
 
 let root: string
 const BOARD = 'family'
@@ -274,5 +275,80 @@ describe('another root', () => {
     const s = await invoke('project:saveFamilies', other, {})
     expect(board(s).notes.some((n) => n.id === 'only-here')).toBe(true)
     expect(s).toEqual(await loadSnapshot(other))
+  })
+})
+
+describe('several projects held at once (#162)', () => {
+  let other: string
+  /** Project B's renderer: its own reader, as each project has its own store. */
+  let readB: <T>(value: T) => T
+
+  beforeEach(async () => {
+    other = join(root, '..', 'other')
+    await fs.cp(root, other, { recursive: true })
+    readB = replyReader()
+    readB(await openIndex(other))
+    await indexSnapshot(other)
+  })
+
+  const inA = (channel: string, ...args: unknown[]) => raw(channel, root, ...args)
+  const inB = (channel: string, ...args: unknown[]) => raw(channel, other, ...args)
+  const note = (title: string) => ({ id: '', title, boards: [BOARD], body: title })
+
+  it('edits alternating between two projects patch each one, never rebuilding the other', async () => {
+    for (const n of [1, 2, 3]) {
+      const a = await inA('note:save', BOARD, note(`A${n}`))
+      const b = await inB('note:save', BOARD, note(`B${n}`))
+      expect(a.kind).toBe('patch')
+      expect(b.kind).toBe('patch')
+      expect(asSnapshot(a)).toEqual(await loadSnapshot(root))
+      expect(readB(b)).toEqual(await loadSnapshot(other))
+    }
+    // One more edit in A reads only its own note: B in between rebuilt nothing.
+    const { reads } = await countReads(root, () => inA('note:save', BOARD, note('A4')))
+    expect(reads).toEqual([`boards/${BOARD}/notes/a4.md`])
+    const titles = (s: ProjectSnapshot) => board(s).notes.map((x) => x.title).sort()
+    expect(titles(await indexSnapshot(root))).toEqual(['A1', 'A2', 'A3', 'A4'])
+    expect(titles(await indexSnapshot(other))).toEqual(['B1', 'B2', 'B3'])
+  })
+
+  it("one project's own writes survive an update of the other", async () => {
+    // Written by the app (so journalled), and not yet taken in by A's index.
+    await fs.writeFile(noteFile('pending'), noteText('n_pending1', 'Pending'))
+    recordTouch(noteFile('pending'), 'change')
+    await inB('note:save', BOARD, note('Elsewhere'))
+    const s = await indexSnapshot(root)
+    expect(board(s).notes.some((n) => n.id === 'pending')).toBe(true)
+    expect(s).toEqual(await loadSnapshot(root))
+  })
+
+  it('a project inside another\'s folder keeps its own touches', async () => {
+    const inner = join(root, 'inner')
+    await fs.cp(other, inner, { recursive: true })
+    await openIndex(inner)
+    const innerNote = join(inner, 'boards', BOARD, 'notes', 'deep.md')
+    await fs.writeFile(innerNote, noteText('n_deep0001', 'Deep'))
+    recordTouch(innerNote, 'change')
+    await indexSnapshot(root) // the outer project must not take the inner one's touch
+    expect(board(await indexSnapshot(inner)).notes.some((n) => n.id === 'deep')).toBe(true)
+  })
+
+  it('dropping one project forgets only that one', async () => {
+    dropIndex(other)
+    // A is still held: its next reply is a patch onto what its renderer has.
+    const a = await inA('note:save', BOARD, note('Still Here'))
+    expect(a.kind).toBe('patch')
+    expect(asSnapshot(a)).toEqual(await loadSnapshot(root))
+    // B was forgotten: it is read from disk again, whole.
+    const b = await inB('note:save', BOARD, note('Back Again'))
+    expect(b.kind).toBe('snapshot')
+    expect(readB(b)).toEqual(await loadSnapshot(other))
+  })
+
+  it("dropping a project drops its pending touches, not the other's", async () => {
+    await fs.writeFile(noteFile('kept'), noteText('n_kept0001', 'Kept'))
+    recordTouch(noteFile('kept'), 'change')
+    dropIndex(other)
+    expect(board(await indexSnapshot(root)).notes.some((n) => n.id === 'kept')).toBe(true)
   })
 })

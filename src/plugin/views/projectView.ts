@@ -1,6 +1,5 @@
 import { ItemView, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
 import type { BoardData } from '@shared/ipc'
-import { normalize } from '@main/data/paths'
 import type ZyxPlotPlugin from '../main'
 import { longPressToContextMenu } from '../ui/longPress'
 import { renderProjectNav, type NavTab } from './projectNav'
@@ -68,12 +67,14 @@ export abstract class ProjectView extends ItemView {
   }
 
   /**
-   * Another project was opened (one at a time): let go of ours rather than
-   * reopening it, which would make two views of two projects fight.
+   * A project was opened or let go (#164): keep to our own. Other projects
+   * opening or closing change nothing here. Ours let go (its folder moved) means
+   * the new place is on its way in a fresh view state.
    */
   private followStore(): void {
-    const current = this.plugin.store
-    if (current && this.root !== null && normalize(current.root) === normalize(this.root)) {
+    const own = this.plugin.storeFor(this.root)
+    if (own === this.store) return
+    if (own && this.root !== null) {
       void this.attach(this.root)
       return
     }
@@ -100,10 +101,6 @@ export abstract class ProjectView extends ItemView {
     const snap = store?.snapshot
     this.bodyEl.empty()
     if (!store || !snap) {
-      if (this.root !== null && this.plugin.store && normalize(this.plugin.store.root) !== normalize(this.root)) {
-        detachedNotice(this.bodyEl, this.root, () => void this.attach(this.root!))
-        return
-      }
       if (this.root === null) noProjectNotice(this.bodyEl, this.plugin)
       else this.bodyEl.createEl('p', { cls: 'muted placeholder', text: 'Loading…' })
       return
@@ -116,7 +113,6 @@ export abstract class ProjectView extends ItemView {
     }
     this.boardId = data.board.id
     renderProjectNav(this.bodyEl, { plugin: this.plugin, store, leaf: this.leaf, current: this.navTab, boardId: this.boardId })
-    if (store.readOnly) this.bodyEl.createDiv({ cls: 'zyx-banner', text: 'Read-only: this project was saved by a newer version. Update Zyx Plot to edit it.' })
     if (store.error) this.bodyEl.createDiv({ cls: 'zyx-banner zyx-error', text: store.error })
     if (this.perBoard && snap.boards.length > 1) {
       const picker = this.bodyEl.createDiv({ cls: 'board-picker' })
@@ -132,13 +128,6 @@ export abstract class ProjectView extends ItemView {
     }
     this.draw(this.bodyEl.createDiv({ cls: 'zyx-view-main' }), store, data)
   }
-}
-
-/** Shown in a view whose project is not the open one. */
-export function detachedNotice(parent: HTMLElement, root: string, onSwitch: () => void): void {
-  const box = parent.createDiv({ cls: 'placeholder' })
-  box.createEl('p', { cls: 'muted', text: `Another project is open. Zyx Plot works on one project at a time.` })
-  box.createEl('button', { cls: 'mod-cta', text: `Switch back to ${root || 'the vault root project'}` }).addEventListener('click', onSwitch)
 }
 
 /** Shown in a view with no project, such as the welcome tab: start one, or try the example (#80). */

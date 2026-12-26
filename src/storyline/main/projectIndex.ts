@@ -23,7 +23,8 @@ import { clearTouches, drainTouches } from './data/journal'
  *
  * **Invariant:** the snapshot here deep-equals what `loadSnapshot(root)` would read
  * from disk. Anything that can't be patched with certainty — a board appearing or
- * vanishing, a read that keeps failing, a different root — rebuilds from disk.
+ * vanishing, a read that keeps failing — rebuilds from disk; a root not held yet
+ * is read whole.
  * Disk is the source of truth; this is a cache of it.
  *
  * External edits arrive through the watcher → renderer → `applyChanges` (the
@@ -32,6 +33,12 @@ import { clearTouches, drainTouches } from './data/journal'
  * All work is serialised: two handlers flushing at once would otherwise let the
  * second return a snapshot from before the first's patch landed, and a renderer
  * that applies replies in arrival order would then step back in time.
+ *
+ * Zyx Plot #162: several projects can be open at once, so one entry is held per
+ * project root, each with its own version log and its own `sent`. Asking for
+ * another project no longer throws the first away. StoryLine opens one project
+ * per window, so there it simply holds one entry. One queue serves them all
+ * (#161, decision 4).
  */
 
 interface Index {
@@ -39,11 +46,21 @@ interface Index {
   snapshot: ProjectSnapshot
   /** Which numbered state `snapshot` is (#188). */
   version: number
-  /** The ops that produced each recent version from the one before — what a reply is built from. */
-  log: Map<number, PatchOp[]>
+  /**
+   * The ops that produced each recent version from the one before, oldest first:
+   * what a reply is built from. Each step names the version it started from,
+   * because version numbers are shared by every project (#162) and so skip.
+   */
+  log: Map<number, { from: number; ops: PatchOp[] }>
+  /**
+   * The last version a reply took this project's renderer to, or null before
+   * the first. Zyx Plot: one store per project, so one renderer per project.
+   */
+  sent: number | null
 }
 
-let index: Index | null = null
+/** Normalized project root → that project, held. */
+const indexes = new Map<string, Index>()
 let queue: Promise<unknown> = Promise.resolve()
 
 /**
@@ -51,9 +68,6 @@ let queue: Promise<unknown> = Promise.resolve()
  * holding an old number can never mistake a new state for one it has.
  */
 let lastVersion = 0
-
-/** The last version a reply took the renderer to (one window, so one renderer). */
-let sent: { root: string; version: number } | null = null
 
 /** How many recent versions' patches to keep for building replies. */
 const LOG_SIZE = 200
@@ -65,8 +79,6 @@ function serial<T>(fn: () => Promise<T>): Promise<T> {
   return run
 }
 
-const same = (a: string, b: string): boolean => normalize(a) === normalize(b)
-
 /** Zyx Plot: `path` relative to `root`, or null when it lies outside (replaces `path.relative`). */
 function relativeTo(root: string, path: string): string | null {
   const r = normalize(root)
@@ -75,63 +87,96 @@ function relativeTo(root: string, path: string): string | null {
   return p.startsWith(r + '/') ? p.slice(r.length + 1) : null
 }
 
+/** The held project for `root`, if any. */
+const entry = (root: string): Index | undefined => indexes.get(normalize(root))
+
+/**
+ * Which project a touched path belongs to: the held root (or `extra`, one about
+ * to be held) that holds it, the longest when one project sits in another's
+ * folder (link files allow that). Null when none does.
+ */
+function ownerOf(path: string, extra?: string): string | null {
+  let best: string | null = null
+  for (const r of extra === undefined ? indexes.keys() : [...indexes.keys(), normalize(extra)]) {
+    if (relativeTo(r, path) !== null && (best === null || r.length > best.length)) best = r
+  }
+  return best
+}
+
+/**
+ * The touches the index for `root` takes: its own, and any no held project owns
+ * (a handler that wrote to a project not held yet; building it reads the files).
+ */
+const takenBy = (root: string) => (path: string): boolean => {
+  const owner = ownerOf(path, root)
+  return owner === null || owner === normalize(root)
+}
+
 /** How long to wait before re-reading after a failed read (Drive mid-sync, #137). */
 const RETRY_MS = 500
 
 /** Read the whole project and hold it. `stampLastOpened` as for `loadSnapshot`. */
-async function build(root: string, stampLastOpened = false): Promise<ProjectSnapshot> {
-  // Anything the journal holds is about to be read anyway.
-  clearTouches()
+async function build(root: string, stampLastOpened = false): Promise<Index> {
+  // Anything the journal holds for this project is about to be read anyway.
+  clearTouches(takenBy(root))
   const snapshot = await loadSnapshot(root, stampLastOpened)
-  index = { root, snapshot, version: ++lastVersion, log: new Map() }
-  return snapshot
+  const built: Index = { root, snapshot, version: ++lastVersion, log: new Map(), sent: null }
+  indexes.set(normalize(root), built)
+  return built
 }
 
 /** The whole held project as a reply, and note that the renderer now has it. */
 function whole(current: Index): Extract<SnapshotReply, { kind: 'snapshot' }> {
-  sent = { root: current.root, version: current.version }
+  current.sent = current.version
   return { kind: 'snapshot', version: current.version, snapshot: current.snapshot }
 }
 
 /**
  * What to send the renderer now (#188): the ops from the version it was last
- * sent to the current one, or — first time, another project, a rebuild in
- * between, or older than the log reaches — the whole project.
+ * sent to the current one, or — first time, a rebuild in between, or older
+ * than the log reaches — the whole project.
  */
 function reply(current: Index): SnapshotReply {
-  if (!sent || !same(sent.root, current.root) || sent.version > current.version) return whole(current)
-  const ops: PatchOp[] = []
-  for (let v = sent.version + 1; v <= current.version; v++) {
+  const sent = current.sent
+  if (sent === null || sent > current.version) return whole(current)
+  // Walk back from the current version to the one the renderer has.
+  const steps: PatchOp[][] = []
+  for (let v = current.version; v !== sent; ) {
     const step = current.log.get(v)
-    if (!step) return whole(current)
-    ops.push(...step)
+    if (!step || step.from < sent) return whole(current)
+    steps.push(step.ops)
+    v = step.from
   }
-  const from = sent.version
-  sent = { root: current.root, version: current.version }
+  const ops = steps.reverse().flat()
+  const from = sent
+  current.sent = current.version
   return { kind: 'patch', root: current.root, from, version: current.version, patch: { ops } }
 }
 
 /** Open a project: read it whole, stamp `lastOpened`, and hold it. */
 export function openIndex(root: string): Promise<Extract<SnapshotReply, { kind: 'snapshot' }>> {
-  return serial(async () => {
-    await build(root, true)
-    return whole(index!)
-  })
+  return serial(async () => whole(await build(root, true)))
 }
 
 /** Throw the held snapshot away and read the project again (a full reload). */
 export function rebuildIndex(root: string): Promise<SnapshotReply> {
-  return serial(async () => {
-    await build(root)
-    return whole(index!)
-  })
+  return serial(async () => whole(await build(root)))
 }
 
-/** Forget the project (app start, or a test starting over). */
-export function dropIndex(): void {
-  index = null
-  sent = null
-  clearTouches()
+/**
+ * Forget one project (Zyx Plot #162: its last tab closed), or, given nothing,
+ * every project (app start, or a test starting over). Its touches go with it.
+ */
+export function dropIndex(root?: string): void {
+  if (root === undefined) {
+    indexes.clear()
+    clearTouches()
+    return
+  }
+  const r = normalize(root)
+  // Before removing it, so its own touches still name it as their owner.
+  clearTouches((path) => ownerOf(path) === r)
+  indexes.delete(r)
 }
 
 /** Where a change's file lives — the inverse of `classify`. */
@@ -195,9 +240,9 @@ async function readChanges(root: string, changes: ProjectChange[]): Promise<Proj
   }
 }
 
-/** The snapshot after an update, and the patch that got it there — null when it was rebuilt instead. */
+/** The project after an update, and the patch that got it there — null when it was rebuilt instead. */
 interface Updated {
-  snapshot: ProjectSnapshot
+  current: Index
   patch: ProjectPatch | null
 }
 
@@ -207,11 +252,11 @@ interface Updated {
  * when the changes can't be patched, or reading them keeps failing.
  */
 async function update(root: string, extra: ProjectChange[]): Promise<Updated> {
-  const rebuilt = async (): Promise<Updated> => ({ snapshot: await build(root), patch: null })
-  if (!index || !same(index.root, root)) return rebuilt()
-  const current = index
+  const rebuilt = async (): Promise<Updated> => ({ current: await build(root), patch: null })
+  const current = entry(root)
+  if (!current) return rebuilt()
   const changes = [
-    ...drainTouches().flatMap(({ path, type }) => {
+    ...drainTouches(takenBy(root)).flatMap(({ path, type }) => {
       const rel = relativeTo(current.root, path)
       if (rel === null) return []
       const change = classify(rel, type)
@@ -219,7 +264,7 @@ async function update(root: string, extra: ProjectChange[]): Promise<Updated> {
     }),
     ...extra
   ]
-  if (changes.length === 0) return { snapshot: current.snapshot, patch: { ops: [] } }
+  if (changes.length === 0) return { current, patch: { ops: [] } }
 
   const plan = planReload(current.snapshot, changes)
   if (plan.mode === 'full') return rebuilt()
@@ -234,11 +279,12 @@ async function update(root: string, extra: ProjectChange[]): Promise<Updated> {
   }
   if (patch.ops.length > 0) {
     current.snapshot = applyProjectPatch(current.snapshot, patch)
+    const from = current.version
     current.version = ++lastVersion
-    current.log.set(current.version, patch.ops)
-    current.log.delete(current.version - LOG_SIZE)
+    current.log.set(current.version, { from, ops: patch.ops })
+    if (current.log.size > LOG_SIZE) current.log.delete(current.log.keys().next().value!)
   }
-  return { snapshot: current.snapshot, patch }
+  return { current, patch }
 }
 
 /**
@@ -246,7 +292,7 @@ async function update(root: string, extra: ProjectChange[]): Promise<Updated> {
  * mutating handler returns. Costs only the files written since the last call.
  */
 export function indexSnapshot(root: string): Promise<ProjectSnapshot> {
-  return serial(async () => (await update(root, [])).snapshot)
+  return serial(async () => (await update(root, [])).current.snapshot)
 }
 
 /**
@@ -254,10 +300,7 @@ export function indexSnapshot(root: string): Promise<ProjectSnapshot> {
  * with its writes and send the renderer what changed since its copy (#188).
  */
 export function indexReply(root: string): Promise<SnapshotReply> {
-  return serial(async () => {
-    await update(root, [])
-    return reply(index!)
-  })
+  return serial(async () => reply((await update(root, [])).current))
 }
 
 /**
@@ -265,10 +308,7 @@ export function indexReply(root: string): Promise<SnapshotReply> {
  * what changed, as for an in-app edit.
  */
 export function applyChanges(root: string, changes: ProjectChange[]): Promise<SnapshotReply> {
-  return serial(async () => {
-    await update(root, changes)
-    return reply(index!)
-  })
+  return serial(async () => reply((await update(root, changes)).current))
 }
 
 /**

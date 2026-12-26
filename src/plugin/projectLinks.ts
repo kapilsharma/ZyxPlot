@@ -59,6 +59,9 @@ export class ProjectLinks {
    * `leaf` when given (a link file's own tab), else in the project's open
    * board or characters tab, or a new one. What the link names but the
    * project hasn't is said in a notice; the rest still opens.
+   *
+   * #165: the link may be to another project than the one whose note it is in.
+   * That project opens beside the ones already open; their tabs are left alone.
    */
   async go(root: string, link: DeepLink, leaf: WorkspaceLeaf | null): Promise<void> {
     const p = this.plugin
@@ -78,9 +81,9 @@ export class ProjectLinks {
       return
     }
     const board = r.boardId ? { boardId: r.boardId } : {}
-    // #157: opened in the note tab Zyx Plot put beside another project's board
-    // (a `.zyxp` file clicked while that note was open): Zyx Plot works on one
-    // project at a time, so the new project takes over that board's tab, and the
+    // #157, #165: opened in the note tab Zyx Plot put beside another project's
+    // board (a `.zyxp` file clicked while that note was open): the new project
+    // opens in a new main tab beside that board, which stays as it is, and the
     // side tab closes, rather than the new board squeezing into the side pane.
     let target = leaf
     let closeAfter: WorkspaceLeaf | null = null
@@ -89,7 +92,9 @@ export class ProjectLinks {
       const boards = p.app.workspace.getLeavesOfType(BOARD_VIEW).filter((l) => l !== leaf)
       const main = side.origin && boards.includes(side.origin) ? side.origin : (boards[0] ?? null)
       if (main) {
-        target = main
+        // A new tab goes into the active tab's group: make that the board's.
+        p.app.workspace.setActiveLeaf(main, { focus: false })
+        target = p.app.workspace.getLeaf('tab')
         closeAfter = leaf
       }
     }
@@ -269,7 +274,7 @@ export class ProjectLinks {
   private notePath(root: string, boardId: string, target: LinkTarget): string | null {
     if (target.kind === 'board') return null
     if (target.kind === 'card') {
-      const data = this.plugin.store?.board(boardId)
+      const data = this.plugin.storeFor(root)?.board(boardId)
       const card = data?.board.cards.find((c) => c.id === target.cardId)
       const note = card && data?.notes.find((n) => n.uid === card.noteUid)
       return note ? entityPath(root, boardId, 'note', note.id) : null
