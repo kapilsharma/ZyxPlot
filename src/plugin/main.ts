@@ -1,4 +1,4 @@
-import { MarkdownView, Notice, Platform, Plugin, TAbstractFile, TFile, TFolder, normalizePath, parseYaml, stringifyYaml, type WorkspaceLeaf } from 'obsidian'
+import { FileView, ItemView, MarkdownView, Notice, Platform, Plugin, TAbstractFile, TFile, TFolder, normalizePath, parseYaml, stringifyYaml, type WorkspaceLeaf } from 'obsidian'
 import type { ChangeType } from '@shared/changes'
 import { setIo } from '@main/data/io'
 import { setYaml } from '@main/data/frontmatter'
@@ -91,7 +91,7 @@ export default class ZyxPlotPlugin extends Plugin {
     )
     setYaml({ parse: (text): unknown => parseYaml(text), stringify: (data) => stringifyYaml(data) })
     this.installApiHost()
-    setDocumentSink({ save: (markdown, name) => this.saveExport(markdown, name) })
+    setDocumentSink({ save: (markdown, name, _options, root) => this.saveExport(markdown, name, root) })
     registerIpc()
 
     this.registerView(BOARD_VIEW, (leaf) => new BoardView(leaf, this))
@@ -183,11 +183,16 @@ export default class ZyxPlotPlugin extends Plugin {
   }
 
   /**
-   * The project whose tab was last active, or else the one opened last. Until
-   * #164 every command and view still asks this; then only the command rule does.
+   * The project a command acts on (#164), in this order: the active tab's, when
+   * it is a Zyx Plot view or a link file; the one holding the note in the active
+   * tab; the one whose tab was last active; else the one opened last. Null when
+   * no project is open. Views never ask this: each uses its own project.
    */
   get store(): ProjectStore | null {
-    return this.storeFor(this.lastRoot) ?? this.projects.all().at(-1) ?? null
+    const view = this.app.workspace.getActiveViewOfType(ItemView)
+    const activeRoot = view ? this.leafRoot(view.leaf) : null
+    const activeFile = activeRoot === null && view instanceof FileView ? (view.file?.path ?? null) : null
+    return this.projects.front(activeRoot, activeFile, this.lastRoot)
   }
 
   /** The project folder a tab shows (a Zyx Plot view, or a link file), normalized; null for any other tab. */
@@ -489,15 +494,22 @@ export default class ZyxPlotPlugin extends Plugin {
     new Notice(on ? `Locked "${rootLabel(store.root)}": nothing in it can be changed until you unlock it.` : `Unlocked "${rootLabel(store.root)}".`)
   }
 
-  /** The board view the user is looking at, or the first one. */
+  /**
+   * The board view the user is looking at, or else a board tab of the project
+   * commands act on (#164: never another project's).
+   */
   activeBoardView(): BoardView | null {
     const active = this.app.workspace.getActiveViewOfType(BoardView)
     if (active) return active
-    const leaf = this.app.workspace.getLeavesOfType(BOARD_VIEW)[0]
+    const store = this.store
+    if (!store) return null
+    const leaf = this.app.workspace
+      .getLeavesOfType(BOARD_VIEW)
+      .find((l) => l.view instanceof BoardView && l.view.activeStore === store)
     return (leaf?.view as BoardView | undefined) ?? null
   }
 
-  /** The open project and the board the user is working on. */
+  /** The project commands act on and the board the user is working on. */
   context(): { store: ProjectStore; boardId: string } | null {
     const view = this.activeBoardView()
     const store = view?.activeStore ?? this.store
@@ -814,8 +826,8 @@ export default class ZyxPlotPlugin extends Plugin {
    * Where a board's Markdown export goes: a note beside the project folder
    * (never inside it, so the project stays exactly what StoryLine expects).
    */
-  private async saveExport(markdown: string, suggestedName: string): Promise<{ path: string; bytes: number }> {
-    const path = this.exportPath(suggestedName, 'md')
+  private async saveExport(markdown: string, suggestedName: string, root: string): Promise<{ path: string; bytes: number }> {
+    const path = this.exportPath(root, suggestedName, 'md')
     await this.app.vault.create(path, markdown)
     return { path, bytes: new TextEncoder().encode(markdown).length }
   }
@@ -825,23 +837,22 @@ export default class ZyxPlotPlugin extends Plugin {
    * Markdown export. The byte-order mark tells Excel the file is UTF-8, so
    * accented letters survive.
    */
-  async saveSpreadsheet(csv: string, boardName: string): Promise<string> {
-    const path = this.exportPath(safeFileName(boardName), 'csv')
+  async saveSpreadsheet(root: string, csv: string, boardName: string): Promise<string> {
+    const path = this.exportPath(root, safeFileName(boardName), 'csv')
     await this.app.vault.create(path, '\uFEFF' + csv)
     return path
   }
 
   /** A board's Excel export (#19), beside the project folder like the CSV export. */
-  async saveWorkbook(bytes: Uint8Array, boardName: string): Promise<string> {
-    const path = this.exportPath(safeFileName(boardName), 'xlsx')
+  async saveWorkbook(root: string, bytes: Uint8Array, boardName: string): Promise<string> {
+    const path = this.exportPath(root, safeFileName(boardName), 'xlsx')
     const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
     await this.app.vault.createBinary(path, buffer)
     return path
   }
 
   /** `<parent of project>/<project> - <name>.<ext>`, numbered when that file exists. */
-  private exportPath(suggestedName: string, ext: string): string {
-    const root = this.store?.root ?? ''
+  private exportPath(root: string, suggestedName: string, ext: string): string {
     const parent = dirname(root)
     const project = basename(root) || 'Project'
     const base = `${project} - ${suggestedName}`

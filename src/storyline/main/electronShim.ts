@@ -26,9 +26,9 @@ export async function invoke<T = unknown>(channel: string, ...args: unknown[]): 
   return (await (handler as (event: unknown, ...a: unknown[]) => unknown)({}, ...args)) as T
 }
 
-/** Where a board's Markdown export goes (the plugin writes it into the vault). */
+/** Where a board's Markdown export goes (the plugin writes it into the vault, beside `root`, #164). */
 export interface DocumentSink {
-  save(markdown: string, suggestedName: string, options: DocExportOptions): Promise<DocExportResult | null>
+  save(markdown: string, suggestedName: string, options: DocExportOptions, root: string): Promise<DocExportResult | null>
 }
 
 let sink: DocumentSink | null = null

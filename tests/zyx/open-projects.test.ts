@@ -82,6 +82,32 @@ describe('vault events go to the project that holds the path', () => {
   })
 })
 
+describe('which project a command acts on (#164)', () => {
+  it('the active tab\'s project first', () => {
+    const [a] = open('Books/A', 'Books/B')
+    expect(projects.front('Books/A', null, 'Books/B')).toBe(a)
+  })
+
+  it('then the project holding the note in the active tab', () => {
+    const [, b] = open('Books/A', 'Books/B')
+    expect(projects.front(null, 'Books/B/boards/main/notes/scene.md', 'Books/A')).toBe(b)
+  })
+
+  it('then the project whose tab was last active', () => {
+    const [a] = open('Books/A', 'Books/B')
+    expect(projects.front(null, 'Elsewhere/diary.md', 'Books/A')).toBe(a)
+  })
+
+  it('then the one opened last; a tab of a project not open does not count', () => {
+    const [, b] = open('Books/A', 'Books/B')
+    expect(projects.front('Books/C', null, null)).toBe(b)
+  })
+
+  it('none when no project is open', () => {
+    expect(projects.front('Books/A', 'Books/A/x.md', 'Books/A')).toBeNull()
+  })
+})
+
 describe('freeing a project after its last tab closes', () => {
   it('a few seconds after, not at once', () => {
     const [a, b] = open('Books/A', 'Books/B')

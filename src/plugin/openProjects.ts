@@ -73,6 +73,23 @@ export class OpenProjects<S extends Held> {
     return best && { store: best.store, rel: best.rel }
   }
 
+  /**
+   * The project a command acts on (#164), in this order: the project the active
+   * tab shows (`activeRoot`, a Zyx Plot view or link file); the one holding the
+   * file in the active tab (`activeFile`, a card's or character's note); the one
+   * whose tab was last active (`lastRoot`); the one opened last. Only open
+   * projects count; null when none is.
+   */
+  front(activeRoot: string | null, activeFile: string | null, lastRoot: string | null): S | null {
+    return (
+      (activeRoot !== null ? this.get(activeRoot) : null) ??
+      (activeFile !== null ? this.owner(activeFile)?.store : null) ??
+      (lastRoot !== null ? this.get(lastRoot) : null) ??
+      this.all().at(-1) ??
+      null
+    )
+  }
+
   /** Let go of the project at `root` now (its folder moved away, or no tab shows it). */
   free(root: string): void {
     const key = normalize(root)

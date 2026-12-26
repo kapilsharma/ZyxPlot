@@ -42,7 +42,7 @@ import { renderFilterBar } from './filterBar'
 import { boardForExport, buildBoardLayout, toCsv, toHtmlTable, toTsv, type SheetLayout } from './spreadsheet'
 import { toXlsx } from './xlsx'
 import { join, normalize } from '@main/data/paths'
-import { detachedNotice, noProjectNotice } from '../views/projectView'
+import { noProjectNotice } from '../views/projectView'
 import { renderProjectNav } from '../views/projectNav'
 import { ImagePicker } from '../notes'
 import { CardDateModal, NewDatedCardModal, type DatePatch } from '../views/cardDate'
@@ -169,10 +169,11 @@ export class BoardView extends ItemView {
     this.plugin.notes.closeSideFrom(this.leaf)
   }
 
-  /** Another project was opened: let go of ours rather than reopening it (see ProjectView). */
+  /** A project was opened or let go: keep to our own (#164; see ProjectView). */
   private followStore(): void {
-    const current = this.plugin.store
-    if (current && this.root !== null && normalize(current.root) === normalize(this.root)) {
+    const own = this.plugin.storeFor(this.root)
+    if (own === this.store) return
+    if (own && this.root !== null) {
       void this.attach(this.root)
       return
     }
@@ -223,10 +224,6 @@ export class BoardView extends ItemView {
     this.headerEl.empty()
     if (!store || !snap) {
       this.grid?.setData(null)
-      if (this.root !== null && this.plugin.store && normalize(this.plugin.store.root) !== normalize(this.root)) {
-        detachedNotice(this.headerEl, this.root, () => void this.attach(this.root!))
-        return
-      }
       if (this.root === null) noProjectNotice(this.headerEl, this.plugin)
       else this.headerEl.createEl('p', { cls: 'muted placeholder', text: 'Loading…' })
       return
@@ -1188,7 +1185,7 @@ class ExportModal extends Modal {
     if (!got) return
     this.close()
     try {
-      const path = await this.plugin.saveSpreadsheet(toCsv(got.layout.cells), got.name)
+      const path = await this.plugin.saveSpreadsheet(this.store.root, toCsv(got.layout.cells), got.name)
       new Notice(`Exported to ${path}`, 8000)
     } catch (err) {
       new Notice(`Export failed: ${err instanceof Error ? err.message : String(err)}`)
@@ -1200,7 +1197,7 @@ class ExportModal extends Modal {
     if (!got) return
     this.close()
     try {
-      const path = await this.plugin.saveWorkbook(toXlsx(got.layout, got.name), got.name)
+      const path = await this.plugin.saveWorkbook(this.store.root, toXlsx(got.layout, got.name), got.name)
       new Notice(`Exported to ${path}`, 8000)
     } catch (err) {
       new Notice(`Export failed: ${err instanceof Error ? err.message : String(err)}`)

@@ -1042,7 +1042,7 @@ export function registerIpc(_window?: unknown): void {
       boardData.board.name.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'export'
     // Zyx Plot: no save dialog or PDF renderer here. The plugin decides where
     // the Markdown goes (a note in the vault); PDF is Obsidian's "Export to PDF".
-    return documentSink().save(markdown, safeName, options)
+    return documentSink().save(markdown, safeName, options, root)
   })
 }
 

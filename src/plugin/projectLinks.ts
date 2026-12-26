@@ -269,7 +269,7 @@ export class ProjectLinks {
   private notePath(root: string, boardId: string, target: LinkTarget): string | null {
     if (target.kind === 'board') return null
     if (target.kind === 'card') {
-      const data = this.plugin.store?.board(boardId)
+      const data = this.plugin.storeFor(root)?.board(boardId)
       const card = data?.board.cards.find((c) => c.id === target.cardId)
       const note = card && data?.notes.find((n) => n.uid === card.noteUid)
       return note ? entityPath(root, boardId, 'note', note.id) : null
