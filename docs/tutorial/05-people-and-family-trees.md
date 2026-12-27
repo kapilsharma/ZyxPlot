@@ -13,7 +13,7 @@ Press the **Characters** tab. It has three columns:
 - **In the middle, the form** of the person you click: name, colour, row type, role, age, species, group, tags, and the family fields below.
 - **On the right, their note.** **Write a note** (or **Edit note**) opens the character's file as an ordinary Obsidian note.
 
-Click **Kenera**. Her **Species** is `Dragon`. Anything the form has no field for goes under **Custom fields**: press **+ Field** and type a key and a value, such as `home` and `Thettana`.
+Click **Kenera**. His **Species** is `Dragon`. Anything the form has no field for goes under **Custom fields**: press **+ Field** and type a key and a value, such as `home` and `Thettana`.
 
 **+ Add** makes one new character, and **+ Add multiple** pastes many, as in chapter 2. A character belongs to the project, not to one board: every board can show them.
 

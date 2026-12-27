@@ -8,7 +8,7 @@
 2. Press **Browse**, search for `Zyx Plot`, and open it.
 3. Press **Install**, then **Enable**.
 
-> Zyx Plot doesn't use the internet. Everything it makes, strictly stays in your vault.
+> Zyx Plot doesn't use the internet. Everything it makes stays in your vault.
 
 ## Create a project
 
@@ -33,21 +33,22 @@ You should see:
 
 ## Find your way around
 
-At the top of every Zyx Plot tab is the project's name and five tabs:
+At the top of every Zyx Plot tab is the project's name and six tabs:
 
 | Tab | What it shows |
 | --- | --- |
 | **Boards** | The plot grid. This is where you spend most of your time |
 | **Characters** | Everyone in the project, with their details and notes |
 | **Family** | Family trees of the characters (chapter 5) |
+| **Places** | Where the story happens, shared by every board (chapter 9) |
 | **Chapters** | The columns as a tree: acts, chapters, scenes. It takes your own name for columns (chapter 2) |
-| **Settings** | The project's settings. It is different from obsidian settings as different projects can have different settings. |
+| **Settings** | The project's settings. They are separate from Obsidian's settings, so each project can have its own. |
 
 The padlock beside the project's name locks it against accidental changes, for when you only want to read your plan while you write: nothing in the project can be moved or edited until you click it again (or **Unlock** in the banner that says it is locked). You can still zoom and collapse groups to read a crowded board. Card notes open in Reading view. The lock is kept on this computer.
 
 Under them are the **board tabs**. A new project has one board, **Main Board**. The **+** beside it adds another. When there are more tabs than fit, scroll them sideways with the mouse wheel, or choose in **Settings → Zyx Plot → Board tabs** to shrink them instead, cutting long names off with **…**. Rest the mouse on a tab to read its full name.
 
-Under the board tabs is the **toolbar**: **Save preset**, **+ Column** and **+ Row** on the left, and on the right the buttons that change what the board shows, zoom, **📤** to export, and last, **?** for help: this tutorial, the README, and where to report a problem. [The tools](tools.md) lists them all; this tutorial show them as they come up.
+Under the board tabs is the **toolbar**: **Save preset**, **+ Column** and **+ Row** on the left, and on the right the buttons that change what the board shows, zoom, **📤** to export, and last, **?** for help: this tutorial, the README, and where to report a problem. [The tools](tools.md) lists them all; this tutorial shows them as they come up.
 
 The board itself is empty for now: no rows, no columns.
 
