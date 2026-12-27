@@ -2,7 +2,7 @@ import { browser, expect } from '@wdio/globals'
 import { command, freshStart, openBoard, zyxErrors } from '../helpers'
 
 const SHOTS = process.env.E2E_SHOTS
-const TUTORIAL = 'https://github.com/kapilsharma/ZyxPlot/blob/main/docs/tutorial/HOME.md'
+const TUTORIAL = 'https://zoeynyxx.com/zyxplot/tutorial/'
 
 /** Catch window.open instead of opening a browser; read what it was given with {@link opened}. */
 async function catchOpen(): Promise<void> {

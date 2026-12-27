@@ -1,8 +1,6 @@
 # Zyx Plot
 
-Visual story planning using famous plot-grid method and more.
-
-Main board is a **characters × timeline** plot grid, with family trees and notes.
+Plan a novel, series or world's history on a **characters × timeline** grid, with family trees and fictional calendars. Every card is a note.
 
 ![A 30-second tour of the example project: the board, a card's note, status and colour, dragging a card, filters, swapping rows and columns, the calendar view and the Characters tab](./images/demo.webp)
 
@@ -150,7 +148,7 @@ Zyx Plot needs **Obsidian 1.13 or later**. It runs on desktop (Windows, macOS an
 
 </details>
 
-**New to Zyx Plot?** Follow the [tutorial](docs/tutorial/HOME.md): step by step from installing to a planned story, with the example below.
+**New to Zyx Plot?** Follow the [tutorial](https://zoeynyxx.com/zyxplot/tutorial/) ([also on GitHub](docs/tutorial/HOME.md)): step by step from installing to a planned story, with the example below.
 
 **Try the example:** run **Zyx Plot: Create example project…** and pick a folder, or click the Zyx Plot ribbon icon: in a vault with no projects it opens a welcome tab with **Try the example project**, and with two or more projects the picker lists it last. It writes **Zyx Stories**, a small project with the Thettana short stories (Publishing on Wattpad), into your vault and opens it. Nothing is downloaded: the example comes with the plugin for you to try possibilities of ZyxPlot.
 

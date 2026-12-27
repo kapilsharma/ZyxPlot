@@ -3,12 +3,13 @@ import { Menu } from 'obsidian'
 /**
  * Help (#112): the tutorial and other pages about Zyx Plot, opened in the
  * browser. Only a click opens one: Zyx Plot itself still never goes online.
- * The tutorial is the one on `main`, published with the docs (#99).
+ * The tutorial opens on the website (#171), which is updated each release
+ * from `docs/tutorial/` (#99); the README and issues stay on GitHub.
  */
 const REPO = 'https://github.com/kapilsharma/ZyxPlot'
 
 export const HELP_LINKS = {
-  tutorial: `${REPO}/blob/main/docs/tutorial/HOME.md`,
+  tutorial: 'https://zoeynyxx.com/zyxplot/tutorial/',
   readme: `${REPO}#readme`,
   issues: `${REPO}/issues`
 } as const
