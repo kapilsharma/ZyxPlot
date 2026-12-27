@@ -1,9 +1,9 @@
 {
   "id": "zyx-plot",
   "name": "Zyx Plot",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "minAppVersion": "1.13.0",
-  "description": "Visual story planning: a characters x timeline plot grid, family trees and notes.",
+  "description": "Plan a novel, series or world's history on a characters × timeline grid, with family trees and fictional calendars. Every card is a note.",
   "author": "Kapil Sharma",
   "isDesktopOnly": false
 }
