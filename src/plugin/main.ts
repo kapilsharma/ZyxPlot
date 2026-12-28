@@ -130,7 +130,7 @@ export default class ZyxPlotPlugin extends Plugin {
         if (file instanceof TFile && file.name === 'project.json') {
           const root = file.parent && !file.parent.isRoot() ? file.parent.path : ''
           if (this.foreign.has(root)) return
-          menu.addItem((item) => item.setTitle('Open as Zyx Plot project').setIcon('layout-grid').onClick(() => this.open(root)))
+          menu.addItem((item) => item.setTitle('Open as Zyx Plot project').setIcon(LOGO_ICON).onClick(() => this.open(root)))
           return
         }
         if (file instanceof TFile && isLinkPath(file.path)) {
@@ -143,8 +143,8 @@ export default class ZyxPlotPlugin extends Plugin {
         const hasProject = file.children.some((c) => c.name === 'project.json') && !this.foreign.has(root)
         menu.addItem((item) =>
           hasProject
-            ? item.setTitle('Open as Zyx Plot project').setIcon('layout-grid').onClick(() => this.open(root))
-            : item.setTitle('New Zyx Plot project here…').setIcon('layout-grid').onClick(() => this.promptCreate(file))
+            ? item.setTitle('Open as Zyx Plot project').setIcon(LOGO_ICON).onClick(() => this.open(root))
+            : item.setTitle('New Zyx Plot project here…').setIcon(LOGO_ICON).onClick(() => this.promptCreate(file))
         )
         if (!hasProject) return
         if (!this.links.existing(root)) {

@@ -7,6 +7,7 @@ import { CHARACTERS_VIEW } from './views/charactersView'
 import { headingPathFor, linkFromParams, linkTo, parseSubpath, resolveLink, wikiLink, type DeepLink, type LinkTarget } from './deepLink'
 import { entityPath } from './notes'
 import type { CopyHow } from './ui/linkMenu'
+import { LOGO_ICON } from './logo'
 import {
   LINK_CONTENT,
   LINK_EXT,
@@ -374,7 +375,7 @@ export class LinkView extends FileView {
     return LINK_VIEW
   }
   override getIcon(): string {
-    return 'layout-grid'
+    return LOGO_ICON
   }
   override canAcceptExtension(extension: string): boolean {
     return extension.toLowerCase() === LINK_EXT

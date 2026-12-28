@@ -59,6 +59,7 @@ import { dependsOnBars, readDependsOn, resolveDependsOn, withDependsOn } from '.
 import { lower, words } from '../words'
 import { presetInUse } from './presets'
 import { showHelpMenu } from '../help'
+import { LOGO_ICON } from '../logo'
 
 export const BOARD_VIEW = 'zyx-plot-board'
 const MIME_BOARD = 'application/x-znstoryline-board'
@@ -107,7 +108,7 @@ export class BoardView extends ItemView {
     return this.root === null ? 'Zyx Plot' : 'Zyx Plot board'
   }
   override getIcon(): string {
-    return 'layout-grid'
+    return LOGO_ICON
   }
 
   override getState(): Record<string, unknown> {
