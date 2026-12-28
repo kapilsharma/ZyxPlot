@@ -8,7 +8,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 
 | Do | How |
 | --- | --- |
-| Open a project | The ribbon icon (a grid of four squares), **Zyx Plot: Open project**, or click the project's `.zyxp` link file. It opens in a new tab, beside the projects already open; one already open comes to the front |
+| Open a project | The ribbon icon (a **Z**), **Zyx Plot: Open project**, or click the project's `.zyxp` link file. It opens in a new tab, beside the projects already open; one already open comes to the front |
 | Lock the project | The padlock beside the project's name. Locked, nothing in the project can be changed (zoom and collapsing groups still work) and card notes open in Reading view; **Unlock** in the banner, or the padlock, opens it again. Kept on this device |
 | Switch views | The tabs at the top: **Boards**, **Characters**, **Family**, **Places**, **Chapters** (your own name for columns) and **Settings** |
 | Switch boards | The board tabs under them. **+** adds a board. When they don't fit, the mouse wheel scrolls them; **Settings → Zyx Plot → Board tabs** can shrink them instead. Rest the mouse on a tab for its full name |

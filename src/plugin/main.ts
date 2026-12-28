@@ -1,4 +1,4 @@
-import { FileView, ItemView, MarkdownView, Notice, Platform, Plugin, TAbstractFile, TFile, TFolder, normalizePath, parseYaml, stringifyYaml, type WorkspaceLeaf } from 'obsidian'
+import { FileView, ItemView, MarkdownView, Notice, Platform, Plugin, TAbstractFile, TFile, TFolder, addIcon, normalizePath, parseYaml, stringifyYaml, type WorkspaceLeaf } from 'obsidian'
 import type { ChangeType } from '@shared/changes'
 import { setIo } from '@main/data/io'
 import { setYaml } from '@main/data/frontmatter'
@@ -34,6 +34,7 @@ import { disposeHoverTip } from './ui/hoverTip'
 import { handleEditorFiles } from './attachments'
 import { LINK_VIEW, ProjectLinks } from './projectLinks'
 import { openHelp } from './help'
+import { LOGO_ICON, LOGO_ICON_SVG } from './logo'
 import { OWN_WRITE_MS } from './ownWrite'
 import { isLinkPath } from './projectLink'
 import { movedSwapValues, movedSwaps } from './board/swap'
@@ -104,7 +105,8 @@ export default class ZyxPlotPlugin extends Plugin {
     this.links = new ProjectLinks(this)
     this.links.register()
     this.addSettingTab(new ZyxSettingTab(this.app, this))
-    this.addRibbonIcon('layout-grid', 'Zyx Plot: open project', () => void this.pickAndOpen())
+    addIcon(LOGO_ICON, LOGO_ICON_SVG)
+    this.addRibbonIcon(LOGO_ICON, 'Zyx Plot: open project', () => void this.pickAndOpen())
     this.registerCommands()
     this.registerLiveReload()
     this.registerProjectTabs()

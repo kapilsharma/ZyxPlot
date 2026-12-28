@@ -14,7 +14,7 @@
 
 A project is a folder for one story: its boards, its characters and all their notes.
 
-1. Click the Zyx Plot icon in the ribbon on the left (a grid of four squares, **Zyx Plot: open project**).
+1. Click the Zyx Plot icon in the ribbon on the left (a **Z**, **Zyx Plot: open project**).
 
    In a vault with no Zyx Plot project yet, a **Zyx Plot** tab opens:
 
