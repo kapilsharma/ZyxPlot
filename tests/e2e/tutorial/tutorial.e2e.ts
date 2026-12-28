@@ -241,15 +241,24 @@ describe('Tutorial', function () {
   })
 
   describe('5. People and family trees', function () {
-    it('a tree of everyone, with Kenera as Aeri’s mother', async function () {
-      // TODO(author): the relation is a placeholder until the author confirms it.
-      await frontmatter('Zyx Stories/characters/aeri.md', { mother: 'kenera' })
+    it('a tree of everyone: Ootana and Reni, parents of Aeri and Kenera', async function () {
+      // The chapter adds Ootana and Reni with + Add, then sets the parents in the forms;
+      // the files say the same. No screenshot: 05-family-tree.png is kept by hand until
+      // the example has the whole family (#170).
+      await afterOwnWrite()
+      await browser.executeObsidian(async ({ app }) => {
+        for (const [id, name] of [['ootana', 'Ootana'], ['reni', 'Reni']])
+          await app.vault.create(`Zyx Stories/characters/${id}.md`, `---\nid: ${id}\ntype: character\nname: ${name}\nfamily: Seer\n---\n`)
+      })
+      for (const who of ['aeri', 'kenera']) await frontmatter(`Zyx Stories/characters/${who}.md`, { family: 'Seer', father: 'ootana', mother: 'reni' })
       await clickText(`${ACTIVE} nav.tabs .tab`, 'Family')
       await clickText(`${ACTIVE} button`, 'Create the first tree')
       await clickText('.modal-container button', 'Create')
       await browser.$('.modal-container').waitForExist({ reverse: true })
       await browser.$(`${ACTIVE} .tree-toolbar`).waitForExist()
-      await shot('05-family-tree')
+      await browser.waitUntil(() => browser.execute(() => document.querySelector<HTMLElement>('.workspace-leaf.mod-active .tree-body')?.textContent?.includes('Ootana') ?? false), {
+        timeoutMsg: 'Ootana is not on the tree'
+      })
     })
   })
 

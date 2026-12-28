@@ -37,11 +37,14 @@ In a person's form, **Family** lists the project's families. Choose one, or **Ad
 
 The family tree is drawn from each person's **Father**, **Mother**, **Spouse** and **Children**, in their form.
 
-<!-- TODO(author): Kenera's relation to Aeri is a placeholder until the author confirms it. -->
+In the stories, Kenera is Aeri's hatch brother: they hatched together, children of **Ootana** and **Reni**. The example doesn't have their parents yet, so add them:
 
-1. Click **Aeri**.
-2. Under **Family tree**, set **Mother** to **Kenera**.
-3. Press **Save**.
+1. Press **+ Add** and type the name `Ootana`. Under **Family tree**, set **Family** to **Add new…** and type `Seer`. Press **Create**.
+2. Press **+ Add** again: name `Reni`, **Family** **Seer** (now in the list), **Create**.
+3. Click **Aeri**. Under **Family tree**, set **Family** to **Seer**, **Father** to **Ootana** and **Mother** to **Reni**. Press **Save**.
+4. Do the same for **Kenera**.
+
+**+ Add** puts a person in the project only, not on a board: Ootana and Reni don't get rows. Aeri and Kenera now share their parents, so Zyx Plot knows they are brother and sister.
 
 **Born** and **Died** take a date (`1984-06-12`), a year (`85000 BC`), or a year in the project's own calendar (`8327 VC`, chapter 6). The form shows what you typed in every calendar.
 
@@ -50,9 +53,9 @@ The family tree is drawn from each person's **Father**, **Mother**, **Spouse** a
 1. Press the **Family** tab. The project has no tree yet: press **Create the first tree**.
 2. The window **New family tree** suggests the name `Everyone`. Leave **Layout** on **Free-flowing**, and press **Create**.
 
-You should see everyone in the project, with a line from Kenera down to Aeri:
+You should see everyone in the project. Ootana and Reni are joined as a couple, with a line down to Aeri and Kenera side by side as siblings. With more parents, partners and children filled in, a tree grows like this one:
 
-![A small family tree](images/05-family-tree.png)
+![A larger family tree: parents, partners and children](images/05-family-tree.png)
 
 On the tree:
 
