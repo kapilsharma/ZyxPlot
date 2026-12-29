@@ -20,6 +20,8 @@ Zyx Plot plans a story on a plot grid, the method made famous by [J.K. Rowling's
 > 
 > However, if author want to integrate some AI, Zyx Plot will not block you. There are documents for AI to understand how Zyx Plot is organized, and make changes work with it.
 
+> **Using Obsidian Sync?** Turn on **Settings → Sync → Sync all other types** on every device. Zyx Plot keeps its boards in JSON files, which Obsidian Sync skips by default. See [chapter 8](08-export-phone-ai.md#syncing-with-obsidian-sync).
+
 The tutorial follows a real story: **Thettana: The Great Exodus**, a series of short stories by Kapil Sharma, published on Wattpad. In chapters 1–3 you build its first act yourself. In chapter 4 you open the finished version, which comes with Zyx Plot as an example, and compare. The rest of the tutorial works in the example.
 
 ## Chapters
