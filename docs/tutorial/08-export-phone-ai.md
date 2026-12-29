@@ -37,6 +37,12 @@ Zyx Plot works on Obsidian for phones and tablets: plan at your desk, check your
 - **Family tree:** drag with one finger to move around, pinch to zoom.
 - Notes open in a new tab.
 
+### Syncing with Obsidian Sync
+
+A project is notes **and** JSON files: `project.json`, each board's `board.json`, and the family trees. By default Obsidian Sync syncs only notes, pictures, audio, video and PDFs. For Zyx Plot, open **Settings → Sync** and turn on **Sync all other types**, on every device that syncs the vault.
+
+Without it, the card notes reach your phone but the boards don't. A project made on another device can't be opened, and a board doesn't show cards moved or added elsewhere. Other ways of syncing that copy every file, such as git, need nothing extra.
+
 ## Let an AI assistant read your plot
 
 A project is plain Markdown and JSON, so an AI assistant that can read your vault can read your plot too: who is in which short, what each card says, where each draft stands. Zyx Plot is new, so the assistant won't know its files yet. Point it to the guide written for it:
