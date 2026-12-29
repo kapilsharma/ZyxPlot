@@ -139,6 +139,7 @@ Each project has its own settings (above): column levels, row labels, card statu
 Zyx Plot needs **Obsidian 1.13 or later**. It runs on desktop (Windows, macOS and Linux) and, from 1.7.0, on phones and tablets, which suits checking a plot made on the desktop and synced to a phone.
 - **On a phone or tablet:** a long-press opens the menus that a right-click opens on desktop, and notes open in a new tab.
 - **Without dragging:** drag and drop doesn't work with touch, so a card's menu has **Move card…**, a row header's has **Move up** and **Move down**, and a board tab's has **Move left** and **Move right**. Pinch to zoom the family tree.
+- **Obsidian Sync:** turn on **Settings → Sync → Sync all other types** on every device. Boards are JSON files, which Obsidian Sync skips by default: without it, the notes sync but the boards don't.
 - **Older Obsidian:** on an older version, Obsidian installs the last Zyx Plot that supports it (1.0.1 for Obsidian 1.7.2 to 1.12).
 
 <details>
