@@ -66,6 +66,12 @@ On the tree:
 - **Tree settings**: who the tree is **Centred on**, and how many generations up and down it follows. A tree of one side of a family, say.
 - **+** next to the tree's tab makes another tree. Trees belong to the project, so every board shows the same ones.
 
-**Convert to timeline** draws the tree with birth years down the side. It can't be undone, so try it on a copy: right-click the tree's tab → **Duplicate…**.
+Under each name, the tree shows the birth year in the project's own calendar when it is a whole year there: Aeri, born `8325 VC`, shows **b. 8325 VC**. Any other year shows in Gregorian (`85,000 BC`, `1984`).
+
+**Convert to timeline** draws the tree with birth years down the side. It can't be undone, so try it on a copy: right-click the tree's tab → **Duplicate…**. On a timeline:
+
+- Everyone is placed by their birth year, BC and calendar years included. The rulers count in the calendar most of the tree's births show in; its short name, such as **VC**, is at the top of the ruler.
+- A long empty stretch of years, such as thousands of years between two branches of a family, folds into a hatched band marked **≈**, so the whole tree fits on one screen.
+- Someone without a birth year has a dashed border: they are placed by generation, not on the year axis.
 
 [← Compare with the example](04-the-example-board.md) · [Tutorial home](HOME.md) · Next: [Time →](06-time.md)

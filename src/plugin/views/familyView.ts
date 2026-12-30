@@ -1,7 +1,6 @@
 import { App, Menu, Modal, Setting } from 'obsidian'
 import type { BoardData } from '@shared/ipc'
 import type { View, ViewMode } from '@shared/types'
-import { birthYear, lifespan } from '@shared/dates'
 import { colourFor, displayName, familiesIn, familyOf, UNKNOWN_FAMILY_COLOUR } from '@shared/families'
 import { buildGraph, type FamilyGraph } from '@shared/graph'
 import { hasFamilyFeatures } from '@shared/project'
@@ -21,6 +20,9 @@ import {
   type TreeLayout
 } from '@renderer/components/tree/layout'
 import { api } from '../../storyline/preload'
+import type { Calendar } from '../../core/calendars'
+import { rulerTicks } from '../../core/timeScale'
+import { lifeLabel, rulerCalendar, treeAxis, treeYear, type TreeAxis } from '../../core/treeTimeline'
 import type { ProjectStore } from '../store'
 import { askText, confirmAction } from '../ui/prompt'
 import { el } from '../ui/dom'
@@ -34,7 +36,6 @@ const MIN_ZOOM = 0.1
 const MAX_ZOOM = 4
 const CULL_MARGIN = 400
 const DRAG_THRESHOLD = 3
-const TICK_STEPS = [1, 2, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000]
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
 /**
@@ -71,9 +72,11 @@ export class FamilyView extends ProjectView {
     await super.onClose()
   }
 
-  private opts(): LayoutOptions {
+  /** #181: `calendars` let a timeline tree place BC and calendar years, and fold long gaps. */
+  private opts(calendars: readonly Calendar[]): LayoutOptions {
     const s = this.plugin.prefs
     return {
+      timeline: { yearOf: (c) => treeYear(c.birthday, calendars), axis: treeAxis },
       ...DEFAULT_LAYOUT_OPTIONS,
       nodeWidth: s.nodeWidth ?? DEFAULT_LAYOUT_OPTIONS.nodeWidth,
       nodeHeight: s.nodeHeight ?? DEFAULT_LAYOUT_OPTIONS.nodeHeight,
@@ -187,7 +190,7 @@ export class FamilyView extends ProjectView {
                 i.setTitle(displayName(c)).onClick(() => {
                   const members = [...viewMembers(graph, view), c.id]
                   if (!view.arranged) return saveView({ ...view, members })
-                  const automatic = layoutTree(graph, { ...view, members, arranged: false, overrides: {} }, this.opts())
+                  const automatic = layoutTree(graph, { ...view, members, arranged: false, overrides: {} }, this.opts(store.calendars))
                   const at = suggestPosition(graph, view, automatic, c.id)
                   saveView({ ...view, members, overrides: { ...view.overrides, [c.id]: at } })
                 })
@@ -250,7 +253,12 @@ export class FamilyView extends ProjectView {
       graph,
       view,
       families: project.families,
-      opts: this.opts(),
+      opts: this.opts(store.calendars),
+      calendars: store.calendars,
+      rulerCalendar: rulerCalendar(
+        graph.characters.map((c) => c.birthday),
+        store.calendars
+      ),
       fontSize: this.plugin.prefs.nodeFontSize ?? 13,
       readOnly: ro,
       saveView,
@@ -397,6 +405,10 @@ interface CanvasProps {
   view: View
   families: Record<string, string>
   opts: LayoutOptions
+  /** #181: the project's calendars, for life dates on the nodes. */
+  calendars: readonly Calendar[]
+  /** #181: the calendar the year rulers count in; null = Gregorian. */
+  rulerCalendar: Calendar | null
   fontSize: number
   readOnly: boolean
   saveView: (v: View) => void
@@ -596,23 +608,30 @@ class TreeCanvas {
     }
     vp.toggleClass('focused', !!focus)
 
-    // Timeline axis ticks (screen space).
-    let ticks: Array<{ year: number; y: number }> | null = null
-    const axis = layout.timeline
-    if (axis && vp.clientHeight) {
-      const pxPerYear = axis.pxPerYear * cam.k
-      if (pxPerYear > 0) {
-        const step = TICK_STEPS.find((s) => s * pxPerYear >= 44) ?? TICK_STEPS[TICK_STEPS.length - 1]
-        const yearAt = (sy: number): number => axis.minYear + (sy - cam.y) / cam.k / axis.pxPerYear
-        const first = Math.ceil(yearAt(0) / step) * step
-        const last = yearAt(vp.clientHeight)
-        ticks = []
-        for (let year = first; year <= last; year += step) ticks.push({ year, y: cam.y + axis.yForYear(year) * cam.k })
-      }
+    // Timeline axis ticks (screen space). #181: in the ruler's calendar, with long gaps folded.
+    let ticks: Array<{ label: string; y: number }> | null = null
+    let folds: Array<{ y: number; height: number }> = []
+    const axis = layout.timeline as TreeAxis | undefined
+    if (axis?.scale && vp.clientHeight && cam.k > 0) {
+      const scale = axis.scale
+      const toScreen = (worldY: number): number => cam.y + worldY * cam.k
+      ticks = rulerTicks(scale, this.props.rulerCalendar, 44 / cam.k)
+        .map((t) => ({ label: t.label, y: toScreen(t.x) }))
+        .filter((t) => t.y >= -20 && t.y <= vp.clientHeight + 20)
+      folds = scale.pieces
+        .filter((p) => p.folded)
+        .map((p) => ({ y: toScreen(p.x), height: (scale.x(p.to) - p.x) * cam.k }))
+      // A tick right on a fold's ≈ mark would overlap it.
+      ticks = ticks.filter((t) => folds.every((f) => Math.abs(t.y - (f.y + f.height / 2)) >= 14))
     }
     if (ticks) {
       const grid = vp.createDiv({ cls: 'year-gridlines', attr: { 'aria-hidden': 'true' } })
       for (const t of ticks) grid.createDiv({ cls: 'year-gridline' }).style.top = `${t.y}px`
+      for (const f of folds) {
+        const band = grid.createDiv({ cls: 'year-fold' })
+        band.style.top = `${f.y}px`
+        band.style.height = `${f.height}px`
+      }
     }
 
     const world = vp.createDiv({ cls: 'world' })
@@ -677,13 +696,17 @@ class TreeCanvas {
       : layout.nodes
     for (const n of nodes) {
       const colour = colourFor(n.character, families)
-      const span = lifespan(n.character.birthday, n.character.died)
+      const span = lifeLabel(n.character.birthday, n.character.died, this.props.calendars)
+      // #181: on a timeline, someone without a readable birth year is not on the axis: say so.
+      const undated = !!layout.timeline && !n.character.ghost && treeYear(n.character.birthday, this.props.calendars) === null
       const btn = el(
         'button',
         {
-          cls: ['node', n.character.ghost && 'ghost', this.selected === n.id && 'selected', n.pinned && 'pinned', focus ? (focus.nodeIds.has(n.id) ? 'lit' : 'dim') : ''],
+          cls: ['node', n.character.ghost && 'ghost', undated && 'undated', this.selected === n.id && 'selected', n.pinned && 'pinned', focus ? (focus.nodeIds.has(n.id) ? 'lit' : 'dim') : ''],
           attr: { 'data-id': n.id },
-          title: n.character.ghost ? 'Referenced but not yet created' : `${displayName(n.character)} — click to trace their family, drag to move`,
+          title: n.character.ghost
+            ? 'Referenced but not yet created'
+            : `${displayName(n.character)}${undated ? ' (no birth year, so not on the year axis)' : ''} — click to trace their family, drag to move`,
           style: {
             left: `${n.x - opts.nodeWidth / 2}px`,
             top: `${n.y - opts.nodeHeight / 2}px`,
@@ -707,12 +730,19 @@ class TreeCanvas {
     }
 
     if (ticks) {
+      const calendar = this.props.rulerCalendar
       for (const side of ['left', 'right']) {
         const ruler = vp.createDiv({ cls: `year-ruler ${side}`, attr: { 'aria-hidden': 'true' } })
         for (const t of ticks) {
-          const s = ruler.createSpan({ cls: 'year-label', text: String(t.year) })
+          const s = ruler.createSpan({ cls: 'year-label', text: t.label })
           s.style.top = `${t.y}px`
         }
+        for (const f of folds) {
+          const s = ruler.createSpan({ cls: 'year-label year-fold-label', text: '≈' })
+          s.style.top = `${f.y + f.height / 2}px`
+        }
+        // #181: which calendar the numbers count in (a calendar's ticks carry no short name).
+        if (calendar) ruler.createSpan({ cls: 'year-ruler-calendar', text: calendar.short, attr: { title: calendar.name } })
       }
     }
 
@@ -815,7 +845,7 @@ class TreeCanvas {
           originX: node.x,
           originY: node.y,
           moved: false,
-          lockY: this.props.view.mode === 'timeline' && birthYear(node.character.birthday) != null
+          lockY: this.props.view.mode === 'timeline' && treeYear(node.character.birthday, this.props.calendars) != null
         }
         this.viewport.setPointerCapture(e.pointerId)
         return
