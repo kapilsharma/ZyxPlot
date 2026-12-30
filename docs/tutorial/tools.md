@@ -8,7 +8,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 
 | Do | How |
 | --- | --- |
-| Open a project | The ribbon icon (a grid of four squares), **Zyx Plot: Open project**, or click the project's `.zyxp` link file. It opens in a new tab, beside the projects already open; one already open comes to the front |
+| Open a project | The ribbon icon (a **Z**), **Zyx Plot: Open project**, or click the project's `.zyxp` link file. It opens in a new tab, beside the projects already open; one already open comes to the front |
 | Lock the project | The padlock beside the project's name. Locked, nothing in the project can be changed (zoom and collapsing groups still work) and card notes open in Reading view; **Unlock** in the banner, or the padlock, opens it again. Kept on this device |
 | Switch views | The tabs at the top: **Boards**, **Characters**, **Family**, **Places**, **Chapters** (your own name for columns) and **Settings** |
 | Switch boards | The board tabs under them. **+** adds a board. When they don't fit, the mouse wheel scrolls them; **Settings → Zyx Plot → Board tabs** can shrink them instead. Rest the mouse on a tab for its full name |
@@ -83,7 +83,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | Tab | Holds |
 | --- | --- |
 | Characters | The cast with search, filters and **Sort by** / **then by** (name, group, family, role, age, born, a custom field…), the form of the one you click, and their note. **+ Add**, **+ Add multiple** |
-| Family | Family trees: **Tree settings**, **+ Add person**, **Show missing people**, **Convert to timeline**. **+** makes another tree; right-click a tree's tab to rename, duplicate or delete it |
+| Family | Family trees: **Tree settings**, **+ Add person**, **Show missing people**, **Convert to timeline** (birth years down the side, in the calendar most births show in; long empty stretches fold into a hatched **≈** band). **+** makes another tree; right-click a tree's tab to rename, duplicate or delete it |
 | Places | Where the story happens: each place has a name, an icon and a note, and is shared by every board. The number is how many cards happen there. **+ Place** adds one. Two places can't have the same name. Deleting a place keeps its cards |
 | Chapters | The column tree and the form of the column or group you click. Drag to reorder or move into a group; ↑ / ↓ move within one. A **+** button for each level, named after it (**+ Act**, **+ Short**): a group of a lower level goes inside the selected group of the level above, or the last one (pick another under **Inside**). **+ Add multiple** |
 | Settings | Note opened from a board, project name, column levels, Manuscript row, default story structure (offered to boards with none when you change it), row label, project kind, card statuses, calendars |

@@ -1303,7 +1303,8 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 52px;
+  /* #181: wide enough for "218,080 BC". */
+  width: 64px;
   pointer-events: none;
   z-index: 6;
   background: color-mix(in srgb, var(--bg) 82%, transparent);
@@ -1326,6 +1327,34 @@
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
+  white-space: nowrap;
+}
+/* #181: a long empty stretch of years, folded so the tree stays on one screen. */
+.zyx-plot .family-view .year-fold {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--border) 55%, transparent) 6px 8px);
+}
+.zyx-plot .family-view .year-fold-label {
+  font-size: 14px;
+}
+/* #181: the calendar the ruler counts in. */
+.zyx-plot .family-view .year-ruler-calendar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+/* #181: on a timeline tree, someone with no birth year is not on the year axis. */
+.zyx-plot .family-view .node.undated {
+  border-style: dashed;
 }
 
 /* ── Zyx Plot's own pieces (Obsidian views, toolbars, lists, popups) ── */

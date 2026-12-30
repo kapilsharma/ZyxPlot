@@ -10,6 +10,11 @@ import type { LayoutOptions, TimelineAxis } from './types'
  */
 export const DEFAULT_YEARS_PER_ROW = 20
 
+/** How a timeline tree reads a person's year: Zyx Plot's rule when given (#181), else {@link birthYear}. */
+export function timelineYearOf(opts: LayoutOptions): (c: Character) => number | null {
+  return opts.timeline ? (c) => opts.timeline!.yearOf(c) : (c) => birthYear(c.birthday)
+}
+
 /** One "row" of vertical space — the same unit a generation occupies free-flow. */
 export function rowPx(opts: LayoutOptions): number {
   return opts.nodeHeight + opts.generationGap
@@ -26,11 +31,14 @@ export function timelineAxis(
   opts: LayoutOptions,
   yearsPerRow: number = DEFAULT_YEARS_PER_ROW
 ): TimelineAxis | null {
+  const yearOf = timelineYearOf(opts)
   let minYear = Infinity
   let maxYear = -Infinity
+  const years: number[] = []
   for (const c of characters) {
-    const y = birthYear(c.birthday)
+    const y = yearOf(c)
     if (y == null) continue
+    years.push(y)
     if (y < minYear) minYear = y
     if (y > maxYear) maxYear = y
   }
@@ -38,6 +46,8 @@ export function timelineAxis(
 
   const perRow = yearsPerRow > 0 ? yearsPerRow : DEFAULT_YEARS_PER_ROW
   const pxPerYear = rowPx(opts) / perRow
+  // Zyx Plot #181: its own axis (BC and calendar years, long gaps folded).
+  if (opts.timeline) return opts.timeline.axis(years, pxPerYear, rowPx(opts))
   return {
     minYear,
     maxYear,

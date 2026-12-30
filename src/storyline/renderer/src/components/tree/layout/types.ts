@@ -7,6 +7,20 @@ export interface LayoutOptions {
   generationGap: number
   siblingGap: number
   partnerGap: number
+  /**
+   * Zyx Plot #181: how a timeline tree reads years. Absent = StoryLine's own
+   * rule ({@link birthYear}: ISO years only, a linear axis). Zyx Plot passes one
+   * that reads BC and calendar years and folds long empty stretches.
+   */
+  timeline?: TimelineSource
+}
+
+/** Zyx Plot #181: where people sit on a timeline tree, and the axis that holds them. */
+export interface TimelineSource {
+  /** A person's year on the axis, or null to leave them where the layout put them. */
+  yearOf(character: Character): number | null
+  /** The axis for these years (every dated person's), at `pxPerYear`, one row being `rowPx`. */
+  axis(years: number[], pxPerYear: number, rowPx: number): TimelineAxis | null
 }
 
 export const DEFAULT_LAYOUT_OPTIONS: LayoutOptions = {

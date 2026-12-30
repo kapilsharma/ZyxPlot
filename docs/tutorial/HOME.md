@@ -8,15 +8,15 @@ Welcome to Zyx Plot!
 
 ## What is Zyx Plot?
 
-Zyx Plot story planning using famous Plot-Grid method, inspired by [J.K. Rowling's plot outlines](https://flashbak.com/jkrowling-sketches-harry-potter-plot-spreadsheet-400969/).
+Zyx Plot plans a story on a plot grid, the method made famous by [J.K. Rowling's plot outlines](https://flashbak.com/jkrowling-sketches-harry-potter-plot-spreadsheet-400969/).
 
 - **Rows are characters** (or plot threads), **columns are the timeline** (acts, chapters, scenes), and a **card** sits where a character meets a moment: what happens to them there.
-- **Every card is a note.** Click a card and write in it, as Obsidian note, with all its power. Search, tags, backlinks and other plugins all work on it.
+- **Every card is a note.** Click a card and write in it as an Obsidian note, with all its power. Search, tags, backlinks and other plugins all work on it.
 - **A project is a folder** of Markdown and JSON files in your vault. You can read and edit every file, and nothing leaves your vault.
-  - One special file `<project_name>.zyxp` is a small JSON, used to link and open project from any other note like `[[my_project.zyxp#board1]]
-- **More than a grid:** Zyx Plot is heavily inspired by J.K. Rowlings plot-grid method, but it have several boards in one project, family trees, your story's own calendars, a calendar view with time to scale, and exports to Markdown, PDF and Excel. Many more features are still under development.
+  - One special file `<project_name>.zyxp` is a small JSON, used to link to and open the project from any other note, like `[[my_project.zyxp#board1]]`
+- **More than a grid:** Zyx Plot is inspired by J.K. Rowling's plot grid, but it has several boards in one project, family trees, your story's own calendars, a calendar view with time to scale, and exports to Markdown, PDF and Excel. Many more features are still under development.
 
-> **No AI**: Zyx Plot have no AI integrates. Everything you write, stay safe and secure locally on your device (Laptop/Tablet/Mobile). Even for sync, we recommend (not require) using official obsidian sync
+> **No AI**: Zyx Plot has no AI built in. Everything you write stays on your own device (laptop, tablet or phone). To sync between devices, we recommend (but don't require) the official Obsidian Sync.
 > 
 > However, if author want to integrate some AI, Zyx Plot will not block you. There are documents for AI to understand how Zyx Plot is organized, and make changes work with it.
 

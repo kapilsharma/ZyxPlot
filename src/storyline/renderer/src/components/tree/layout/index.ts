@@ -1,8 +1,7 @@
 import type { View } from '@shared/types'
-import { birthYear } from '@shared/dates'
 import type { FamilyGraph } from '@shared/graph'
 import { assignCoordinates } from './coordinates'
-import { timelineAxis } from './timeline'
+import { timelineAxis, timelineYearOf } from './timeline'
 import type { TimelineAxis } from './types'
 import { buildUnionsAndEdges } from './edges'
 import { assignGenerations, detectCycles } from './generations'
@@ -28,7 +27,7 @@ export { elbowPath, buildUnionsAndEdges } from './edges'
 export { routeThrough, virtualBends, elbowPolyline, type Point } from './routing'
 export { assignLanes, laneY } from './lanes'
 export { arrangedMembers, freeze, suggestPosition } from './placement'
-export { timelineAxis, rowPx, DEFAULT_YEARS_PER_ROW } from './timeline'
+export { timelineAxis, timelineYearOf, rowPx, DEFAULT_YEARS_PER_ROW } from './timeline'
 
 /**
  * The whole pipeline: a graph and a view in, coordinates out.
@@ -111,8 +110,9 @@ export function layoutTree(
     const axis = timelineAxis(sub.characters, opts, view.yearsPerRow)
     if (axis) {
       timeline = axis
+      const yearOf = timelineYearOf(opts)
       for (const c of sub.characters) {
-        const yr = birthYear(c.birthday)
+        const yr = yearOf(c)
         if (yr != null && x.has(c.id)) y.set(c.id, axis.yForYear(yr))
       }
     }

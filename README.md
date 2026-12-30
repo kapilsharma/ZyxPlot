@@ -1,16 +1,16 @@
 # Zyx Plot
 
-Visual story planning using famous plot-grid method and more.
+Plan a novel, series or world's history on a **characters × timeline** grid, with family trees and fictional calendars. Every card is a note.
 
-Main board is a **characters × timeline** plot grid, with family trees and notes.
+For novelists planning a series, worldbuilders keeping a world's history, and game masters keeping a campaign's history.
+
+Questions, or a board to show? Join the [Discussions](https://github.com/kapilsharma/ZyxPlot/discussions).
 
 ![A 30-second tour of the example project: the board, a card's note, status and colour, dragging a card, filters, swapping rows and columns, the calendar view and the Characters tab](./images/demo.webp)
 
 A project is a plain folder of Markdown and JSON inside your vault, so your plot stays readable and editable with any tool.
 
 **For planning, not writing.** Zyx Plot is built to plan a story: who does what, when, and how everyone is related, across books and even across thousands of years. It is not a writing tool, and it is not trying to become one. The Manuscript row is for quick notes on the text and for links to where the text is written. It does not compile a book, and Zyx Plot will not export to Word or PDF. Write in the tool you like, such as Longform, Scrivener or plain notes, and plan here.
-
-> Zyx (pronounced *Ziks*) is one of the nicknames of [Zoey Nyxx](https://zoeynyxx.com), the lead character of Kapil Sharma's novels.
 
 ## Screenshots
 
@@ -20,11 +20,11 @@ The screenshots show the planning board of *Thettana, The Great Exodus*, a story
 
 ![The board: characters as rows, chapters as columns, cards where they meet](./images/01-board.png)
 
-The board is where most of the planning happens. It uses the plot-grid method:
+The board is where most of the planning happens. It is a plot grid: a table with the story's people down the side and its timeline across the top, so you can see at a glance who does what, and when.
 
 - **Rows** are characters, or anything else you want to follow through the story.
 - **Columns** are the timeline: books, parts, chapters, scenes, or whatever unit suits you. Columns can be grouped, like "Act 1" above.
-- Both row and columns can be grouped that can collapse.
+- Rows and columns can both be grouped, and a group can be collapsed.
 - **Cards** sit where a row meets a column: what this character does at this point in the story.
 
 The board can also show or hide rows and columns, collapse groups, zoom in and out, mark each card's status and percent complete, give a card its own background colour, show an image on a card (right-click a card to set these), add a Manuscript row, filter, and save views as presets. **👀** shows or hides kinds of rows (calendar, story structure, Manuscript, plot, character) from one menu. **⇄** swaps a board's rows and columns, so chapters run down the side and characters across the top.
@@ -151,13 +151,20 @@ Zyx Plot needs **Obsidian 1.13 or later**. It runs on desktop (Windows, macOS an
 
 </details>
 
-**New to Zyx Plot?** Follow the [tutorial](docs/tutorial/HOME.md): step by step from installing to a planned story, with the example below.
+**New to Zyx Plot?** Follow the [tutorial](https://zoeynyxx.com/zyxplot/tutorial/) ([also on GitHub](docs/tutorial/HOME.md)): step by step from installing to a planned story, with the example below.
 
 **Try the example:** run **Zyx Plot: Create example project…** and pick a folder, or click the Zyx Plot ribbon icon: in a vault with no projects it opens a welcome tab with **Try the example project**, and with two or more projects the picker lists it last. It writes **Zyx Stories**, a small project with the Thettana short stories (Publishing on Wattpad), into your vault and opens it. Nothing is downloaded: the example comes with the plugin for you to try possibilities of ZyxPlot.
 
 **Getting started:** right-click a folder in the file explorer and choose **New Zyx Plot project here…**. To open an existing project folder, right-click it and choose **Open as Zyx Plot project**. Each project can have a link file beside its folder (`Thettana.zyxp` for `Thettana`): click it, or link to it with `[[Thettana.zyxp]]`, to open the project. Add `#` parts to go further: `[[Thettana.zyxp#Act One#card:The Arrival#Aftermath]]` opens the board **Act One**, outlines the card **The Arrival** and opens its note at the heading **Aftermath** (`chapter:` and `character:` work too). Right-click a card, chapter, character or board tab → **Copy path** to get such a link. **Copy Zyx Plot link** gives an `obsidian://` link that opens it from outside Obsidian. The command palette also has **Zyx Plot: Open project** and **Zyx Plot: Create project…**.
 
-Found a problem or have an idea? Open an [issue](https://github.com/kapilsharma/ZyxPlot/issues).
+## Questions and ideas
+
+- **Questions:** ask in [Q&A](https://github.com/kapilsharma/ZyxPlot/discussions/categories/q-a).
+- **Your boards:** share them in [Show and tell](https://github.com/kapilsharma/ZyxPlot/discussions/categories/show-and-tell).
+- **Ideas:** suggest a feature in [Ideas](https://github.com/kapilsharma/ZyxPlot/discussions/categories/ideas).
+- **Found a problem?** Open an [issue](https://github.com/kapilsharma/ZyxPlot/issues).
+
+> Zyx (pronounced *Ziks*) is one of the nicknames of [Zoey Nyxx](https://zoeynyxx.com), the lead character of Kapil Sharma's novels.
 
 ## Development
 
