@@ -31,6 +31,11 @@ Obsidian's file explorer shows `.xlsx` and `.csv` files only when **Settings →
 
 Zyx Plot works on Obsidian for phones and tablets: plan at your desk, check your plot on the go. A few things work differently with touch:
 
+- **Commands** (the phone's **Ctrl+P**): open any note and pull down on it to get the command palette. Or tap in the note's text, tap **⌘** in the bar above the keyboard, and search for `zyx`.
+- **Open a project:** run the command **Zyx Plot: Open project**. In a vault with no project it opens a tab where you can create one or try the example.
+- **No ribbon?** Obsidian's newer phone design has no ribbon icons. If your phone shows a **☰** button at the bottom right, it has the older design: tap it for **Zyx Plot: open project** and **Open command palette**.
+- **One tap next time:** in Obsidian's **Settings → Interface → Navigation** you can add **Zyx Plot: Open project** to the buttons at the bottom of the screen.
+- **Another new project:** long-press a folder in the file explorer and choose **New Zyx Plot project here…**.
 - **Long-press** a card, a row's name, a column header or a board tab for the menu a right-click opens on a desktop.
 - **Tap** an empty cell to make a card; tap a card to open its note.
 - **Instead of dragging:** a card's menu has **Move card…**, a row's has **Move up** and **Move down**, and a board tab's has **Move left** and **Move right**. In the calendar view, use **Date…** instead of dragging a bar.
