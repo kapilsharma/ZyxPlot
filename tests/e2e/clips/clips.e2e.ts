@@ -11,7 +11,7 @@ import { addOverlay, click, closeNotes, dragCard, hideCard, menuItem, pointAt, p
  * Each opens with a writer's problem, zooms in on what happens so it reads on a
  * phone, and ends on a card with the plugin's name.
  *
- * `npm run clips:video` runs it and makes an MP4, a GIF and a WebP of each.
+ * `npm run clips:video` runs it and makes an MP4 of each.
  * - CLIPS_DIR: where everything goes (default: a temporary folder).
  * - CLIPS_ONLY: only these, comma separated: board, family, calendar.
  * - CLIPS_SHOTS=1: no recording, a screenshot at the end of each scene instead.

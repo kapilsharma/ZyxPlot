@@ -199,7 +199,7 @@ An Obsidian window opens while they run; leave it alone until they finish.
 - Other Obsidian versions: `npm run test:e2e:earliest`, or set `OBSIDIAN_VERSIONS` (e.g. `earliest,latest`; `earliest` is `minAppVersion`).
 - The tutorial run (`tests/e2e/tutorial/`) saves its screenshots to a temporary folder, except from `npm run tutorial:shots`.
 - The README tour (`tests/e2e/demo/`) runs only from `npm run demo:video`. ffmpeg records the screen under the Obsidian window, so keep other windows off it. It writes `images/demo.webp`, plus a GIF and an MP4 in a temporary folder (or `DEMO_DIR`). `DEMO_SHOTS=1` takes a screenshot per scene instead of recording.
-- The three clips (`tests/e2e/clips/`) are recorded the same way by `npm run clips:video`, from the public vault's example. Each one's MP4, WebP and GIF go in a temporary folder (or `CLIPS_DIR`). `CLIPS_ONLY=board,family,calendar` picks some; `CLIPS_SHOTS=1` takes screenshots instead.
+- The three clips (`tests/e2e/clips/`) are recorded the same way by `npm run clips:video`, from the public vault's example. Each one's MP4 goes in a temporary folder (or `CLIPS_DIR`). `CLIPS_ONLY=board,family,calendar` picks some; `CLIPS_SHOTS=1` takes screenshots instead.
 - Shared steps (menus, toolbar buttons, dialogs, the wait after Zyx Plot's own write) are in `tests/e2e/helpers.ts`.
 - CI runs unit tests only.
 

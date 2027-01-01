@@ -1,5 +1,5 @@
 // The three clips (#189), second half: turns the recordings the clips run made
-// (tests/e2e/clips/, `npm run clips:video`) into an MP4, a WebP and a GIF each,
+// (tests/e2e/clips/, `npm run clips:video`) into an MP4 each,
 // beside them in CLIPS_DIR (default: a temporary folder). Nothing goes into the
 // repo: watch each clip, then copy the good ones where they are wanted.
 import { existsSync, readdirSync } from 'node:fs'
@@ -17,7 +17,7 @@ if (!names.length) {
 
 console.log(dir)
 for (const name of names) {
-  const out = { mp4: join(dir, `${name}.mp4`), webp: join(dir, `${name}.webp`), gif: join(dir, `${name}.gif`) }
-  encode(join(dir, `${name}.mkv`), out)
-  console.log(`${name}: MP4 ${mb(out.mp4)}, WebP ${mb(out.webp)}, GIF ${mb(out.gif)}`)
+  const mp4 = join(dir, `${name}.mp4`)
+  encode(join(dir, `${name}.mkv`), { mp4 })
+  console.log(`${name}.mp4 (${mb(mp4)})`)
 }
