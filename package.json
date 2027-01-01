@@ -1,6 +1,6 @@
 {
   "name": "zyx-plot",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "description": "Plan a novel, series or world's history on a characters × timeline grid, with family trees and fictional calendars. Every card is a note.",
   "private": true,
   "type": "module",
