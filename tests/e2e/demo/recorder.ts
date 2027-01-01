@@ -296,12 +296,16 @@ export async function dragCard(text: string, ids: { row: string; col: string; ca
     ghost.style.height = `${from.offsetHeight}px`
     ghost.style.transform = `translate(${a.left}px, ${a.top}px) scale(${zoom})`
     document.body.appendChild(ghost)
-    const dx = b.left + 8 * zoom - a.left
+    // From the cell the card is in, across or (rows and columns swapped) down.
+    const [cx, cy] = [a.left + a.width / 2, a.top + a.height / 2]
+    const home = [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .cell[data-row]')].map((c) => c.getBoundingClientRect()).find((c) => cx >= c.left && cx <= c.right && cy >= c.top && cy <= c.bottom)!
+    const dx = b.left - home.left
+    const dy = b.top - home.top
     requestAnimationFrame(() => {
-      ghost.style.transform = `translate(${a.left + dx}px, ${a.top}px) scale(${zoom})`
+      ghost.style.transform = `translate(${a.left + dx}px, ${a.top + dy}px) scale(${zoom})`
       const [x, y] = (window as unknown as { __demoAt: [number, number] }).__demoAt
       document.getElementById('zyx-demo-cursor')!.style.transition = 'transform 700ms cubic-bezier(.4,0,.2,1)'
-      document.getElementById('zyx-demo-cursor')!.style.transform = `translate(${x + dx}px, ${y}px)`
+      document.getElementById('zyx-demo-cursor')!.style.transform = `translate(${x + dx}px, ${y + dy}px)`
     })
   }, ids.row, ids.col)
   await browser.pause(800)

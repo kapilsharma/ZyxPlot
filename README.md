@@ -180,7 +180,7 @@ npm run test:e2e   # build, then run the plugin inside a real Obsidian: desktop,
 npm run test:e2e:earliest  # the desktop e2e tests on the oldest public Obsidian that meets minAppVersion
 npm run tutorial:shots     # follow the tutorial and retake its screenshots in docs/tutorial/images
 npm run demo:video         # record the README tour of the example into images/demo.webp (needs ffmpeg)
-npm run clips:video        # record the board, family tree and calendar clips (needs ffmpeg)
+npm run clips:video        # record the board, family tree and calendar clips, and a vertical board clip (needs ffmpeg)
 npm run lint       # ESLint, and type-checks the e2e tests
 ```
 
@@ -199,7 +199,7 @@ An Obsidian window opens while they run; leave it alone until they finish.
 - Other Obsidian versions: `npm run test:e2e:earliest`, or set `OBSIDIAN_VERSIONS` (e.g. `earliest,latest`; `earliest` is `minAppVersion`).
 - The tutorial run (`tests/e2e/tutorial/`) saves its screenshots to a temporary folder, except from `npm run tutorial:shots`.
 - The README tour (`tests/e2e/demo/`) runs only from `npm run demo:video`. ffmpeg records the screen under the Obsidian window, so keep other windows off it. It writes `images/demo.webp`, plus a GIF and an MP4 in a temporary folder (or `DEMO_DIR`). `DEMO_SHOTS=1` takes a screenshot per scene instead of recording.
-- The three clips (`tests/e2e/clips/`) are recorded the same way by `npm run clips:video`, from the public vault's example. Each one's MP4 goes in a temporary folder (or `CLIPS_DIR`). `CLIPS_ONLY=board,family,calendar` picks some; `CLIPS_SHOTS=1` takes screenshots instead.
+- The clips (`tests/e2e/clips/`) are recorded the same way by `npm run clips:video`, from the public vault's example. Each one's MP4 goes in a temporary folder (or `CLIPS_DIR`). `CLIPS_ONLY=board,family,calendar,board-tall` picks some; `board-tall` is vertical (1080×1920, for reels) and recorded from the page itself, not the screen; `CLIPS_SHOTS=1` takes screenshots instead.
 - Shared steps (menus, toolbar buttons, dialogs, the wait after Zyx Plot's own write) are in `tests/e2e/helpers.ts`.
 - CI runs unit tests only.
 

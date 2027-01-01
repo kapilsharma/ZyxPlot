@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { ACTIVE, freshStart } from '../helpers'
 import { addOverlay, click, closeNotes, dragCard, hideCard, menuItem, pointAt, pulse, releaseWindow, scenePlayer, setUpWindow, showCard, startRecording, stopRecording, zoomOut, zoomTo, type Scene } from '../demo/recorder'
+import { closePage, shapePage, startScreencast, stopScreencast } from '../demo/screencast'
 
 /**
  * The three short clips (#189): board, family tree and calendar, about 20-25
@@ -13,10 +14,13 @@ import { addOverlay, click, closeNotes, dragCard, hideCard, menuItem, pointAt, p
  *
  * `npm run clips:video` runs it and makes an MP4 of each.
  * - CLIPS_DIR: where everything goes (default: a temporary folder).
- * - CLIPS_ONLY: only these, comma separated: board, family, calendar.
+ * - CLIPS_ONLY: only these, comma separated: board, family, calendar, board-tall.
  * - CLIPS_SHOTS=1: no recording, a screenshot at the end of each scene instead.
  * - ZYXPLOT_EXAMPLE_DIR: another copy of the example (default: the public
  *   vault's Projects/ZyxPlot/Zyx Stories, as `npm run example:sync` uses).
+ *
+ * `board-tall` (#191) is the board again for Instagram reels: vertical, in a tall
+ * desktop layout, and recorded from the page instead of the screen.
  *
  * The clips go public: watch each one before using it.
  */
@@ -68,18 +72,31 @@ function exampleFiles(): { path: string; text: string }[] {
 
 const tab = (name: string): Promise<void> => click(`${ACTIVE} nav.tabs .tab`, name, { wait: 400 })
 
-/** A fresh copy of the example, open on `board`, with the cursor and caption ready. */
-async function open(board: string, height?: number): Promise<void> {
+/** A vertical clip's page, in CSS px; drawn twice as sharp it is a reel's 1080×1920. */
+const TALL = { width: 540, height: 960, scale: 2 }
+
+/** A fresh copy of the example, open on `board`, with the cursor and caption ready. `tall` for a vertical clip. */
+async function open(board: string, height?: number, tall = false): Promise<void> {
   const files = exampleFiles()
+  if (tall) {
+    // Two characters fit beside the chapters: leave the Manuscript row out.
+    const file = files.find((f) => f.path === 'boards/thettana/board.json')!
+    file.text = JSON.stringify({ ...(JSON.parse(file.text) as object), hideManuscriptRow: true }, null, 2)
+  }
   await freshStart()
   await browser.executeObsidian(
-    async ({ app, plugins }, root, list) => {
+    async ({ app, plugins }, root, list, noteView) => {
       for (const path of ['Dracula', 'Dracula.zyxp', 'Welcome.md']) {
         const f = app.vault.getAbstractFileByPath(path)
         if (f) await app.vault.delete(f, true)
       }
       app.workspace.leftSplit.collapse()
-      plugins.zyxPlot.prefs.boardNoteView = 'panel'
+      plugins.zyxPlot.prefs.boardNoteView = noteView
+      if (noteView === 'tab') {
+        // The tall clip: a narrower chapter column and no Places, so a second character fits.
+        plugins.zyxPlot.prefs.swappedHeaderWidths = { [`${root}::thettana`]: 140 }
+        plugins.zyxPlot.prefs.calendarViews = { [`${root}::thettana`]: { hidePlaceRow: true } } as unknown as typeof plugins.zyxPlot.prefs.calendarViews
+      }
       for (const { path, text } of list) {
         const full = `${root}/${path}`
         const dir = full.slice(0, full.lastIndexOf('/'))
@@ -88,9 +105,12 @@ async function open(board: string, height?: number): Promise<void> {
       }
     },
     ROOT,
-    files
+    files,
+    // No room beside a tall board.
+    (tall ? 'tab' : 'panel') as 'tab' | 'panel'
   )
   await setUpWindow(height)
+  if (tall) await shapePage(TALL.width, TALL.height, TALL.scale)
   await browser.pause(1000)
   await browser.executeObsidianCommand('zyx-plot:open-project')
   await browser.$(`${ACTIVE} .board-card`).waitForExist()
@@ -113,18 +133,25 @@ async function open(board: string, height?: number): Promise<void> {
     document.getElementById('zyx-demo-style')!.textContent +=
       `#zyx-demo-caption { ${place}; width: max-content; font-size: 25px; } .status-bar, .titlebar-button-container { display: none; }`
   }, board === 'World' ? 'bottom: 14px' : 'top: 14px; bottom: auto')
+  if (!tall) return
+  // Reels put their own text over the top and the bottom: keep clear of both.
+  await browser.execute(() => {
+    document.getElementById('zyx-demo-style')!.textContent +=
+      '#zyx-demo-caption { top: 130px; max-width: 88%; font-size: 27px; } #zyx-demo-card .title { font-size: 46px; } .workspace-ribbon { display: none !important; }'
+  })
+  await browser.pause(300)
 }
 
 /** Play `steps` as the clip `name`, between the card asking `problem` and the closing one, recorded to `<name>.mkv`, in a window `height` px high. */
-function clip(name: string, board: string, problem: string, steps: (scene: Scene) => Promise<void>, height?: number): void {
+function clip(name: string, board: string, problem: string, steps: (scene: Scene) => Promise<void>, { height, tall = false }: { height?: number; tall?: boolean } = {}): void {
   const run = ONLY.length && !ONLY.includes(name) ? it.skip : it
   run(name, async function () {
-    await open(board, height)
+    await open(board, height, tall)
     const scene = scenePlayer(SCENE_MS, SHOTS ? (no) => join(DIR, `${name}-${no}.png`) : null)
     // Up before the recording starts: the first frame is often the preview people see.
     await showCard(problem)
     await browser.pause(500)
-    if (!SHOTS) await startRecording(join(DIR, `${name}.mkv`))
+    if (!SHOTS) await (tall ? startScreencast : startRecording)(join(DIR, `${name}.mkv`))
     try {
       await scene('', async () => {}, OPENING_MS)
       await hideCard()
@@ -135,9 +162,23 @@ function clip(name: string, board: string, problem: string, steps: (scene: Scene
       }, CLOSING_MS + 850)
     } finally {
       await stopRecording()
+      await stopScreencast()
+      await closePage()
     }
   })
 }
+
+/** Ids on the Thettana board: a row and a column by name, and the card in that row's first column. */
+const thettanaCard = (row: string, col: string): Promise<{ row: string; col: string; card: string }> =>
+  browser.executeObsidian(
+    ({ plugins }, r, c) => {
+      const b = plugins.zyxPlot.store!.snapshot!.boards.find((x) => x.board.name === 'Thettana')!
+      const rowId = b.characters.find((x) => x.name === r)!.id
+      return { row: rowId, col: b.timeline.find((x) => x.label === c)!.id, card: b.board.cards.find((x) => x.rowId === rowId && x.colStart === b.timeline[0].id)!.id }
+    },
+    row,
+    col
+  )
 
 /** Type at the end of the open note, a letter at a time. */
 async function type(text: string): Promise<void> {
@@ -219,11 +260,7 @@ describe('Clips', function () {
     await zoomOut()
     await closeNotes()
     await browser.pause(300)
-    const ids = await browser.executeObsidian(({ plugins }) => {
-      const b = plugins.zyxPlot.store!.snapshot!.boards.find((x) => x.board.name === 'Thettana')!
-      const row = b.characters.find((x) => x.name === 'Kenera')!.id
-      return { row, col: b.timeline.find((x) => x.label === 'Status Report')!.id, card: b.board.cards.find((x) => x.rowId === row && x.colStart === b.timeline[0].id)!.id }
-    })
+    const ids = await thettanaCard('Kenera', 'Status Report')
     await scene('Plans change? Drag the card to another chapter', async () => {
       await zoomTo(card, 'Introduced', 1.7)
       await dragCard('Introduced', ids)
@@ -282,5 +319,31 @@ describe('Clips', function () {
       await zoomTo(`${ACTIVE} .zyx-cal-item`, 'Act 1 short stories', 1.7)
       await dragInTime('Act 1 short stories', 50)
     })
-  }, 560)
+  }, { height: 560 })
+
+  clip('board-tall', 'Thettana', 'Lost track of who does what in chapter 12?', async (scene) => {
+    const card = `${ACTIVE} .board-card`
+    await scene('Characters, chapter by chapter', async () => {
+      await pointAt(`${ACTIVE} .row-head`, 'Aeri', { wait: 800 })
+      await pointAt(card, 'Sent her status', { wait: 800 })
+    })
+    await scene('Turn it: chapters run down', async () => {
+      await click(`${ACTIVE} .board-toolbar button`, 'Swap rows and columns', { wait: 500 })
+      await browser.pause(700)
+      await zoomTo(card, 'Gets Promoted', 1.25)
+    })
+    await scene('Every card is a note', async () => {
+      await click(card, 'She first find', { at: [0.35, 0.6] })
+      await browser.waitUntil(() => browser.executeObsidian(({ app }) => app.workspace.getLeavesOfType('markdown').length > 0))
+      await zoomOut()
+      await type('To do: read this scene aloud.')
+    })
+    await closeNotes()
+    await browser.pause(300)
+    const ids = await thettanaCard('Kenera', 'Status Report')
+    await scene('Plans change? Drag the card', async () => {
+      await zoomTo(card, 'Introduced', 1.25)
+      await dragCard('Introduced', ids)
+    })
+  }, { tall: true })
 })
