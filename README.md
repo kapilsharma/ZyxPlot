@@ -8,6 +8,8 @@ Questions, or a board to show? Join the [Discussions](https://github.com/kapilsh
 
 ![A 30-second tour of the example project: the board, a card's note, status and colour, dragging a card, filters, swapping rows and columns, the calendar view and the Characters tab](./images/demo.webp)
 
+[Watch the tour on YouTube](https://www.youtube.com/watch?v=BO_oIRsVxsM)
+
 A project is a plain folder of Markdown and JSON inside your vault, so your plot stays readable and editable with any tool.
 
 **For planning, not writing.** Zyx Plot is built to plan a story: who does what, when, and how everyone is related, across books and even across thousands of years. It is not a writing tool, and it is not trying to become one. The Manuscript row is for quick notes on the text and for links to where the text is written. It does not compile a book, and Zyx Plot will not export to Word or PDF. Write in the tool you like, such as Longform, Scrivener or plain notes, and plan here.
