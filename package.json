@@ -18,6 +18,7 @@
     "example:sync": "node scripts/sync-example.mjs",
     "tutorial:shots": "npm run build && wdio run ./wdio.tutorial.conf.mts",
     "demo:video": "npm run build && wdio run ./wdio.demo.conf.mts && node scripts/demo-video.mjs",
+    "clips:video": "npm run build && wdio run ./wdio.clips.conf.mts && node scripts/clips-video.mjs",
     "readme:shots": "npm run build && wdio run ./wdio.readme.conf.mts"
   },
   "author": "Kapil Sharma",
