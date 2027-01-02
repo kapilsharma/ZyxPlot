@@ -19,8 +19,20 @@ async function tapCard(text: string): Promise<void> {
   )
 }
 
-/** What the phone's Back button does with a note open: back in the tab's history. Waits for the board. */
+/**
+ * What the phone's Back button does with a note open: back in the tab's history. Waits for the board.
+ * Obsidian ignores Back until it has finished opening the note, which is later
+ * than the note's name showing in the tab, so wait for the board to be in the history.
+ */
 async function goBack(): Promise<void> {
+  await browser.waitUntil(
+    () =>
+      browser.executeObsidian(({ app }) => {
+        const leaf = app.workspace.getMostRecentLeaf() as unknown as { history: { backHistory: unknown[] } } | null
+        return (leaf?.history.backHistory.length ?? 0) > 0
+      }),
+    { timeoutMsg: 'the note’s tab has nothing to go back to' }
+  )
   await browser.executeObsidian(({ app }) => (app as unknown as { commands: { executeCommandById(id: string): boolean } }).commands.executeCommandById('app:go-back'))
   await browser.waitUntil(
     () => browser.executeObsidian(({ app }) => !!app.workspace.getLeavesOfType('zyx-plot-board')[0]?.view.containerEl.querySelector('.board-card')),
@@ -35,6 +47,8 @@ async function longPress(selector: string, text = ''): Promise<void> {
     (sel, t) => {
       const board = document.querySelector('.workspace-leaf .zyx-plot.boards-view')!
       const target = [...board.querySelectorAll<HTMLElement>(sel)].find((e) => e.innerText.includes(t))!
+      // On screen first, as for a finger: if the board redraws during the hold, what is under the finger gets the menu.
+      target.scrollIntoView({ block: 'center', inline: 'center' })
       const r = target.getBoundingClientRect()
       const at = { bubbles: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 10, pointerType: 'touch', isPrimary: true, pointerId: 7 }
       target.dispatchEvent(new PointerEvent('pointerdown', at))
@@ -44,6 +58,12 @@ async function longPress(selector: string, text = ''): Promise<void> {
   )
   await browser.pause(650)
   await browser.execute(() => document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', isPrimary: true, pointerId: 7 })))
+}
+
+/** Press a button of the open dialog and wait for the dialog to go: on a phone it fades out, and the next test would find it. */
+async function pressInModal(text: string): Promise<void> {
+  await browser.execute((t) => [...document.querySelectorAll<HTMLButtonElement>('.modal-container button')].find((b) => b.textContent === t)!.click(), text)
+  await browser.$('.modal-container').waitForExist({ reverse: true, timeoutMsg: `the dialog stayed open after ${text}` })
 }
 
 /** Titles of the menu on screen, then close it. */
@@ -66,6 +86,19 @@ const noteTabs = (): Promise<{ files: string[]; panes: number }> =>
 describe('On a phone', function () {
   before(async function () {
     await freshStart()
+  })
+
+  // The tests share one board. After a failure, put it back, so the next test fails only for its own reasons.
+  afterEach(async function () {
+    if (this.currentTest?.state !== 'failed') return
+    await browser.executeObsidian(({ app, plugins }) => {
+      document.querySelectorAll<HTMLElement>('.modal-container .modal-header-button, .modal-container .modal-close-button').forEach((b) => b.click())
+      plugins.zyxPlot.prefs.boardNoteView = 'tab'
+      for (const leaf of app.workspace.getLeavesOfType('markdown')) leaf.detach()
+    })
+    await browser.keys('Escape')
+    await command('open-project')
+    await browser.$('.workspace-leaf.mod-active .board-card').waitForExist()
   })
 
   it('runs in Obsidian’s mobile UI', async function () {
@@ -218,7 +251,7 @@ describe('On a phone', function () {
       pick(rowSel, 'Mina Harker')
       pick(colSel, 'Part One: Castle Dracula › 3')
     })
-    await browser.execute(() => [...document.querySelectorAll<HTMLButtonElement>('.modal-container button')].find((b) => b.textContent === 'Move')!.click())
+    await pressInModal('Move')
     await browser.waitUntil(
       () =>
         browser.executeObsidian(({ plugins }) => {
@@ -280,7 +313,7 @@ describe('On a phone', function () {
       sel.selectedIndex += 1
       sel.dispatchEvent(new Event('change'))
     })
-    await browser.execute(() => [...document.querySelectorAll<HTMLButtonElement>('.modal-container button')].find((b) => b.textContent === 'Save')!.click())
+    await pressInModal('Save')
     await browser.waitUntil(
       () =>
         browser.executeObsidian(({ plugins }) => {
