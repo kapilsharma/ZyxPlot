@@ -79,7 +79,7 @@ A dot on **🔍** or **☰** says that a filter, or a hidden row or column, keep
 
 - **Long-press** a card, a row's name, a column header or the board's name for the menu a right-click opens on a desktop.
 - **Tap** an empty cell to make a card; tap a card to open its note.
-- **Instead of dragging:** a finger doesn't drag cards, rows or board tabs. A card's menu has **Move card…**, and **Columns…** to make it span several columns; a row's has **Move up** and **Move down**, and the board's name has **Move left** and **Move right**. In the calendar view, use **Date…** instead of dragging a bar.
+- **Instead of dragging:** a finger doesn't drag cards, rows or board tabs. A card's menu has **Move card…**, and **Columns…** to make it span several columns; a row's has **Move up** and **Move down**, and the board's name has **Move left** and **Move right**. In the calendar view, use **Date…** instead of dragging a bar. To move a column into another group (a short into another act), tap it in the **Shorts** tab, pick the group under **Inside**, and press **Save**. It goes to the end of that group; **↑** moves it up.
 - **Family tree:** drag with one finger to move around, pinch to zoom. To move several people, tap **Select** in the corner, tap them or draw a rectangle over them, then drag one of them.
 - **Back to the board:** on a phone, a card's note opens in place of the board. The phone's **Back** returns to the board, scrolled and filtered as you left it. On a tablet, the note opens in a new tab.
 
