@@ -3,7 +3,8 @@ import { PROJECT, freshStart, zyxErrors } from '../helpers'
 
 /**
  * #202: after a restart, Obsidian loads a background tab only when it is shown.
- * Opening a project whose board is in such a tab shows that tab, not another.
+ * Opening a project whose board is in such a tab shows that tab, not another,
+ * and a settings change passes it by (#203).
  * Loading the saved layout again leaves tabs as a restart does.
  */
 async function open(root: string): Promise<void> {
@@ -45,7 +46,7 @@ async function boardInFront(): Promise<void> {
   expect(await boards()).toHaveLength(1)
 }
 
-describe('A board in a tab Obsidian has not loaded yet (#202)', function () {
+describe('A board in a tab Obsidian has not loaded yet (#202, #203)', function () {
   it('comes to the front when its project is opened', async function () {
     await boardNotLoaded()
     const before = await tabs()
@@ -64,6 +65,26 @@ describe('A board in a tab Obsidian has not loaded yet (#202)', function () {
     }, PROJECT)
     await boardInFront()
     await browser.waitUntil(async () => (await tabs()) === before, { timeoutMsg: 'the link file’s tab stayed open' })
+  })
+
+  it('does not stop the board on screen from redrawing after a settings change (#203)', async function () {
+    await freshStart()
+    await open(PROJECT)
+    // The same board again in a second tab, in front; the first is left unloaded.
+    await browser.executeObsidian(async ({ app }, root) => {
+      await app.workspace.getLeaf('tab').setViewState({ type: 'zyx-plot-board', active: true, state: { root } })
+      await app.workspace.changeLayout(app.workspace.getLayout())
+    }, PROJECT)
+    await browser.$('.workspace-leaf.mod-active .board-card').waitForExist()
+    expect((await boards()).map((b) => b.deferred)).toEqual([true, false])
+
+    const calendar = '.workspace-leaf.mod-active .board-main.zyx-cal-on'
+    const toggle = (): Promise<void> => browser.$('.workspace-leaf.mod-active .board-toolbar').$('button=🗓').click()
+    await toggle()
+    await browser.$(calendar).waitForExist({ timeoutMsg: 'the calendar view did not show' })
+    await toggle()
+    await browser.$(calendar).waitForExist({ reverse: true, timeoutMsg: 'the grid did not come back' })
+    expect((await boards()).map((b) => b.deferred)).toEqual([true, false])
   })
 
   it('logs no errors', async function () {

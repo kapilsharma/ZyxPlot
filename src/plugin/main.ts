@@ -174,7 +174,8 @@ export default class ZyxPlotPlugin extends Plugin {
 
   async saveSettings(): Promise<void> {
     await this.saveData(this.prefs)
-    this.app.workspace.getLeavesOfType(BOARD_VIEW).forEach((l) => (l.view as BoardView).refresh())
+    // #203: a tab Obsidian hasn't loaded yet has no board to redraw; it reads the settings when it loads.
+    for (const { view } of this.app.workspace.getLeavesOfType(BOARD_VIEW)) if (view instanceof BoardView) view.refresh()
   }
 
   // ── Projects ─────────────────────────────────────────────────────────────
