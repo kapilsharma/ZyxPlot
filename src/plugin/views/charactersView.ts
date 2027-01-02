@@ -1,4 +1,4 @@
-import { App, Component, FuzzySuggestModal, MarkdownRenderer, Menu, Notice } from 'obsidian'
+import { App, Component, FuzzySuggestModal, MarkdownRenderer, Menu, Notice, setIcon } from 'obsidian'
 import type { BoardData } from '@shared/ipc'
 import type { Character } from '@shared/types'
 import { isCalendarRow, isPlotRow } from '@shared/types'
@@ -171,7 +171,25 @@ export class CharactersView extends ProjectView {
     }
 
     const head = list.createDiv({ cls: 'entity-list-head' })
-    head.createEl('h2', { text: pluralize(word) })
+    const title = head.createDiv({ cls: 'entity-list-title' })
+    title.createEl('h2', { text: pluralize(word) })
+    // #60: only worth filtering by once the board has rows that aren't people.
+    const mixed = characters.some(isPlotRow)
+    // #185: search, filters and sorting are folded away until asked for. A filter
+    // still on while they are hidden colours the button, so nobody seems missing.
+    const open = this.plugin.prefs.characterFilters
+    const filtering = this.query.trim() !== '' || this.where !== 'all' || (mixed && this.kind !== 'any')
+    const label = open ? 'Hide filters' : filtering ? `Show filters (some ${lower(w.rows)} are hidden)` : 'Show filters'
+    const toggle = title.createEl('button', {
+      cls: ['clickable-icon', 'entity-filter-toggle', ...(open || filtering ? ['is-active'] : [])],
+      attr: { 'aria-label': label, 'aria-expanded': String(open) }
+    })
+    setIcon(toggle, 'list-filter')
+    toggle.addEventListener('click', () => {
+      this.plugin.prefs.characterFilters = !open
+      void this.plugin.saveSettings()
+      this.refresh()
+    })
     const actions = head.createDiv({ cls: 'entity-list-actions' })
     const add = actions.createEl('button', { text: '+ Add' })
     add.disabled = ro
@@ -180,9 +198,10 @@ export class CharactersView extends ProjectView {
     many.disabled = ro
     many.addEventListener('click', () => this.plugin.forms.addCharacters(store, data.board.id))
 
-    const search = list.createEl('input', { cls: 'search', attr: { type: 'search', placeholder: `Search ${pluralize(word).toLowerCase()}…` } })
+    const filters = list.createDiv({ cls: ['entity-filters', ...(open ? [] : ['zyx-hidden'])] })
+    const search = filters.createEl('input', { cls: 'search', attr: { type: 'search', placeholder: `Search ${pluralize(word).toLowerCase()}…` } })
     search.value = this.query
-    const chips = list.createDiv({ cls: 'tag-filter' })
+    const chips = filters.createDiv({ cls: 'tag-filter' })
     for (const f of whereFilters(words(store.snapshot?.project))) {
       chips.append(
         el('button', {
@@ -198,10 +217,8 @@ export class CharactersView extends ProjectView {
         })
       )
     }
-    // #60: only worth showing once the board has rows that aren't people.
-    const mixed = characters.some(isPlotRow)
     if (mixed) {
-      const kinds = list.createDiv({ cls: 'tag-filter' })
+      const kinds = filters.createDiv({ cls: 'tag-filter' })
       const kindCount = (k: Kind): number => (k === 'any' ? characters.length : characters.filter((c) => kindOf(c) === k).length)
       for (const k of kindFilters(words(store.snapshot?.project))) {
         kinds.append(
@@ -238,7 +255,7 @@ export class CharactersView extends ProjectView {
       select.addEventListener('change', () => onPick(select.value as SortKey))
       return el('label', { cls: 'entity-sort-pick' }, [el('span', { cls: 'muted small', text: label }), select])
     }
-    list.append(
+    filters.append(
       el('div', { cls: 'entity-sort' }, [
         picker('Sort by', sort.first, (k) => setSort({ ...sort, first: k })),
         picker('then by', sort.then, (k) => setSort({ ...sort, then: k }))

@@ -1,5 +1,7 @@
-import { Menu, Notice } from 'obsidian'
+import { Menu, Notice, Platform } from 'obsidian'
 import type { Board, Card, Character, Note, Place } from '@shared/types'
+import { measureTextScale, textScaleOf, type TextScale } from '../textScale'
+import { dragByMouseOnly } from '../touchDrag'
 import { ROW_HEADER_W_DEFAULT, ROW_HEADER_W_MAX_FRACTION, ROW_HEADER_W_MIN, isCalendarRow } from '@shared/types'
 import type { BoardData, NewCardInput } from '@shared/ipc'
 import type { AppSettings } from '@shared/config'
@@ -37,7 +39,7 @@ import { el, rafThrottle } from '../ui/dom'
 import { hideCardHoverTip, showCardHoverTip } from '../ui/hoverTip'
 import type { BoardUi } from './boardUi'
 import { offsets, slotSizes, swapStyle } from './swap'
-import { movedCard, movedRow } from './moves'
+import { movedCard, movedRow, spannedCard } from './moves'
 import { removeBlocked } from '../membership'
 import { CARD_COLOR_NAMES, normalizeCardColor, parseCardColor, solidColors, textOn } from '../cardColor'
 import { colorTitle } from '../ui/colorSwatch'
@@ -181,6 +183,8 @@ export interface GridHost {
    * Null when cancelled.
    */
   chooseCardPlace(opts: { rows: { id: string; label: string }[]; cols: { id: string; label: string }[]; row: string; col: string }): Promise<{ row: string; col: string } | null>
+  /** Ask for a card's first and last column (#204); null on Cancel. */
+  chooseCardSpan(opts: { cols: { id: string; label: string }[]; first: string; last: string }): Promise<{ first: string; last: string } | null>
   /** Copy a link to a card, column, column group or character (#37). */
   copyLink(boardId: string, target: LinkTarget, how: CopyHow): void
   /** A URL for a board asset (`assets/<file>`). */
@@ -217,8 +221,28 @@ interface Preview {
 const lineRowId = (line: RowLine): string | null =>
   line.kind === 'row' ? line.char.id : line.kind === 'manuscript' ? MANUSCRIPT_ROW_ID : null
 
+/**
+ * #197: on a phone the names take at most about a quarter of the screen, so two
+ * columns fit beside them. Only how it is drawn: the saved width is the desktop's.
+ */
+export function phoneHeadWidth(width: number, scrollEl: HTMLElement, text: TextScale = textScaleOf(1)): number {
+  if (!Platform.isPhone) return width
+  // #194: larger text needs wider names, up to a bit over a third of the screen.
+  const share = Math.min(0.38, 0.27 * text.high)
+  return Math.min(Math.round(width * text.wide), Math.max(96, Math.round(scrollEl.clientWidth * share)))
+}
+
+/** Where a board is scrolled to, and its selected cards (#195). */
+export interface BoardPlace {
+  left: number
+  top: number
+  selected: string[]
+}
+
 export class BoardGrid {
   readonly scrollEl: HTMLElement
+  /** How much the device enlarges text (#194): every size that holds text grows with it. */
+  private readonly text: TextScale
   private gridEl: HTMLElement | null = null
   private data: BoardData | null = null
   private layout: BoardLayout | null = null
@@ -282,6 +306,7 @@ export class BoardGrid {
     private readonly ui: BoardUi
   ) {
     this.scrollEl = parent.createDiv({ cls: 'board-scroll' })
+    this.text = measureTextScale(parent)
     this.scrollEl.addEventListener('scroll', () => this.onScroll(), { passive: true })
     this.scrollEl.addEventListener('wheel', (e) => this.onWheel(e), { passive: false })
     this.resizeObserver = new ResizeObserver(() => this.recomputeWindows(true))
@@ -323,23 +348,24 @@ export class BoardGrid {
     return (this.pendingZoom ?? this.board.zoom) || 1
   }
   private get headerW(): number {
-    return this.headerDrag ?? this.board.rowHeaderWidth ?? ROW_HEADER_W_DEFAULT
+    return phoneHeadWidth(this.headerDrag ?? this.board.rowHeaderWidth ?? ROW_HEADER_W_DEFAULT, this.scrollEl, this.text)
   }
   private get colW(): number {
-    return BASE_COL_W * this.zoom
+    return BASE_COL_W * this.zoom * this.text.wide
   }
   private get rowH(): number {
-    return COMPACT_ROW_H * this.zoom
+    return COMPACT_ROW_H * this.zoom * this.text.high
   }
   private get cardH(): number {
     return Math.round(this.rowH - 16)
   }
+  /** As set in CSS: the device enlarges it by `text.high` when it draws it (#194). */
   private get cardFont(): number {
     return (this.host.settings().cardFontSize ?? 13) * this.zoom
   }
   private get imageCardH(): number {
     const s = this.host.settings()
-    return Math.max(this.cardH, imageCardHeight(s.cardImageMaxHeight, this.zoom, s.cardImageTitle, this.cardFont))
+    return Math.max(this.cardH, imageCardHeight(s.cardImageMaxHeight, this.zoom, s.cardImageTitle, this.cardFont * this.text.high))
   }
   /** A thin line of the timeline band (#71): a calendar row, or a folded group of them. */
   private isBand(lineIndex: number): boolean {
@@ -368,13 +394,13 @@ export class BoardGrid {
   }
   /** A card's size across its line: its height, or on a swapped board its width. */
   private slotHOf(lineIndex: number): number {
-    if (this.isBand(lineIndex)) return (this.swapped ? BAND_COL_W - 2 * BAND_GAP - 2 : BAND_CARD_H) * this.zoom
+    if (this.isBand(lineIndex)) return (this.swapped ? BAND_COL_W * this.text.high - 2 * BAND_GAP - 2 : BAND_CARD_H * this.text.high) * this.zoom
     if (this.swapped) return this.colW - 16
     return this.layout!.imageLines.has(lineIndex) ? this.imageCardH : this.cardH
   }
   /** A line's size: a row's height, or on a swapped board a column's width. */
   private rowHOf(lineIndex: number): number {
-    if (this.isBand(lineIndex)) return (this.swapped ? BAND_COL_W : BAND_ROW_H) * this.zoom
+    if (this.isBand(lineIndex)) return (this.swapped ? BAND_COL_W : BAND_ROW_H) * this.zoom * this.text.high
     if (this.swapped) return this.colW
     return this.layout!.imageLines.has(lineIndex) ? this.imageCardH + 16 : this.rowH
   }
@@ -388,20 +414,27 @@ export class BoardGrid {
    */
   private get lineHeadSize(): number {
     if (!this.swapped) return this.headerW
-    return this.namesGrow() ? Math.max(SWAP_HEAD_H, this.headHeight ?? 0) : SWAP_HEAD_H
+    return this.namesGrow() ? Math.max(this.swapHeadH, this.headHeight ?? 0) : this.swapHeadH
+  }
+  private get swapHeadH(): number {
+    return SWAP_HEAD_H * this.text.high
   }
   /** A swapped board whose name row grows to fit an expanded name (#43). */
   private namesGrow(): boolean {
     return this.swapped && !!this.layout?.rows.lines.some((l) => l.kind === 'row' && !isBandLine(l) && this.ui.isRowExpanded(l.char.id))
   }
+  /** A row group's header line. */
+  private get groupHeadH(): number {
+    return GROUPHEAD_LINE_H * this.zoom * this.text.high
+  }
   /** One chapter-group header band, and the chapter-header band, across the lines. */
   private get groupBand(): number {
-    return this.swapped ? SWAP_GROUP_W : GROUP_H
+    return (this.swapped ? SWAP_GROUP_W : GROUP_H) * this.text.high
   }
   /** The chapter-header band: its height, or on a swapped board the chapter-name column's width (dragged, #43). */
   private get slotHeadSize(): number {
-    if (!this.swapped) return COLHEAD_H
-    return this.headerDrag ?? this.host.swappedHeadWidth(this.board.id) ?? ROW_HEADER_W_DEFAULT
+    if (!this.swapped) return COLHEAD_H * this.text.high
+    return phoneHeadWidth(this.headerDrag ?? this.host.swappedHeadWidth(this.board.id) ?? ROW_HEADER_W_DEFAULT, this.scrollEl, this.text)
   }
   private cardExpanded(id: string): boolean {
     return this.ui.isExpanded(id)
@@ -455,6 +488,16 @@ export class BoardGrid {
       el.scrollLeft = slotScroll
       if (lineScroll !== null) el.scrollTop = lineScroll
     }
+  }
+
+  /** #195: what is on screen and selected, to come back to. */
+  place(): BoardPlace {
+    return { left: this.scrollEl.scrollLeft, top: this.scrollEl.scrollTop, selected: [...this.selected] }
+  }
+  goTo(p: BoardPlace): void {
+    this.select(p.selected)
+    this.scrollEl.scrollLeft = p.left
+    this.scrollEl.scrollTop = p.top
   }
 
   get isSwapped(): boolean {
@@ -613,7 +656,7 @@ export class BoardGrid {
       const line = rows.lines[i]
       const id = lineRowId(line)
       let h: number
-      if (line.kind === 'groupHeader') h = GROUPHEAD_LINE_H * this.zoom
+      if (line.kind === 'groupHeader') h = this.groupHeadH
       else if (id && this.lineGrows(line, expandedLines))
         h = this.rowHeights.get(id) ?? this.rowHOf(line.index)
       else {
@@ -708,7 +751,7 @@ export class BoardGrid {
 
     const rowTracks = rows.lines
       .map((line) => {
-        if (line.kind === 'groupHeader') return `${GROUPHEAD_LINE_H * zoom}px`
+        if (line.kind === 'groupHeader') return `${this.groupHeadH}px`
         const id = lineRowId(line)
         if (id && this.lineGrows(line, expandedLines)) return `minmax(${this.rowHOf(line.index)}px, auto)`
         const depth = stackDepth.get(line.index) ?? 1
@@ -723,7 +766,7 @@ export class BoardGrid {
     // name row) grown by an expanded card (or name) is measured after layout (#43).
     const slotTracks = this.swapped
       ? [
-          this.namesGrow() ? `minmax(${SWAP_HEAD_H}px, auto)` : `${SWAP_HEAD_H}px`,
+          this.namesGrow() ? `minmax(${this.swapHeadH}px, auto)` : `${this.swapHeadH}px`,
           ...cols.slots.map((_, i) => {
             const size = this.slotTops[i + 1] - this.slotTops[i]
             return growingSlots.has(i) ? `minmax(${size}px, auto)` : `${size}px`
@@ -1393,6 +1436,7 @@ export class BoardGrid {
         }
       }
     })
+    dragByMouseOnly(head)
     head.append(
       el('span', {
         cls: 'swatch',
@@ -1515,7 +1559,7 @@ export class BoardGrid {
     // Whole title lines that fit the fixed card height (border 2+2, padding 6.4+6.4),
     // so the title ends with an ellipsis instead of a half-cut line.
     // The date line (#59) takes one line of the title's room.
-    if (!isExp && !pictured) style['--card-lines'] = String(Math.max(1, cardTitleLines(titleH, this.cardFont) - (dateLine ? 1 : 0)))
+    if (!isExp && !pictured) style['--card-lines'] = String(Math.max(1, cardTitleLines(titleH, this.cardFont * this.text.high) - (dateLine ? 1 : 0)))
     // #74: a bar starting or ending inside a column is inset by that share of the column.
     if (band && (pc.startFrac > 0 || pc.endFrac < 1)) {
       const size = (slot: number): number => this.slotTops[slot + 1] - this.slotTops[slot]
@@ -1563,6 +1607,7 @@ export class BoardGrid {
       }
     })
     if (movable) {
+      dragByMouseOnly(node)
       node.addEventListener('dragstart', (e) => {
         hideCardHoverTip()
         e.dataTransfer?.setData('text/plain', card.id)
@@ -1575,7 +1620,9 @@ export class BoardGrid {
       node.addEventListener('pointerdown', hideCardHoverTip)
     }
 
-    if (movable) node.append(el('span', { cls: 'resize-handle left', on: { pointerdown: (e) => this.beginResize(e, card, 'start') } }))
+    // #204: on a phone a swipe that starts on a card's edge scrolls; its menu's Columns… sets the span.
+    const resizable = movable && !Platform.isPhone
+    if (resizable) node.append(el('span', { cls: 'resize-handle left', on: { pointerdown: (e) => this.beginResize(e, card, 'start') } }))
     if (pictured) {
       const body = el('div', { cls: `card-image-body title-${imageTitle}` })
       body.append(el('img', { cls: 'card-image', attr: { src: image, alt: '', loading: 'lazy', draggable: 'false' } }))
@@ -1606,7 +1653,7 @@ export class BoardGrid {
         })
       )
     }
-    if (movable) node.append(el('span', { cls: 'resize-handle right', on: { pointerdown: (e) => this.beginResize(e, card, 'end') } }))
+    if (resizable) node.append(el('span', { cls: 'resize-handle right', on: { pointerdown: (e) => this.beginResize(e, card, 'end') } }))
     return node
   }
 
@@ -1824,8 +1871,10 @@ export class BoardGrid {
   }
 
   private beginResize(e: PointerEvent, card: Card, edge: 'start' | 'end'): void {
+    if (e.button !== 0) return
     e.preventDefault()
     e.stopPropagation()
+    const pointer = e.pointerId
     const grid = this.scrollEl
     const layout = this.layout!
     const unitIdBySlot = layout.cols.slots.map((s) => (s.kind === 'col' ? s.unit.id : null))
@@ -1861,10 +1910,27 @@ export class BoardGrid {
       }
       this.render()
     })
-    const onUp = (): void => {
+    const onMove = (ev: PointerEvent): void => {
+      if (ev.pointerId === pointer) move.run(ev)
+    }
+    const stop = (): void => {
       move.flush()
-      window.removeEventListener('pointermove', move.run)
+      window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('pointerdown', onCancel, true)
+    }
+    // #204: a touch that turns into a scroll saves nothing. Its pointercancel can
+    // go missing, as the redraw takes away the edge it began on, so a new press
+    // ends the resize too: it must not be what saves it.
+    const onCancel = (): void => {
+      stop()
+      this.preview = null
+      this.render()
+    }
+    const onUp = (ev: PointerEvent): void => {
+      if (ev.pointerId !== pointer) return
+      stop()
       const p = this.preview
       this.preview = null
       if (p && p.cardId === card.id && inside) {
@@ -1880,8 +1946,10 @@ export class BoardGrid {
         this.render()
       }
     }
-    window.addEventListener('pointermove', move.run)
+    window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('pointerdown', onCancel, true)
   }
 
   /**
@@ -2235,6 +2303,8 @@ export class BoardGrid {
         // Move it without dragging (#48): drag doesn't work with touch on mobile.
         if (!isManuscriptCard(card)) {
           menu.addItem((i) => i.setTitle('Move card…').setIcon('move').onClick(() => void this.moveCardByMenu(card)))
+          // #204: span columns without dragging an edge.
+          menu.addItem((i) => i.setTitle('Columns…').setIcon('columns-2').onClick(() => void this.spanCardByMenu(card)))
         }
         // Hover text (#13): Zyx Plot has no note form, so set it from here.
         menu.addItem((i) =>
@@ -2274,10 +2344,9 @@ export class BoardGrid {
     addLinkItems(menu, (how) => this.host.copyLink(this.board.id, target, how))
   }
 
-  /** Move a card to a row and column picked from lists (#48). */
-  private async moveCardByMenu(card: Card): Promise<void> {
+  /** Every column in board order, for a list to pick from: each with its groups before its name. */
+  private columnChoices(): { id: string; label: string }[] {
     const data = this.data!
-    const order = orderedColumnIds(data.timeline, data.colGroups)
     const unitOf = new Map(data.timeline.map((u) => [u.id, u]))
     const groupOf = new Map(data.colGroups.map((g) => [g.id, g]))
     // A column's label with its groups before it: "Part One › 3 — The Castle Closes".
@@ -2287,10 +2356,27 @@ export class BoardGrid {
       for (let g = unit.parent ? groupOf.get(unit.parent) : undefined; g; g = g.parent ? groupOf.get(g.parent) : undefined) labels.unshift(g.label)
       return labels.join(' › ')
     }
+    return orderedColumnIds(data.timeline, data.colGroups).map((id) => ({ id, label: path(id) }))
+  }
+
+  /** Set a card's first and last column from lists (#204), without dragging its edges. */
+  private async spanCardByMenu(card: Card): Promise<void> {
+    const cols = this.columnChoices()
+    const span = await this.host.chooseCardSpan({ cols, first: card.colStart, last: card.colEnd })
+    if (!span) return
+    const next = spannedCard(card, span.first, span.last, cols.map((c) => c.id))
+    if (next.colStart === card.colStart && next.colEnd === card.colEnd) return
+    this.host.updateCard(this.board.id, next)
+  }
+
+  /** Move a card to a row and column picked from lists (#48). */
+  private async moveCardByMenu(card: Card): Promise<void> {
+    const data = this.data!
+    const cols = this.columnChoices()
     const rows = boardMembers(data.board, data.characters).map((c) => ({ id: c.id, label: c.name }))
-    const place = await this.host.chooseCardPlace({ rows, cols: order.map((id) => ({ id, label: path(id) })), row: card.rowId, col: card.colStart })
+    const place = await this.host.chooseCardPlace({ rows, cols, row: card.rowId, col: card.colStart })
     if (!place || (place.row === card.rowId && place.col === card.colStart)) return
-    this.host.updateCard(this.board.id, movedCard(card, place.row, place.col, order))
+    this.host.updateCard(this.board.id, movedCard(card, place.row, place.col, cols.map((c) => c.id)))
   }
 
   private openColGroupMenu(e: MouseEvent, groupId: string): void {

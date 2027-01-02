@@ -1,5 +1,6 @@
 import type { Board, Card, Character } from '@shared/types'
 import { orderedRowBlockKeys, reorderRowBlocks, reorderRowMember, visibleRows } from '@renderer/components/board/grid-utils'
+import { positionedBar } from '../../core/barInsets'
 
 /**
  * Moving things on the board without dragging (#48): drag and drop doesn't
@@ -19,6 +20,20 @@ export function movedCard(card: Card, rowId: string, colId: string, columnOrder:
   const start = columnOrder.indexOf(colId)
   const end = Math.min(columnOrder.length - 1, start + width)
   return { ...card, rowId, colStart: colId, colEnd: columnOrder[end] }
+}
+
+/**
+ * A card that covers the columns from `first` to `last` (#204), given in either
+ * order, as dragging its edges does. A calendar-row bar keeps how far into its
+ * columns it starts and ends, unless that would turn it inside out.
+ */
+export function spannedCard(card: Card, first: string, last: string, columnOrder: readonly string[]): Card {
+  const a = columnOrder.indexOf(first)
+  const b = columnOrder.indexOf(last)
+  if (a < 0 || b < 0) return card
+  const next = { ...card, colStart: columnOrder[Math.min(a, b)], colEnd: columnOrder[Math.max(a, b)] }
+  if (card.startAt === undefined && card.endAt === undefined) return next
+  return positionedBar(next, card.startAt ?? 0, card.endAt ?? 100)
 }
 
 /**

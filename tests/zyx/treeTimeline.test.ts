@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Calendar } from '../../src/core/calendars'
 import { rulerTicks } from '../../src/core/timeScale'
-import { lifeDateLabel, lifeLabel, rulerCalendar, treeAxis, treeYear, wholeYearCalendar } from '../../src/core/treeTimeline'
+import { lifeDateLabel, lifeLabel, treeAxis, treeRulers, treeYear, wholeYearCalendar } from '../../src/core/treeTimeline'
 import { buildGraph } from '@shared/graph'
 import { DEFAULT_LAYOUT_OPTIONS, layoutTree, rowPx, type LayoutOptions } from '../../src/storyline/renderer/src/components/tree/layout'
 import { person, view } from '../storyline/family-fixtures'
@@ -55,12 +55,6 @@ describe('years on a timeline tree (#181)', () => {
     expect(treeYear(undefined, calendars)).toBeNull()
   })
 
-  it('counts the rulers in the calendar most births show in', () => {
-    expect(rulerCalendar([TINI, AERI, '1984'], calendars)).toBe(VC)
-    expect(rulerCalendar(['1984', '1990', TINI], calendars)).toBeNull()
-    expect(rulerCalendar([undefined, 'free text'], calendars)).toBeNull()
-  })
-
   it('is linear while people are close, with the first birth at 0', () => {
     const row = rowPx(DEFAULT_LAYOUT_OPTIONS)
     const axis = treeAxis([1950, 1970, 1981], row / 20, row)!
@@ -95,6 +89,36 @@ describe('years on a timeline tree (#181)', () => {
     const labels = rulerTicks(axis.scale, VC, 44).map((t) => t.label)
     expect(labels).toContain('8320')
     expect(labels.every((l) => !l.includes('BC'))).toBe(true)
+  })
+})
+
+describe('a calendar for each ruler (#183)', () => {
+  const EC: Calendar = { name: 'Elder', short: 'EC', start: '2000 BC', yearLength: 1 }
+
+  it('starts with the project’s first calendar on the left, and its second or Gregorian on the right', () => {
+    expect(treeRulers(undefined, [])).toEqual({ left: null, right: null })
+    expect(treeRulers(undefined, [VC])).toEqual({ left: VC, right: null })
+    expect(treeRulers(undefined, [VC, EC])).toEqual({ left: VC, right: EC })
+  })
+
+  it('uses what was picked, each side on its own', () => {
+    expect(treeRulers({ left: 'Gregorian' }, [VC, EC])).toEqual({ left: null, right: EC })
+    expect(treeRulers({ right: 'Visok Calendar' }, [VC, EC])).toEqual({ left: VC, right: VC })
+  })
+
+  it('falls back to the default for a calendar that is gone', () => {
+    expect(treeRulers({ left: 'Gone', right: 'Gone' }, [VC])).toEqual({ left: VC, right: null })
+  })
+
+  it('shows the dates under a name in the left ruler’s calendar', () => {
+    expect(lifeLabel(TINI, AERI, [VC, EC], null)).toBe('210,400 BC – 210,160 BC')
+    // Not a whole VC year, which a free-flowing tree would show in Gregorian.
+    expect(lifeLabel('210390 BC', undefined, [VC], VC)).toBe('b. 8313.5 VC')
+    expect(lifeLabel('1984-06-12', undefined, [VC], null)).toBe('b. 12 Jun 1984')
+  })
+
+  it('shows a date from before the calendar’s year 1 in Gregorian', () => {
+    expect(lifeLabel(TINI, '1999 BC', [VC, EC], EC)).toBe('210,400 BC – 2 EC')
   })
 })
 

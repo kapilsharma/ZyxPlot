@@ -35,7 +35,7 @@ How a card opens is up to you: in **Settings** (the project's tab, under **Note 
 - **Span several shorts:** drag the card's left or right edge. A card can cover a stretch of the story, such as Aeri's work across three shorts.
 - **Several cards in one cell** stack, one under the other.
 
-Without dragging (on a touch screen, say): right-click the card → **Move card…** and pick the row and the short.
+Without dragging (on a touch screen, say): right-click the card → **Move card…** and pick the row and the short, or **Columns…** and pick the first and last short it covers. On a phone, where a card's edges can't be dragged, **Columns…** is the way to span.
 
 ## Mark where a card stands
 

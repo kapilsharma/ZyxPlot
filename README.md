@@ -8,6 +8,8 @@ Questions, or a board to show? Join the [Discussions](https://github.com/kapilsh
 
 ![A 30-second tour of the example project: the board, a card's note, status and colour, dragging a card, filters, swapping rows and columns, the calendar view and the Characters tab](./images/demo.webp)
 
+[Watch the tour on YouTube](https://www.youtube.com/watch?v=BO_oIRsVxsM)
+
 A project is a plain folder of Markdown and JSON inside your vault, so your plot stays readable and editable with any tool.
 
 **For planning, not writing.** Zyx Plot is built to plan a story: who does what, when, and how everyone is related, across books and even across thousands of years. It is not a writing tool, and it is not trying to become one. The Manuscript row is for quick notes on the text and for links to where the text is written. It does not compile a book, and Zyx Plot will not export to Word or PDF. Write in the tool you like, such as Longform, Scrivener or plain notes, and plan here.
@@ -68,7 +70,7 @@ Keep the board short and high level, and put the details in the note. Because ca
 ![A family tree drawn from character properties](./images/04-family-tree.png)
 
 - Set parents, partners and birth dates on characters, and Zyx Plot draws the family tree for you, with a colour for each family.
-- No birth dates? Drag people where you want them and bend the lines yourself.
+- No birth dates? Drag people where you want them and bend the lines yourself. To make room for someone new, select several people and move them together.
 
 ### Settings
 
@@ -137,8 +139,9 @@ Each project has its own settings (above): column levels, row labels, card statu
 2. Search for **Zyx Plot**, then select **Install** and **Enable**.
 
 Zyx Plot needs **Obsidian 1.13 or later**. It runs on desktop (Windows, macOS and Linux) and, from 1.7.0, on phones and tablets, which suits checking a plot made on the desktop and synced to a phone.
-- **On a phone or tablet:** a long-press opens the menus that a right-click opens on desktop, and notes open in a new tab.
-- **Without dragging:** drag and drop doesn't work with touch, so a card's menu has **Move card…**, a row header's has **Move up** and **Move down**, and a board tab's has **Move left** and **Move right**. Pinch to zoom the family tree.
+- **Create a project on a phone:** open any note, pull down on it, type `create project`, and tap **Zyx Plot: Create project…** (or **Create example project…**). The tutorial shows [each step](docs/tutorial/01-first-project.md#on-a-phone).
+- **On a phone or tablet:** a long-press opens the menus that a right-click opens on desktop. On a phone, the tabs and the toolbar are in one **☰** menu, and a note opens in place of the board, and **Back** returns to it; on a tablet it opens in a new tab.
+- **Without dragging:** drag and drop doesn't work with touch, so a card's menu has **Move card…** and **Columns…** (to span several columns), a row header's has **Move up** and **Move down**, and a board tab's has **Move left** and **Move right**. Pinch to zoom the family tree.
 - **Obsidian Sync:** turn on **Settings → Sync → Sync all other types** on every device. Boards are JSON files, which Obsidian Sync skips by default: without it, the notes sync but the boards don't.
 - **Older Obsidian:** on an older version, Obsidian installs the last Zyx Plot that supports it (1.0.1 for Obsidian 1.7.2 to 1.12).
 
@@ -153,7 +156,7 @@ Zyx Plot needs **Obsidian 1.13 or later**. It runs on desktop (Windows, macOS an
 
 **New to Zyx Plot?** Follow the [tutorial](https://zoeynyxx.com/zyxplot/tutorial/) ([also on GitHub](docs/tutorial/HOME.md)): step by step from installing to a planned story, with the example below.
 
-**Try the example:** run **Zyx Plot: Create example project…** and pick a folder, or click the Zyx Plot ribbon icon: in a vault with no projects it opens a welcome tab with **Try the example project**, and with two or more projects the picker lists it last. It writes **Zyx Stories**, a small project with the Thettana short stories (Publishing on Wattpad), into your vault and opens it. Nothing is downloaded: the example comes with the plugin for you to try possibilities of ZyxPlot.
+**Try the example:** run **Zyx Plot: Create example project…** and pick a folder (a vault with no folders isn't asked), or click the Zyx Plot ribbon icon: in a vault with no projects it opens a welcome tab with **Try the example project**, and with two or more projects the picker lists it last. It writes **Zyx Stories**, a small project with the Thettana short stories (Publishing on Wattpad), into your vault and opens it. Nothing is downloaded: the example comes with the plugin for you to try possibilities of ZyxPlot.
 
 **Getting started:** right-click a folder in the file explorer and choose **New Zyx Plot project here…**. To open an existing project folder, right-click it and choose **Open as Zyx Plot project**. Each project can have a link file beside its folder (`Thettana.zyxp` for `Thettana`): click it, or link to it with `[[Thettana.zyxp]]`, to open the project. Add `#` parts to go further: `[[Thettana.zyxp#Act One#card:The Arrival#Aftermath]]` opens the board **Act One**, outlines the card **The Arrival** and opens its note at the heading **Aftermath** (`chapter:` and `character:` work too). Right-click a card, chapter, character or board tab → **Copy path** to get such a link. **Copy Zyx Plot link** gives an `obsidian://` link that opens it from outside Obsidian. The command palette also has **Zyx Plot: Open project** and **Zyx Plot: Create project…**.
 
@@ -178,6 +181,7 @@ npm run test:e2e   # build, then run the plugin inside a real Obsidian: desktop,
 npm run test:e2e:earliest  # the desktop e2e tests on the oldest public Obsidian that meets minAppVersion
 npm run tutorial:shots     # follow the tutorial and retake its screenshots in docs/tutorial/images
 npm run demo:video         # record the README tour of the example into images/demo.webp (needs ffmpeg)
+npm run clips:video        # record the board, family tree and calendar clips, and a vertical board clip (needs ffmpeg)
 npm run lint       # ESLint, and type-checks the e2e tests
 ```
 
@@ -192,10 +196,12 @@ empty cell, open a note, live reload, the other views, creating a project. Every
 fails if Zyx Plot logged an error. Your installed Obsidian and your own vaults are never used.
 An Obsidian window opens while they run; leave it alone until they finish.
 
+- On a real phone: [docs/phone-testing.md](docs/phone-testing.md) has the steps to copy a build to an Android phone, drive it from the computer, and see its styles and errors.
 - Run one spec: `npx wdio run ./wdio.conf.mts --spec tests/e2e/specs/board.e2e.ts`
 - Other Obsidian versions: `npm run test:e2e:earliest`, or set `OBSIDIAN_VERSIONS` (e.g. `earliest,latest`; `earliest` is `minAppVersion`).
 - The tutorial run (`tests/e2e/tutorial/`) saves its screenshots to a temporary folder, except from `npm run tutorial:shots`.
 - The README tour (`tests/e2e/demo/`) runs only from `npm run demo:video`. ffmpeg records the screen under the Obsidian window, so keep other windows off it. It writes `images/demo.webp`, plus a GIF and an MP4 in a temporary folder (or `DEMO_DIR`). `DEMO_SHOTS=1` takes a screenshot per scene instead of recording.
+- The clips (`tests/e2e/clips/`) are recorded the same way by `npm run clips:video`, from the public vault's example. Each one's MP4 goes in a temporary folder (or `CLIPS_DIR`). `CLIPS_ONLY=board,family,calendar,board-tall` picks some; `board-tall` is vertical (1080×1920, for reels) and recorded from the page itself, not the screen; `CLIPS_SHOTS=1` takes screenshots instead.
 - Shared steps (menus, toolbar buttons, dialogs, the wait after Zyx Plot's own write) are in `tests/e2e/helpers.ts`.
 - CI runs unit tests only.
 

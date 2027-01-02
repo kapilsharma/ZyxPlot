@@ -13,6 +13,7 @@ import {
 import type ZyxPlotPlugin from './main'
 import { DEFAULT_SORT, asSortKey, type CharacterSort } from '../core/characterSort'
 import type { Breaks } from '../core/timeScale'
+import type { RulerChoice } from '../core/treeTimeline'
 import { openHelp } from './help'
 
 /**
@@ -34,6 +35,8 @@ export type ZyxSettings = AppSettings & {
    * by name. Kept here, like swap, so the project's files don't change.
    */
   characterSort: Record<string, CharacterSort>
+  /** #185: whether the Characters tab shows its search, filters and sorting. Hidden until the author opens them. */
+  characterFilters: boolean
   /**
    * #160: project folders the author locked against accidental changes, on
    * this device. Kept here, like swap, so the project's files don't change.
@@ -62,6 +65,12 @@ export type ZyxSettings = AppSettings & {
   cardDateCalendars: Record<string, string[]>
   /** The calendar view of a board (#60), by the same key. Absent = the grid, with defaults. */
   calendarViews: Record<string, CalendarViewPrefs>
+  /**
+   * #183: the calendars picked for a timeline family tree's rulers, as
+   * `<project folder>::<tree id>`. Absent = the defaults (`treeRulers`). Kept
+   * here, like swap, so the project's files don't change.
+   */
+  treeRulers: Record<string, RulerChoice>
 }
 
 /** How one board's calendar view is set (#60). Kept here, like swap: the project's files don't change. */
@@ -176,11 +185,11 @@ export function switchBoardTabs(current: BoardTabs): { next: BoardTabs; notice: 
 }
 
 export const NOTE_VIEW_DESC =
-  'What a click on a card, a row name or a column note opens: the note in a tab next to the board’s (one tab, reused), a read-only popup over the board, or the note in a tab on the right, beside the board. On a phone or tablet, “to the side” opens a tab too.'
+  'What a click on a card, a row name or a column note opens: the note in a tab next to the board’s (one tab, reused), a read-only popup over the board, or the note in a tab on the right, beside the board. On a tablet, “to the side” opens a tab too. On a phone, both open the note in the board’s own tab: Back returns to the board.'
 
 export function loadSettings(raw: unknown): ZyxSettings {
   const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<ZyxSettings>
-  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, boardTabs: 'scroll', characterSort: {}, lockedProjects: [], progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], swappedHeaderWidths: {}, cardDateCalendars: {}, calendarViews: {}, ...data }
+  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, boardTabs: 'scroll', characterSort: {}, characterFilters: false, lockedProjects: [], progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], swappedHeaderWidths: {}, cardDateCalendars: {}, calendarViews: {}, treeRulers: {}, ...data }
   s.progressBarHeight = clampProgressBarHeight(s.progressBarHeight)
   s.cardImageMaxHeight = clampCardImageHeight(s.cardImageMaxHeight)
   s.cardImageTitle = normalizeCardImageTitle(s.cardImageTitle)
@@ -191,6 +200,7 @@ export function loadSettings(raw: unknown): ZyxSettings {
   s.noteViewTabDefault = true
   if (typeof s.escapeClosesSideNote !== 'boolean') s.escapeClosesSideNote = true
   s.boardTabs = asBoardTabs(s.boardTabs)
+  s.characterFilters = s.characterFilters === true
   const sorts = s.characterSort && typeof s.characterSort === 'object' ? s.characterSort : {}
   s.characterSort = Object.fromEntries(
     Object.entries(sorts).map(([k, v]): [string, CharacterSort] => {
@@ -207,6 +217,13 @@ export function loadSettings(raw: unknown): ZyxSettings {
     Object.entries(dates)
       .map(([k, v]): [string, string[]] => [k, Array.isArray(v) ? v.filter((n): n is string => typeof n === 'string') : []])
       .filter(([, v]) => v.length > 0)
+  )
+  const rulers = s.treeRulers && typeof s.treeRulers === 'object' ? s.treeRulers : {}
+  s.treeRulers = Object.fromEntries(
+    Object.entries(rulers).map(([k, v]): [string, RulerChoice] => {
+      const o: RulerChoice = v && typeof v === 'object' ? v : {}
+      return [k, { ...(typeof o.left === 'string' ? { left: o.left } : {}), ...(typeof o.right === 'string' ? { right: o.right } : {}) }]
+    })
   )
   const views = s.calendarViews && typeof s.calendarViews === 'object' ? s.calendarViews : {}
   s.calendarViews = Object.fromEntries(

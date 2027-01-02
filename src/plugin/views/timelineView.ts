@@ -23,6 +23,7 @@ import type { LinkTarget } from '../deepLink'
 import { addLinkItems } from '../ui/linkMenu'
 import { renderColumnGroupForm, renderTimelineForm } from '../forms'
 import { entityPath } from '../notes'
+import { dragByMouseOnly } from '../touchDrag'
 import { parentForLevel } from '../../core/levelParent'
 
 export const TIMELINE_VIEW = 'zyx-plot-timeline'
@@ -148,6 +149,7 @@ export class TimelineView extends ProjectView {
         attr: { draggable: ro ? undefined : 'true' },
         style: { paddingLeft: `${row.depth * 1.1 + 0.3}rem` }
       })
+      dragByMouseOnly(li)
       li.addEventListener('dragstart', (e) => {
         this.dragged = ref
         e.dataTransfer?.setData('text/plain', `${ref.kind}:${ref.id}`)

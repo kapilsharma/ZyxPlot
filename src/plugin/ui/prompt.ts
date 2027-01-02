@@ -415,6 +415,55 @@ export function askCardPlace(
 }
 
 /**
+ * Which columns a card covers (#204): the first and the last, picked from
+ * lists, for screens where its edge can't be dragged. Resolves null on Cancel.
+ */
+export function askCardSpan(
+  app: App,
+  opts: { colWord: string; cols: { id: string; label: string }[]; first: string; last: string }
+): Promise<{ first: string; last: string } | null> {
+  return new Promise((resolve) => {
+    let done = false
+    const finish = (v: { first: string; last: string } | null): void => {
+      if (done) return
+      done = true
+      resolve(v)
+    }
+    const modal = new (class extends Modal {
+      override onOpen(): void {
+        this.setTitle('Columns')
+        this.modalEl.addClass('zyx-plot', 'zyx-form')
+        const word = opts.colWord.toLowerCase()
+        const picked = { first: opts.first, last: opts.last }
+        for (const end of ['first', 'last'] as const) {
+          new Setting(this.contentEl).setName(end === 'first' ? `First ${word}` : `Last ${word}`).addDropdown((d) => {
+            for (const c of opts.cols) d.addOption(c.id, c.label)
+            d.selectEl.addClass(`zyx-span-${end}`)
+            d.setValue(picked[end]).onChange((v) => (picked[end] = v))
+          })
+        }
+        new Setting(this.contentEl)
+          .addButton((b) => b.setButtonText('Cancel').onClick(() => this.close()))
+          .addButton((b) =>
+            b
+              .setButtonText('Save')
+              .setCta()
+              .onClick(() => {
+                finish(picked)
+                this.close()
+              })
+          )
+      }
+      override onClose(): void {
+        finish(null)
+        this.contentEl.empty()
+      }
+    })(app)
+    modal.open()
+  })
+}
+
+/**
  * Where a calendar-row bar starts and ends inside its columns (#74): how far
  * into its first column it starts, and into its last it ends, in tenths.
  * Null when cancelled.

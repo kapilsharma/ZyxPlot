@@ -1,11 +1,35 @@
 import { FILTER_NONE } from '@renderer/components/board/grid-utils'
 
+const SAVED_SETS = ['expanded', 'expandedRows', 'revealed', 'rowFilter', 'colFilter', 'statusFilter', 'progressFilter', 'placeFilter'] as const
+
+export interface BoardUiSnapshot {
+  sets: Partial<Record<(typeof SAVED_SETS)[number], string[]>>
+  revising: boolean
+  filtersOpen: boolean
+}
+
 /**
  * Transient board state: never written to disk, reset when the board changes.
  * Port of StoryLine's BoardUiContext (expanded cards and names, revision mode,
  * filters). Change listeners re-render the board.
  */
 export class BoardUi {
+  /** #195: this state as plain data, for the tab's Back button to return to. */
+  snapshot(): BoardUiSnapshot {
+    return {
+      sets: Object.fromEntries(SAVED_SETS.map((k) => [k, [...this[k]]])),
+      revising: this.revising,
+      filtersOpen: this.filtersOpen
+    }
+  }
+  /** Put a snapshot back. Redraws the board. */
+  restore(s: BoardUiSnapshot): void {
+    for (const k of SAVED_SETS) this[k] = new Set(s.sets[k] ?? [])
+    this.revising = s.revising
+    this.filtersOpen = s.filtersOpen
+    this.changed()
+  }
+
   expanded = new Set<string>()
   expandedRows = new Set<string>()
   cardIds: string[] = []

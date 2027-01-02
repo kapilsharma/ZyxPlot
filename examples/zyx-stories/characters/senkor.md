@@ -5,6 +5,6 @@ name: Senkor
 colour: "#ffff00"
 age: 398
 species: Dragon
-birthday: "7929"
+birthday: 218080 BC
 ---
 

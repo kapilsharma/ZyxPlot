@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Board, Card, Character } from '@shared/types'
 import { buildRowLayout } from '@renderer/components/board/grid-utils'
-import { movedBoard, movedCard, movedRow } from '../../src/plugin/board/moves'
+import { movedBoard, movedCard, movedRow, spannedCard } from '../../src/plugin/board/moves'
 
 const chars: Character[] = [
   { id: 'ana', type: 'character', name: 'Ana', colour: '#111' },
@@ -97,5 +97,25 @@ describe('moving a board tab (#48)', () => {
     expect(movedBoard(['a', 'b'], 'a', -1)).toBeNull()
     expect(movedBoard(['a', 'b'], 'b', 1)).toBeNull()
     expect(movedBoard(['a'], 'x', 1)).toBeNull()
+  })
+})
+
+describe('spanning columns from a menu (#204)', () => {
+  const cols = ['c1', 'c2', 'c3', 'c4']
+  const span: Card = { id: 'k', noteUid: 'n', rowId: 'ana', colStart: 'c1', colEnd: 'c1' }
+  it('covers the first to the last column, whichever way round they are picked', () => {
+    expect(spannedCard(span, 'c2', 'c4', cols)).toEqual({ ...span, colStart: 'c2', colEnd: 'c4' })
+    expect(spannedCard(span, 'c4', 'c2', cols)).toEqual({ ...span, colStart: 'c2', colEnd: 'c4' })
+  })
+  it('goes back to one column', () => {
+    expect(spannedCard({ ...span, colEnd: 'c3' }, 'c1', 'c1', cols)).toEqual(span)
+  })
+  it('keeps where a calendar bar starts and ends, but never inside out', () => {
+    expect(spannedCard({ ...span, startAt: 20, endAt: 50 }, 'c1', 'c3', cols)).toMatchObject({ colEnd: 'c3', startAt: 20, endAt: 50 })
+    const one = spannedCard({ ...span, colEnd: 'c2', startAt: 60, endAt: 20 }, 'c1', 'c1', cols)
+    expect(one.endAt ?? 100).toBeGreaterThan(one.startAt ?? 0)
+  })
+  it('changes nothing for a column that is gone', () => {
+    expect(spannedCard(span, 'gone', 'c2', cols)).toBe(span)
   })
 })

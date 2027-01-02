@@ -17,7 +17,7 @@ import { ForeignProjects } from './foreignProjects'
 import { CALENDARS_FILE } from '../core/calendars'
 import { SCHEMA_VERSION } from '@shared/types'
 import { createVaultIo } from './vaultIo'
-import { FolderPickerModal, ProjectPickerModal, TextPromptModal, childPath, findProjectRoots, rootLabel } from './projects'
+import { FolderPickerModal, ProjectPickerModal, TextPromptModal, childPath, findProjectRoots, hasFolders, rootLabel } from './projects'
 import { ProjectStore } from './store'
 import { OpenProjects } from './openProjects'
 import { ZyxSettingTab, loadSettings, needsTabSwitch, switchBoardTabs, switchNoteView, type ZyxSettings } from './settings'
@@ -174,7 +174,8 @@ export default class ZyxPlotPlugin extends Plugin {
 
   async saveSettings(): Promise<void> {
     await this.saveData(this.prefs)
-    this.app.workspace.getLeavesOfType(BOARD_VIEW).forEach((l) => (l.view as BoardView).refresh())
+    // #203: a tab Obsidian hasn't loaded yet has no board to redraw; it reads the settings when it loads.
+    for (const { view } of this.app.workspace.getLeavesOfType(BOARD_VIEW)) if (view instanceof BoardView) view.refresh()
   }
 
   // ── Projects ─────────────────────────────────────────────────────────────
@@ -207,6 +208,19 @@ export default class ZyxPlotPlugin extends Plugin {
       return root === null ? null : normalize(root)
     }
     return null
+  }
+
+  /**
+   * An open tab of `type` showing the project at `root`, other than `except`.
+   * #202: after a restart Obsidian loads a background tab only when it is shown;
+   * such a tab counts too (call `loadIfDeferred` before using its view). With
+   * several, the one in use, else one already loaded.
+   */
+  leafShowing(type: string, root: string, except: WorkspaceLeaf | null = null): WorkspaceLeaf | null {
+    const key = normalize(root)
+    const open = this.app.workspace.getLeavesOfType(type).filter((l) => l !== except && this.leafRoot(l) === key)
+    const recent = this.app.workspace.getMostRecentLeaf()
+    return open.find((l) => l === recent) ?? open.find((l) => !l.isDeferred) ?? open[0] ?? null
   }
 
   /** Whether any tab still shows the project at `root` (normalized). */
@@ -379,15 +393,24 @@ export default class ZyxPlotPlugin extends Plugin {
     }
   }
 
+  /** Ask for a folder; a vault with none besides its root isn't asked (#199, #207). Keep `question` short, so a phone shows all of it. */
+  private pickFolder(question: string, onPick: (folder: TFolder) => void): void {
+    if (hasFolders(this.app)) new FolderPickerModal(this.app, onPick, question).open()
+    else onPick(this.app.vault.getRoot())
+  }
+
   /** Ask for a folder, then start a project in it: the same as right-clicking the folder. */
   pickCreate(): void {
-    new FolderPickerModal(this.app, (folder) => this.promptCreate(folder), 'Create the project inside…').open()
+    this.pickFolder('Choose a folder for the project…', (folder) => this.promptCreate(folder))
   }
 
   /** Ask for a folder, then write the example project into it (#80). */
   pickCreateExample(): void {
-    new FolderPickerModal(this.app, (folder) => void this.createExample(folder.isRoot() ? '' : folder.path), `Create the example project "${EXAMPLE_NAME}" inside…`).open()
+    this.pickFolder('Choose a folder for the example…', (folder) => void this.createExample(folder.isRoot() ? '' : folder.path))
   }
+
+  /** The example is being written: a second tap must not make a second copy (#199). */
+  private creatingExample = false
 
   /**
    * Write the built-in example project (#80) into `parent` and open it. Never
@@ -395,6 +418,10 @@ export default class ZyxPlotPlugin extends Plugin {
    * "Zyx Stories (2)", and so on.
    */
   async createExample(parent: string): Promise<string | null> {
+    if (this.creatingExample) return null
+    this.creatingExample = true
+    // Stays until the example is open: on a phone that takes a few seconds (#199).
+    const progress = new Notice(`Creating the example project "${EXAMPLE_NAME}"…`, 0)
     const vaultName = this.app.vault.getName()
     const taken = (root: string): boolean =>
       this.app.vault.getAbstractFileByPath(root) !== null || this.app.vault.getAbstractFileByPath(linkPathFor(root, vaultName)) !== null
@@ -402,12 +429,15 @@ export default class ZyxPlotPlugin extends Plugin {
     try {
       await writeExample(root, new Date().toISOString().slice(0, 10))
       await this.links.ensure(root, false)
-      new Notice(`Created the example project "${rootLabel(root)}".`)
       await this.open(root)
+      new Notice(`Created the example project "${rootLabel(root)}".`)
       return root
     } catch (err) {
       this.fail('Could not create the example project', err)
       return null
+    } finally {
+      progress.hide()
+      this.creatingExample = false
     }
   }
 
@@ -437,11 +467,15 @@ export default class ZyxPlotPlugin extends Plugin {
     // And the calendar view settings (#60).
     const views = movedSwapValues(this.prefs.calendarViews, from, to)
     const viewsMoved = Object.keys(views).some((k) => !(k in this.prefs.calendarViews))
-    if (widthsMoved || datesMoved || viewsMoved || swaps.some((k, i) => k !== this.prefs.swappedBoards[i])) {
+    // And the calendars of the family trees' rulers (#183).
+    const rulers = movedSwapValues(this.prefs.treeRulers, from, to)
+    const rulersMoved = Object.keys(rulers).some((k) => !(k in this.prefs.treeRulers))
+    if (widthsMoved || datesMoved || viewsMoved || rulersMoved || swaps.some((k, i) => k !== this.prefs.swappedBoards[i])) {
       this.prefs.swappedBoards = swaps
       this.prefs.swappedHeaderWidths = widths
       this.prefs.cardDateCalendars = dates
       this.prefs.calendarViews = views
+      this.prefs.treeRulers = rulers
       void this.saveData(this.prefs)
     }
     const moved = (root: string): string | null => {
@@ -467,9 +501,8 @@ export default class ZyxPlotPlugin extends Plugin {
 
   /** Show a project view (reusing an open one for this project). */
   async openView(type: string, root: string, state: Record<string, unknown> = {}): Promise<WorkspaceLeaf> {
-    const existing = this.app.workspace
-      .getLeavesOfType(type)
-      .find((l) => normalize((l.view as unknown as { root?: string | null }).root ?? '') === normalize(root))
+    const existing = this.leafShowing(type, root)
+    await existing?.loadIfDeferred()
     // A new project from the welcome tab (#80) takes its place.
     const leaf = existing ?? (type === BOARD_VIEW ? this.welcomeLeaf() : null) ?? this.app.workspace.getLeaf('tab')
     await leaf.setViewState({ type, active: true, state: { root, ...state } })

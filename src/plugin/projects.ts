@@ -47,6 +47,12 @@ export class ProjectPickerModal extends FuzzySuggestModal<PickerItem> {
   }
 }
 
+/** Every folder of the vault, the root included. */
+const vaultFolders = (app: App): TFolder[] => app.vault.getAllLoadedFiles().filter((f): f is TFolder => f instanceof TFolder)
+
+/** Whether the vault has a folder besides its root: if not, there is nothing to choose between (#199). */
+export const hasFolders = (app: App): boolean => vaultFolders(app).some((f) => !f.isRoot())
+
 /** Pick a folder of the vault (including the root). */
 export class FolderPickerModal extends FuzzySuggestModal<TFolder> {
   constructor(
@@ -58,7 +64,7 @@ export class FolderPickerModal extends FuzzySuggestModal<TFolder> {
     this.setPlaceholder(placeholder)
   }
   getItems(): TFolder[] {
-    return this.app.vault.getAllLoadedFiles().filter((f): f is TFolder => f instanceof TFolder)
+    return vaultFolders(this.app)
   }
   getItemText(folder: TFolder): string {
     return folder.isRoot() ? '/' : folder.path

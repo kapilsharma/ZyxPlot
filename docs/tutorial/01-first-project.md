@@ -14,6 +14,8 @@
 
 A project is a folder for one story: its boards, its characters and all their notes.
 
+On a phone? Follow [On a phone](#on-a-phone) below instead: the phone has no ribbon.
+
 1. Click the Zyx Plot icon in the ribbon on the left (a **Z**, **Zyx Plot: open project**).
 
    In a vault with no Zyx Plot project yet, a **Zyx Plot** tab opens:
@@ -22,7 +24,7 @@ A project is a folder for one story: its boards, its characters and all their no
 
    Its **tutorial** link opens this tutorial in your browser.
 
-2. Press **Create project…**. A list of your vault's folders opens: choose where the project goes. For this tutorial, choose `/`, the top of your vault.
+2. Press **Create project…**. If your vault has folders, a list of them opens: choose where the project goes. For this tutorial, choose `/`, the top of your vault.
 3. Type the project's name, `Thettana`, and press **Enter**.
 
 You should see:
@@ -30,6 +32,22 @@ You should see:
 - the project open on its board, in a tab called **Thettana — board**.
 
 > **Already have a project?** Then the ribbon icon opens it, or asks which one. To make another, run **Zyx Plot: Create project…** from the command palette (**Ctrl+P**, or **Cmd+P** on a Mac), or right-click a folder in the file explorer and choose **New Zyx Plot project here…**.
+
+### On a phone
+
+1. Open any note, such as **Welcome** in a new vault. If it is long, scroll to its top.
+2. Put a finger in the middle of the note and pull down. A list of commands opens: the command palette.
+3. Type `create project` and tap **Zyx Plot: Create project…**.
+4. If your vault has folders, a list of them opens: choose where the project goes. For this tutorial, tap `/`, the top of your vault.
+5. Type the project's name, `Thettana`, tap **Next** on the keyboard, then **Create**.
+
+![On a phone: find the command, name the project, and its board opens](images/01-phone-create.png)
+
+The project opens on its board. To look around a finished plot first, choose **Zyx Plot: Create example project…** in step 3. It takes a few seconds; a message says when it is ready.
+
+> **Pulling down does nothing?** Tap in the note's text, then tap **⌘** in the bar above the keyboard (swipe the bar sideways if you don't see it).
+
+Later chapters say *right-click*: on a phone, long-press instead. [Chapter 8](08-export-phone-ai.md#on-a-phone-or-tablet) says how to open the project again, and what else is different on a phone.
 
 ## Find your way around
 

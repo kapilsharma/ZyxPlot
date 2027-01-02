@@ -22,6 +22,7 @@ export default defineConfig([
     'wdio.tutorial.conf.mts',
     'wdio.earliest.conf.mts',
     'wdio.demo.conf.mts',
+    'wdio.clips.conf.mts',
     'wdio.readme.conf.mts'
   ]),
   ...obsidianmd.configs.recommended,

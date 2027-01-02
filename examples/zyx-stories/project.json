@@ -11,7 +11,9 @@
     "main"
   ],
   "created": "2026-12-18",
-  "families": {},
+  "families": {
+    "Seer": "#C2413B"
+  },
   "cardStatuses": [
     {
       "id": "idea",
@@ -40,5 +42,9 @@
     }
   ],
   "manuscriptLevel": 1,
+  "views": [
+    "everyone",
+    "freeflowing"
+  ],
   "familiesFromNames": true
 }
