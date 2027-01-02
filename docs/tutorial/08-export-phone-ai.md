@@ -29,13 +29,42 @@ Obsidian's file explorer shows `.xlsx` and `.csv` files only when **Settings →
 
 ## On a phone or tablet
 
-Zyx Plot works on Obsidian for phones and tablets: plan at your desk, check your plot on the go. A few things work differently with touch:
+Zyx Plot works on Obsidian for phones and tablets: plan at your desk, check your plot on the go. Obsidian's phone design has no ribbon icons, so a few things are in other places.
 
-- **Commands** (the phone's **Ctrl+P**): open any note and pull down on it to get the command palette. Or tap in the note's text, tap **⌘** in the bar above the keyboard, and search for `zyx`.
-- **Open a project:** run the command **Zyx Plot: Open project**. In a vault with no project it opens a tab where you can create one or try the example.
-- **No ribbon?** Obsidian's newer phone design has no ribbon icons. If your phone shows a **☰** button at the bottom right, it has the older design: tap it for **Zyx Plot: open project** and **Open command palette**.
-- **One tap next time:** in Obsidian's **Settings → Interface → Navigation** you can add **Zyx Plot: Open project** to the buttons at the bottom of the screen.
-- **Another new project:** long-press a folder in the file explorer and choose **New Zyx Plot project here…**.
+### Run a command
+
+Every **Zyx Plot:** command in this tutorial is in the command palette (**Ctrl+P** on a computer). On a phone:
+
+1. Open any note and scroll to its top.
+2. Put a finger in the middle of the note and pull down.
+3. Type part of the command's name, such as `open project`, and tap the command.
+
+If pulling down does nothing, tap in the note's text, then tap **⌘** in the bar above the keyboard.
+
+### Create a project
+
+Run **Zyx Plot: Create project…**, or **Zyx Plot: Create example project…** for a finished one to explore. [Chapter 1](01-first-project.md#on-a-phone) shows each step. You can also long-press a folder in the file list and choose **New Zyx Plot project here…**.
+
+### Open a project
+
+1. Tap the sidebar button at the top left. Your vault's files open.
+2. Tap the project's link file: it has the project's name, with **ZYXP** beside it.
+
+Or run **Zyx Plot: Open project**, and choose the project if you have more than one.
+
+### Add a button for it
+
+To open your projects with one tap, add a button to the bar at the bottom of the screen:
+
+1. Tap the sidebar button at the top left, then the gear at the bottom.
+2. Tap **Interface**, then **Navigation**.
+3. Tap **Add a command…**, type `open project`, and tap **Zyx Plot: Open project**.
+4. Close the settings. The new button is a **?** in a circle.
+
+> **A ☰ button at the bottom right?** Your phone has Obsidian's older design. Tap **☰** for **Zyx Plot: open project** and **Open command palette**.
+
+### What touch does
+
 - **Long-press** a card, a row's name, a column header or a board tab for the menu a right-click opens on a desktop.
 - **Tap** an empty cell to make a card; tap a card to open its note.
 - **Instead of dragging:** a card's menu has **Move card…**, a row's has **Move up** and **Move down**, and a board tab's has **Move left** and **Move right**. In the calendar view, use **Date…** instead of dragging a bar.
