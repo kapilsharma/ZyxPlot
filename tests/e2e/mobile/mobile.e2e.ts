@@ -227,6 +227,21 @@ describe('On a phone', function () {
     expect((await noteTabs()).files).toEqual([])
   })
 
+  it('doesn’t drag a card or a row with a finger, only with a mouse (#196)', async function () {
+    const drags = await browser.execute(() => {
+      const started = (sel: string, pointerType: string): boolean => {
+        const node = document.querySelector<HTMLElement>(`.workspace-leaf.mod-active ${sel}[draggable="true"]`)!
+        node.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType }))
+        // False when something cancelled it: no drag, so nothing for Android to hand on.
+        const ok = node.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: new DataTransfer() }))
+        node.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType }))
+        return ok
+      }
+      return ['.board-card', '.row-head'].map((sel) => [started(sel, 'touch'), started(sel, 'mouse')])
+    })
+    expect(drags).toEqual([[false, true], [false, true]])
+  })
+
   it('opens the board’s menu with a long-press on its name (#197)', async function () {
     await longPress('.zyx-phone-board', 'Dracula')
     expect(await menuTitles()).toEqual(expect.arrayContaining(['Edit board…', 'Copy path']))

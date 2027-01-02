@@ -56,6 +56,7 @@ import { normalizeCalendarView, type CalendarViewPrefs } from '../settings'
 import { columnDateNotice, noteDateNotices, suggestColumn } from '../../core/boardDates'
 import { anyColumnDated, groupDates, unitDates, withColumnDates } from '../../core/columnDates'
 import { dependsOnBars, readDependsOn, resolveDependsOn, withDependsOn } from '../../core/dependsOn'
+import { dragByMouseOnly } from '../touchDrag'
 import { lower, words } from '../words'
 import { presetInUse } from './presets'
 import { showHelpMenu } from '../help'
@@ -679,6 +680,7 @@ export class BoardView extends ItemView {
         // and the % complete after it stays whole.
         el('span', { cls: 'board-tab-name', text: b.name })
       ])
+      dragByMouseOnly(tab)
       // How far along the board is (#63): a thin bar along the tab, and the number.
       if (b.progress !== undefined) {
         tab.addClass('has-progress')

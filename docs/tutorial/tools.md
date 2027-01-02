@@ -40,9 +40,9 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | --- | --- |
 | Make a card | Click an empty cell, type a title, **Enter** |
 | Open a card | Click it. What opens is set in **Settings → Note opened from a board**. The card stays selected while you edit its note: outlined, its row name and column header marked |
-| Move a card | Drag it, or right-click → **Move card…** |
+| Move a card | Drag it (with a mouse), or right-click → **Move card…** |
 | Span several columns | Drag the card's left or right edge (not on a phone), or right-click → **Columns…** |
-| Reorder rows | Drag a row's name, or right-click it → **Move up** / **Move down** |
+| Reorder rows | Drag a row's name (with a mouse), or right-click it → **Move up** / **Move down** |
 | Fold a group | Click the ▾ in front of a row group or column group |
 | Widen the names | Drag the right edge of the name column |
 | Read hover text | Rest the mouse on a card that shows ℹ️ |

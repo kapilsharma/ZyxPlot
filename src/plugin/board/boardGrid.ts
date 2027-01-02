@@ -1,6 +1,7 @@
 import { Menu, Notice, Platform } from 'obsidian'
 import type { Board, Card, Character, Note, Place } from '@shared/types'
 import { measureTextScale, textScaleOf, type TextScale } from '../textScale'
+import { dragByMouseOnly } from '../touchDrag'
 import { ROW_HEADER_W_DEFAULT, ROW_HEADER_W_MAX_FRACTION, ROW_HEADER_W_MIN, isCalendarRow } from '@shared/types'
 import type { BoardData, NewCardInput } from '@shared/ipc'
 import type { AppSettings } from '@shared/config'
@@ -1435,6 +1436,7 @@ export class BoardGrid {
         }
       }
     })
+    dragByMouseOnly(head)
     head.append(
       el('span', {
         cls: 'swatch',
@@ -1605,6 +1607,7 @@ export class BoardGrid {
       }
     })
     if (movable) {
+      dragByMouseOnly(node)
       node.addEventListener('dragstart', (e) => {
         hideCardHoverTip()
         e.dataTransfer?.setData('text/plain', card.id)
