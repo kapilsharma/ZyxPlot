@@ -8,10 +8,14 @@
   ],
   "boards": [
     "thettana",
-    "main"
+    "main",
+    "zoey-nyxx"
   ],
   "created": "2026-12-18",
-  "families": {},
+  "families": {
+    "Drask": "#3B6FD4",
+    "Seer": "#C2413B"
+  },
   "cardStatuses": [
     {
       "id": "idea",
@@ -40,5 +44,8 @@
     }
   ],
   "manuscriptLevel": 1,
+  "views": [
+    "everyone"
+  ],
   "familiesFromNames": true
 }
