@@ -4,8 +4,7 @@ import { join, resolve } from 'node:path'
 import { ACTIVE, clickCard, clickText, freshStart } from '../helpers'
 
 /**
- * The README screenshots (#153): images/01-board.png … 06-settings-2.png, but
- * not 04-family-tree.png (see below), taken
+ * The README screenshots (#153): images/01-board.png … 06-settings-2.png, taken
  * from the "Zyx Stories" example in the public vault (the Thettana board), in a
  * throwaway Obsidian of a fixed size.
  *
@@ -144,8 +143,13 @@ describe('README screenshots', function () {
     await shot('03-character')
   })
 
-  // 04-family-tree.png is not taken here: the example has no family relations
-  // yet (#153). Add a test for it once it has.
+  it('04: Aeri’s family tree', async function () {
+    await tab('Family')
+    await clickText(`${ACTIVE} .family-view .tabs .tab`, 'FreeFlowing')
+    await browser.$(`${ACTIVE} .family-view .node`).waitForExist()
+    await browser.execute(() => document.querySelector('.workspace-leaf.mod-active .family-view .viewport')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+    await shot('04-family-tree')
+  })
 
   it('05, 06: project settings, top and bottom', async function () {
     await tab('Settings')

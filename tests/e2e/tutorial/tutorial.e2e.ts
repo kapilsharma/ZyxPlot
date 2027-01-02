@@ -40,6 +40,15 @@ async function answer(text: string): Promise<void> {
   await browser.$('.modal-container').waitForExist({ reverse: true })
 }
 
+/** Name a new family tree and press Create. */
+async function answerTree(name: string): Promise<void> {
+  const input = browser.$('.modal-container input[type="text"]')
+  await input.waitForDisplayed()
+  await input.setValue(name)
+  await clickText('.modal-container button', 'Create')
+  await browser.$('.modal-container').waitForExist({ reverse: true })
+}
+
 /** Paste into the textarea of an "Add multiple" dialog and press Add. */
 async function paste(text: string): Promise<void> {
   const area = browser.$('.modal-container textarea')
@@ -241,24 +250,78 @@ describe('Tutorial', function () {
   })
 
   describe('5. People and family trees', function () {
-    it('a tree of everyone: Ootana and Reni, parents of Aeri and Kenera', async function () {
-      // The chapter adds Ootana and Reni with + Add, then sets the parents in the forms;
-      // the files say the same. No screenshot: 05-family-tree.png is kept by hand until
-      // the example has the whole family (#170).
-      await afterOwnWrite()
-      await browser.executeObsidian(async ({ app }) => {
-        for (const [id, name] of [['ootana', 'Ootana'], ['reni', 'Reni']])
-          await app.vault.create(`Zyx Stories/characters/${id}.md`, `---\nid: ${id}\ntype: character\nname: ${name}\nfamily: Seer\n---\n`)
-      })
-      for (const who of ['aeri', 'kenera']) await frontmatter(`Zyx Stories/characters/${who}.md`, { family: 'Seer', father: 'ootana', mother: 'reni' })
+    /** The names on the open family tree. */
+    const onTree = (): Promise<string[]> =>
+      browser.execute(() => [...document.querySelectorAll<HTMLElement>('.workspace-leaf.mod-active .tree-body .node .name')].map((e) => e.textContent ?? '').sort())
+    // With a family set, a tree shows the full name.
+    const FAMILY = ['Aeri', 'Kenera', 'Marvaana', 'Ootana', 'Reni', 'Sumi', 'Tini'].map((n) => `${n} Seer`)
+
+    /** Press a tree's tab and wait for the people in view (those off screen are not drawn). */
+    const showTree = async (name: string, people: string[]): Promise<void> => {
+      await clickText(`${ACTIVE} .family-view .tabs .tab`, name)
+      await browser.waitUntil(
+        () =>
+          browser.execute((n) => document.querySelector('.workspace-leaf.mod-active .family-view .tabs .tab[aria-selected="true"]')?.textContent === n, name),
+        { timeoutMsg: `the tree ${name} is not selected` }
+      )
+      await browser.waitUntil(
+        async () => {
+          const shown = await onTree()
+          return people.every((p) => shown.includes(p))
+        },
+        { timeoutMsg: `${name} does not show ${people.join(', ')}` }
+      )
+      await browser.pause(500)
+    }
+
+    /** Fit the tree to the window, as a double-click on empty space does. */
+    const fitTree = async (): Promise<void> => {
+      await browser.execute(() => document.querySelector('.workspace-leaf.mod-active .family-view .viewport')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+      await browser.pause(500)
+    }
+
+    it('Aeri and Kenera share their parents, Ootana and Reni; Ootana has his own', async function () {
+      const people = await browser.executeObsidian(({ plugins }) =>
+        Object.fromEntries(plugins.zyxPlot.store!.snapshot!.characters.map((c) => [c.id, { family: c.family, father: c.father, mother: c.mother, spouse: c.spouse }]))
+      )
+      for (const who of ['aeri', 'kenera', 'tini']) expect(people[who]).toMatchObject({ family: 'Seer', father: 'ootana', mother: 'reni' })
+      expect(people.ootana).toMatchObject({ father: 'marvaana', mother: 'sumi', spouse: ['reni'] })
+      // "Olwen Drask is one dragon's name": no family.
+      expect(people['olwen-drask'].family).toBeFalsy()
+    })
+
+    it('the FreeFlowing tree: three generations', async function () {
       await clickText(`${ACTIVE} nav.tabs .tab`, 'Family')
-      await clickText(`${ACTIVE} button`, 'Create the first tree')
-      await clickText('.modal-container button', 'Create')
-      await browser.$('.modal-container').waitForExist({ reverse: true })
       await browser.$(`${ACTIVE} .tree-toolbar`).waitForExist()
-      await browser.waitUntil(() => browser.execute(() => document.querySelector<HTMLElement>('.workspace-leaf.mod-active .tree-body')?.textContent?.includes('Ootana') ?? false), {
-        timeoutMsg: 'Ootana is not on the tree'
+      await showTree('FreeFlowing', FAMILY)
+      expect(await onTree()).toEqual(FAMILY)
+      await fitTree()
+      await shot('05-family-tree')
+    })
+
+    it('the Everyone tree: a timeline, its rulers in VC and AD/BC', async function () {
+      await showTree('Everyone', ['Aeri Seer', 'Kenera Seer'])
+      const rulers = await browser.execute(() => [...document.querySelectorAll<HTMLSelectElement>('.workspace-leaf.mod-active select.year-ruler-calendar')].map((s) => s.selectedOptions[0].text))
+      expect(rulers).toEqual(['VC', 'AD/BC'])
+      // Years per row: 100, then fit: everyone is in view.
+      await browser.execute(() => {
+        const field = [...document.querySelectorAll('.workspace-leaf.mod-active .tree-toolbar label')].find((l) => l.textContent?.startsWith('Years per row'))!.querySelector('select')!
+        field.value = '100'
+        field.dispatchEvent(new Event('change', { bubbles: true }))
       })
+      await browser.waitUntil(
+        () => browser.executeObsidian(({ plugins }) => plugins.zyxPlot.store!.snapshot!.views.find((v) => v.id === 'everyone')?.yearsPerRow === 100),
+        { timeoutMsg: 'Years per row was not saved' }
+      )
+      await fitTree()
+      expect(await onTree()).toHaveLength(11)
+      await shot('05b-timeline-tree')
+    })
+
+    it('+ makes a tree of everyone', async function () {
+      await clickText(`${ACTIVE} .family-view .tabs .tab`, '+')
+      await answerTree('My tree')
+      await browser.waitUntil(async () => (await onTree()).includes('Senkor') && (await onTree()).includes('Ootana Seer'), { timeoutMsg: 'the new tree does not show everyone' })
     })
   })
 

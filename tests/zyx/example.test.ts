@@ -81,14 +81,14 @@ describe('the bundled example (#80)', () => {
     // so it was set by hand in examples/zyx-stories/. A sync from a 2.3.0 vault loses it: this catches that.
     const project = JSON.parse(EXAMPLE_FILES['project.json'])
     expect(project.familiesFromNames).toBe(true)
-    expect(project.families).toEqual({})
+    expect(Object.keys(project.families)).toEqual(['Seer'])
     const root = await written()
     const store = new ProjectStore(root, false)
     await store.open()
     const olwen = store.snapshot!.characters.find((c) => c.name === 'Olwen Drask')
     expect(olwen).toBeDefined()
     expect(olwen!.family).toBeUndefined()
-    expect(familiesIn(store.snapshot!.characters)).toEqual([])
+    expect(familiesIn(store.snapshot!.characters)).toEqual(['Seer'])
     store.dispose()
     // Opening wrote nothing of #108 into the characters.
     expect(readFileSync(join(root, 'characters', 'olwen-drask.md'), 'utf8')).not.toMatch(/^family:/m)

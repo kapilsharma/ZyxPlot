@@ -8,12 +8,10 @@
   ],
   "boards": [
     "thettana",
-    "main",
-    "zoey-nyxx"
+    "main"
   ],
   "created": "2026-12-18",
   "families": {
-    "Drask": "#3B6FD4",
     "Seer": "#C2413B"
   },
   "cardStatuses": [
@@ -45,7 +43,8 @@
   ],
   "manuscriptLevel": 1,
   "views": [
-    "everyone"
+    "everyone",
+    "freeflowing"
   ],
   "familiesFromNames": true
 }

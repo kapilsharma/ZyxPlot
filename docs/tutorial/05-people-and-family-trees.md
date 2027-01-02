@@ -37,25 +37,30 @@ In a person's form, **Family** lists the project's families. Choose one, or **Ad
 
 The family tree is drawn from each person's **Father**, **Mother**, **Spouse** and **Children**, in their form.
 
-In the stories, Kenera is Aeri's hatch brother: they hatched together, children of **Ootana** and **Reni**. The example doesn't have their parents yet, so add them:
+In the stories, Kenera is Aeri's hatch brother: they hatched together, children of **Ootana** and **Reni**. The example has the whole family filled in:
 
-1. Press **+ Add** and type the name `Ootana`. Under **Family tree**, set **Family** to **Add new…** and type `Seer`. Press **Create**.
-2. Press **+ Add** again: name `Reni`, **Family** **Seer** (now in the list), **Create**.
-3. Click **Aeri**. Under **Family tree**, set **Family** to **Seer**, **Father** to **Ootana** and **Mother** to **Reni**. Press **Save**.
-4. Do the same for **Kenera**.
+1. Click **Aeri** and look under **Family tree**: **Family** is **Seer**, **Father** is **Ootana** and **Mother** is **Reni**.
+2. Click **Kenera**. He has the same father and mother, so Zyx Plot knows they are brother and sister. **Tini**, their older sister, has the same parents too.
+3. Click **Ootana**. His **Spouse** is **Reni**, and his own parents are **Marvaana** and **Sumi**.
 
-**+ Add** puts a person in the project only, not on a board: Ootana and Reni don't get rows. Aeri and Kenera now share their parents, so Zyx Plot knows they are brother and sister.
+To add a family of your own, press **+ Add**, type a name, and pick the **Father**, **Mother** or **Spouse** in the form. This puts the person in the project only, not on a board: Ootana, Reni, Marvaana, Sumi and Tini have no rows on the example's boards.
 
 **Born** and **Died** take a date (`1984-06-12`), a year (`85000 BC`), or a year in the project's own calendar (`8327 VC`, chapter 6). The form shows what you typed in every calendar.
 
 ## A family tree
 
-1. Press the **Family** tab. The project has no tree yet: press **Create the first tree**.
-2. The window **New family tree** suggests the name `Everyone`. Leave **Layout** on **Free-flowing**, and press **Create**.
+Press the **Family** tab. The example has two trees, each on its own tab: **Everyone** and **FreeFlowing**. Press **FreeFlowing**:
 
-You should see everyone in the project. Ootana and Reni are joined as a couple, with a line down to Aeri and Kenera side by side as siblings. With more parents, partners and children filled in, a tree grows like this one:
+![Aeri's family tree: Marvaana and Sumi at the top, then Ootana and Reni, then Tini, Aeri and Kenera](images/05-family-tree.png)
 
-![A larger family tree: parents, partners and children](images/05-family-tree.png)
+Marvaana and Sumi are joined as a couple, with a line down to their son Ootana. He and Reni have a line down to Tini, Aeri and Kenera. Someone with a **Family** shows it after their name here: **Aeri Seer**.
+
+To make a tree of your own:
+
+1. Press **+** next to the trees' tabs. In a project with no tree yet, press **Create the first tree** instead.
+2. In **New family tree**, type a name, such as `My tree`. Leave **Layout** on **Free-flowing**, and press **Create**.
+
+The new tree shows everyone in the project.
 
 On the tree:
 
@@ -64,11 +69,17 @@ On the tree:
 - **Ctrl** + scroll (**Cmd** on a Mac) zooms; **double-click** an empty spot fits the tree to the window.
 - **+ Add person** puts someone on the tree. Click a person, then **Remove from this tree** takes them off this tree only.
 - **Tree settings**: who the tree is **Centred on**, and how many generations up and down it follows. A tree of one side of a family, say.
-- **+** next to the tree's tab makes another tree. Trees belong to the project, so every board shows the same ones.
+- Trees belong to the project, so every board shows the same ones.
 
 Under each name, the tree shows the birth year in the project's own calendar when it is a whole year there: Aeri, born `8325 VC`, shows **b. 8325 VC**. Any other year shows in Gregorian (`85,000 BC`, `1984`).
 
-**Convert to timeline** draws the tree with birth years down the side. It can't be undone, so try it on a copy: right-click the tree's tab → **Duplicate…**. On a timeline:
+### A timeline tree
+
+Press the **Everyone** tab. This tree is a **timeline**: birth years run down the side. To see everyone at once, set **Years per row** to **100**, then double-click an empty spot. Zoom in to read the names:
+
+![The Everyone tree on a timeline, with a ruler of years on each side](images/05b-timeline-tree.png)
+
+To make one, choose **Timeline** as the **Layout** of a new tree, or press **Convert to timeline** on a free-flowing one. Converting can't be undone, so try it on a copy: right-click the tree's tab → **Duplicate…**. On a timeline:
 
 - Everyone is placed by their birth year, BC and calendar years included. There is a ruler of years on each side.
 - **Each ruler counts in its own calendar.** The list at the top of a ruler picks it: **AD/BC**, or one of the project's calendars by its short name, such as **VC**. At first the left ruler shows the project's first calendar, and the right one its second, or AD/BC if it has only one. Zyx Plot remembers the choice for each tree on this device.
