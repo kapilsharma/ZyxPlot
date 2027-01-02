@@ -1,0 +1,6 @@
+# Text files have LF line endings on every computer, whatever core.autocrlf says (#187).
+# The example's notes go into main.js as they are on disk, and a test checks them.
+* text=auto eol=lf
+
+*.png binary
+*.webp binary
