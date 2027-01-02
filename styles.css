@@ -576,6 +576,8 @@
   bottom: 0;
   width: 7px;
   cursor: ew-resize;
+  /* #204: on a tablet, a finger on the edge resizes the card instead of scrolling. Phones have no edges to drag. */
+  touch-action: none;
 }
 .zyx-plot .resize-handle.left {
   left: -1px;

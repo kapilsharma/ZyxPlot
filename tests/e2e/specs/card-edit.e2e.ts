@@ -107,6 +107,30 @@ describe('Editing cards', function () {
     expect(after).toMatchObject({ rowId: before.rowId, colStart: 'ch01-the-borgo-pass', colEnd: 'ch03-the-castle-closes' })
   })
 
+  it('does not stretch a card when a touch on its edge turns into a scroll (#204)', async function () {
+    const before = await storedCard('Leaves the West behind')
+    /** Press the edge and move, then end as `how` says; then tap somewhere else. */
+    const press = (how: 'pointercancel' | 'nothing'): Promise<boolean> =>
+      browser.execute((end) => {
+        const leaf = document.querySelector('.workspace-leaf.mod-active')!
+        const card = [...leaf.querySelectorAll<HTMLElement>('.board-card')].find((c) => c.innerText.includes('Leaves the West behind'))!
+        const r = card.querySelector<HTMLElement>('.resize-handle.right')!.getBoundingClientRect()
+        const at = (x: number, id: number): PointerEventInit => ({ bubbles: true, pointerType: 'touch', pointerId: id, clientX: x, clientY: r.top + 5 })
+        card.querySelector('.resize-handle.right')!.dispatchEvent(new PointerEvent('pointerdown', at(r.left + 3, 7)))
+        window.dispatchEvent(new PointerEvent('pointermove', at(r.left - 300, 7)))
+        if (end === 'pointercancel') window.dispatchEvent(new PointerEvent('pointercancel', at(r.left - 300, 7)))
+        document.body.dispatchEvent(new PointerEvent('pointerdown', at(5, 8)))
+        window.dispatchEvent(new PointerEvent('pointermove', at(5, 8)))
+        document.body.dispatchEvent(new PointerEvent('pointerup', at(5, 8)))
+        return true
+      }, how)
+    for (const how of ['pointercancel', 'nothing'] as const) {
+      await press(how)
+      await browser.pause(400)
+      expect(await storedCard('Leaves the West behind')).toEqual(before)
+    }
+  })
+
   it('logs no errors', async function () {
     expect(await zyxErrors()).toEqual([])
   })

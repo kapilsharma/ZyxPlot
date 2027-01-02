@@ -29,7 +29,7 @@ import { defaultStructureOf, structureChoices, withStructureChosen, withStructur
 import { api } from '../../storyline/preload'
 import type ZyxPlotPlugin from '../main'
 import type { ProjectStore } from '../store'
-import { askBoard, askCardPlace, askDependsOn, askHoverText, askPosition, askText, chooseAction, confirmAction } from '../ui/prompt'
+import { askBoard, askCardPlace, askCardSpan, askDependsOn, askHoverText, askPosition, askText, chooseAction, confirmAction } from '../ui/prompt'
 import { movedBoard } from './moves'
 import { el } from '../ui/dom'
 import { BoardGrid, type BoardPlace, type GridHost, type GridTarget } from './boardGrid'
@@ -1211,6 +1211,11 @@ export class BoardView extends ItemView {
           rowWord: project ? rowLabel(project) : 'Row',
           colWord: levels[levels.length - 1] ?? 'Column'
         })
+      },
+      chooseCardSpan: (opts) => {
+        const project = this.store?.snapshot?.project
+        const levels = project ? timelineLevelLabels(project) : ['Column']
+        return askCardSpan(this.app, { ...opts, colWord: levels[levels.length - 1] ?? 'Column' })
       },
       copyLink: (boardId, target, how) => this.store && void this.plugin.links.copyLink(this.store.root, boardId, target, how),
       // `assets/<file>` is the project's assets folder since schema 5 (#87).

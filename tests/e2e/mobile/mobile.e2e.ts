@@ -263,16 +263,34 @@ describe('On a phone', function () {
     await browser.keys('Escape')
   })
 
-  it('gives the card edge a wider grip on a touch screen (#48)', async function () {
+  // #204: a swipe that starts on a card's edge must scroll, never stretch the card.
+  it('has no card edges to drag on a phone, and sets the span with Columns…', async function () {
     // On the board's tab, shown: on mobile a tab that isn't shown has no size.
     await browser.executeObsidian(({ app }) => app.workspace.setActiveLeaf(app.workspace.getLeavesOfType('zyx-plot-board')[0], { focus: true }))
     await browser.pause(300)
-    const grip = await browser.execute(() => {
-      const handle = document.querySelector<HTMLElement>('.workspace-leaf .zyx-plot.boards-view .board-card .resize-handle')
-      return { coarse: matchMedia('(pointer: coarse)').matches, width: handle ? Math.round(handle.getBoundingClientRect().width) : null }
+    expect(await browser.execute(() => document.querySelectorAll('.zyx-plot.boards-view .board-card .resize-handle').length)).toBe(0)
+    await longPress('.board-card', 'Leaves the West behind')
+    await browser.$('.menu').waitForExist()
+    await browser.execute(() =>
+      [...document.querySelectorAll<HTMLElement>('.menu .menu-item')].find((e) => e.querySelector('.menu-item-title')?.textContent?.trim() === 'Columns…')!.click()
+    )
+    await browser.$('.modal-container select.zyx-span-last').waitForExist()
+    await browser.execute(() => {
+      const sel = document.querySelector<HTMLSelectElement>('.modal-container select.zyx-span-last')!
+      sel.selectedIndex += 1
+      sel.dispatchEvent(new Event('change'))
     })
-    if (grip.coarse) expect(grip.width).toBe(18)
-    else expect(grip.width).toBe(7)
+    await browser.execute(() => [...document.querySelectorAll<HTMLButtonElement>('.modal-container button')].find((b) => b.textContent === 'Save')!.click())
+    await browser.waitUntil(
+      () =>
+        browser.executeObsidian(({ plugins }) => {
+          const data = plugins.zyxPlot.store!.board(null)!
+          const note = data.notes.find((n) => n.title === 'Leaves the West behind')!
+          const card = data.board.cards.find((c) => c.noteUid === note.uid)!
+          return card.colEnd !== card.colStart
+        }),
+      { timeoutMsg: 'the card did not span two columns' }
+    )
   })
 
   it('stacks the Characters tab on a phone, with nothing off the side (#48)', async function () {

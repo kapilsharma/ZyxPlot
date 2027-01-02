@@ -84,6 +84,7 @@ function gridHost(store: ProjectStore, opened: string[]): GridHost {
     editDependsOn: (boardId, noteId) => opened.push(`depends:${boardId}/${noteId}`),
     editColumnDate: (boardId, kind, id) => opened.push(`column-date:${boardId}/${kind}/${id}`),
     // Moves to the last row, starting at the last column (#48).
+    chooseCardSpan: async (opts) => ({ first: opts.first, last: opts.last }),
     chooseCardPlace: async (opts) => ({ row: opts.rows[opts.rows.length - 1].id, col: opts.cols[opts.cols.length - 1].id }),
     swappedHeadWidth: () => undefined,
     saveSwappedHeadWidth: (_b, w) => opened.push(`head-width:${w}`),
@@ -306,6 +307,7 @@ describe.skipIf(!hasStoryLine)('views render a StoryLine project (jsdom smoke te
       noteOf().date ? 'Date…' : 'Set date…',
       'Choose image…',
       'Move card…',
+      'Columns…',
       hoverItem,
       'Delete card'
     ])

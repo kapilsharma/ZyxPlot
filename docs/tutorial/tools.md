@@ -41,7 +41,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | Make a card | Click an empty cell, type a title, **Enter** |
 | Open a card | Click it. What opens is set in **Settings → Note opened from a board**. The card stays selected while you edit its note: outlined, its row name and column header marked |
 | Move a card | Drag it, or right-click → **Move card…** |
-| Span several columns | Drag the card's left or right edge |
+| Span several columns | Drag the card's left or right edge (not on a phone), or right-click → **Columns…** |
 | Reorder rows | Drag a row's name, or right-click it → **Move up** / **Move down** |
 | Fold a group | Click the ▾ in front of a row group or column group |
 | Widen the names | Drag the right edge of the name column |
@@ -65,6 +65,7 @@ Every button, menu, command and key of Zyx Plot. The tutorial chapters show them
 | Position… | Calendar rows only: how far into its first and last column a bar starts and ends |
 | Depends on… | Calendar rows only: the bars this one is plotted on |
 | Move card… | Pick its row and column, without dragging |
+| Columns… | Pick the first and last column it covers, without dragging |
 | Add hover text… / Edit hover text… | A short reminder shown when the mouse rests on the card. **Ctrl+Enter** saves |
 | Delete card | Remove the card, or the card and its note |
 

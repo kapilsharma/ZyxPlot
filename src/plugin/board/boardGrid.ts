@@ -37,7 +37,7 @@ import { el, rafThrottle } from '../ui/dom'
 import { hideCardHoverTip, showCardHoverTip } from '../ui/hoverTip'
 import type { BoardUi } from './boardUi'
 import { offsets, slotSizes, swapStyle } from './swap'
-import { movedCard, movedRow } from './moves'
+import { movedCard, movedRow, spannedCard } from './moves'
 import { removeBlocked } from '../membership'
 import { CARD_COLOR_NAMES, normalizeCardColor, parseCardColor, solidColors, textOn } from '../cardColor'
 import { colorTitle } from '../ui/colorSwatch'
@@ -181,6 +181,8 @@ export interface GridHost {
    * Null when cancelled.
    */
   chooseCardPlace(opts: { rows: { id: string; label: string }[]; cols: { id: string; label: string }[]; row: string; col: string }): Promise<{ row: string; col: string } | null>
+  /** Ask for a card's first and last column (#204); null on Cancel. */
+  chooseCardSpan(opts: { cols: { id: string; label: string }[]; first: string; last: string }): Promise<{ first: string; last: string } | null>
   /** Copy a link to a card, column, column group or character (#37). */
   copyLink(boardId: string, target: LinkTarget, how: CopyHow): void
   /** A URL for a board asset (`assets/<file>`). */
@@ -1600,7 +1602,9 @@ export class BoardGrid {
       node.addEventListener('pointerdown', hideCardHoverTip)
     }
 
-    if (movable) node.append(el('span', { cls: 'resize-handle left', on: { pointerdown: (e) => this.beginResize(e, card, 'start') } }))
+    // #204: on a phone a swipe that starts on a card's edge scrolls; its menu's Columns… sets the span.
+    const resizable = movable && !Platform.isPhone
+    if (resizable) node.append(el('span', { cls: 'resize-handle left', on: { pointerdown: (e) => this.beginResize(e, card, 'start') } }))
     if (pictured) {
       const body = el('div', { cls: `card-image-body title-${imageTitle}` })
       body.append(el('img', { cls: 'card-image', attr: { src: image, alt: '', loading: 'lazy', draggable: 'false' } }))
@@ -1631,7 +1635,7 @@ export class BoardGrid {
         })
       )
     }
-    if (movable) node.append(el('span', { cls: 'resize-handle right', on: { pointerdown: (e) => this.beginResize(e, card, 'end') } }))
+    if (resizable) node.append(el('span', { cls: 'resize-handle right', on: { pointerdown: (e) => this.beginResize(e, card, 'end') } }))
     return node
   }
 
@@ -1849,8 +1853,10 @@ export class BoardGrid {
   }
 
   private beginResize(e: PointerEvent, card: Card, edge: 'start' | 'end'): void {
+    if (e.button !== 0) return
     e.preventDefault()
     e.stopPropagation()
+    const pointer = e.pointerId
     const grid = this.scrollEl
     const layout = this.layout!
     const unitIdBySlot = layout.cols.slots.map((s) => (s.kind === 'col' ? s.unit.id : null))
@@ -1886,10 +1892,27 @@ export class BoardGrid {
       }
       this.render()
     })
-    const onUp = (): void => {
+    const onMove = (ev: PointerEvent): void => {
+      if (ev.pointerId === pointer) move.run(ev)
+    }
+    const stop = (): void => {
       move.flush()
-      window.removeEventListener('pointermove', move.run)
+      window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('pointerdown', onCancel, true)
+    }
+    // #204: a touch that turns into a scroll saves nothing. Its pointercancel can
+    // go missing, as the redraw takes away the edge it began on, so a new press
+    // ends the resize too: it must not be what saves it.
+    const onCancel = (): void => {
+      stop()
+      this.preview = null
+      this.render()
+    }
+    const onUp = (ev: PointerEvent): void => {
+      if (ev.pointerId !== pointer) return
+      stop()
       const p = this.preview
       this.preview = null
       if (p && p.cardId === card.id && inside) {
@@ -1905,8 +1928,10 @@ export class BoardGrid {
         this.render()
       }
     }
-    window.addEventListener('pointermove', move.run)
+    window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('pointerdown', onCancel, true)
   }
 
   /**
@@ -2260,6 +2285,8 @@ export class BoardGrid {
         // Move it without dragging (#48): drag doesn't work with touch on mobile.
         if (!isManuscriptCard(card)) {
           menu.addItem((i) => i.setTitle('Move card…').setIcon('move').onClick(() => void this.moveCardByMenu(card)))
+          // #204: span columns without dragging an edge.
+          menu.addItem((i) => i.setTitle('Columns…').setIcon('columns-2').onClick(() => void this.spanCardByMenu(card)))
         }
         // Hover text (#13): Zyx Plot has no note form, so set it from here.
         menu.addItem((i) =>
@@ -2299,10 +2326,9 @@ export class BoardGrid {
     addLinkItems(menu, (how) => this.host.copyLink(this.board.id, target, how))
   }
 
-  /** Move a card to a row and column picked from lists (#48). */
-  private async moveCardByMenu(card: Card): Promise<void> {
+  /** Every column in board order, for a list to pick from: each with its groups before its name. */
+  private columnChoices(): { id: string; label: string }[] {
     const data = this.data!
-    const order = orderedColumnIds(data.timeline, data.colGroups)
     const unitOf = new Map(data.timeline.map((u) => [u.id, u]))
     const groupOf = new Map(data.colGroups.map((g) => [g.id, g]))
     // A column's label with its groups before it: "Part One › 3 — The Castle Closes".
@@ -2312,10 +2338,27 @@ export class BoardGrid {
       for (let g = unit.parent ? groupOf.get(unit.parent) : undefined; g; g = g.parent ? groupOf.get(g.parent) : undefined) labels.unshift(g.label)
       return labels.join(' › ')
     }
+    return orderedColumnIds(data.timeline, data.colGroups).map((id) => ({ id, label: path(id) }))
+  }
+
+  /** Set a card's first and last column from lists (#204), without dragging its edges. */
+  private async spanCardByMenu(card: Card): Promise<void> {
+    const cols = this.columnChoices()
+    const span = await this.host.chooseCardSpan({ cols, first: card.colStart, last: card.colEnd })
+    if (!span) return
+    const next = spannedCard(card, span.first, span.last, cols.map((c) => c.id))
+    if (next.colStart === card.colStart && next.colEnd === card.colEnd) return
+    this.host.updateCard(this.board.id, next)
+  }
+
+  /** Move a card to a row and column picked from lists (#48). */
+  private async moveCardByMenu(card: Card): Promise<void> {
+    const data = this.data!
+    const cols = this.columnChoices()
     const rows = boardMembers(data.board, data.characters).map((c) => ({ id: c.id, label: c.name }))
-    const place = await this.host.chooseCardPlace({ rows, cols: order.map((id) => ({ id, label: path(id) })), row: card.rowId, col: card.colStart })
+    const place = await this.host.chooseCardPlace({ rows, cols, row: card.rowId, col: card.colStart })
     if (!place || (place.row === card.rowId && place.col === card.colStart)) return
-    this.host.updateCard(this.board.id, movedCard(card, place.row, place.col, order))
+    this.host.updateCard(this.board.id, movedCard(card, place.row, place.col, cols.map((c) => c.id)))
   }
 
   private openColGroupMenu(e: MouseEvent, groupId: string): void {
