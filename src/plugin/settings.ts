@@ -34,6 +34,8 @@ export type ZyxSettings = AppSettings & {
    * by name. Kept here, like swap, so the project's files don't change.
    */
   characterSort: Record<string, CharacterSort>
+  /** #185: whether the Characters tab shows its search, filters and sorting. Hidden until the author opens them. */
+  characterFilters: boolean
   /**
    * #160: project folders the author locked against accidental changes, on
    * this device. Kept here, like swap, so the project's files don't change.
@@ -180,7 +182,7 @@ export const NOTE_VIEW_DESC =
 
 export function loadSettings(raw: unknown): ZyxSettings {
   const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<ZyxSettings>
-  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, boardTabs: 'scroll', characterSort: {}, lockedProjects: [], progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], swappedHeaderWidths: {}, cardDateCalendars: {}, calendarViews: {}, ...data }
+  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, boardTabs: 'scroll', characterSort: {}, characterFilters: false, lockedProjects: [], progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], swappedHeaderWidths: {}, cardDateCalendars: {}, calendarViews: {}, ...data }
   s.progressBarHeight = clampProgressBarHeight(s.progressBarHeight)
   s.cardImageMaxHeight = clampCardImageHeight(s.cardImageMaxHeight)
   s.cardImageTitle = normalizeCardImageTitle(s.cardImageTitle)
@@ -191,6 +193,7 @@ export function loadSettings(raw: unknown): ZyxSettings {
   s.noteViewTabDefault = true
   if (typeof s.escapeClosesSideNote !== 'boolean') s.escapeClosesSideNote = true
   s.boardTabs = asBoardTabs(s.boardTabs)
+  s.characterFilters = s.characterFilters === true
   const sorts = s.characterSort && typeof s.characterSort === 'object' ? s.characterSort : {}
   s.characterSort = Object.fromEntries(
     Object.entries(sorts).map(([k, v]): [string, CharacterSort] => {

@@ -1832,6 +1832,15 @@
   margin: 0;
   font-size: 16px;
 }
+/* #185: the button that shows or hides the search, filters and sorting. */
+.zyx-plot .entity-list-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.zyx-plot .entity-filter-toggle.is-active {
+  color: var(--interactive-accent);
+}
 .zyx-plot .entity-list-actions {
   display: flex;
   gap: 4.8px;

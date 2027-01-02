@@ -56,6 +56,35 @@ describe('Sorting the Characters list', function () {
     expect(await saved()).toBeNull()
   })
 
+  // #185: search, filters and sorting stay out of the way until asked for.
+  describe('the Show filters button', function () {
+    const toggle = '.workspace-leaf.mod-active .entity-filter-toggle'
+    const filters = '.workspace-leaf.mod-active .entity-filters'
+    const label = (): Promise<string | null> => browser.$(toggle).getAttribute('aria-label')
+
+    it('hides them by default', async function () {
+      expect(await browser.$(filters).isDisplayed()).toBe(false)
+      expect(await label()).toBe('Show filters')
+    })
+
+    it('shows them, and remembers it', async function () {
+      await browser.$(toggle).click()
+      await browser.$(filters).waitForDisplayed()
+      expect(await label()).toBe('Hide filters')
+      expect(await browser.executeObsidian(({ plugins }) => (plugins.zyxPlot.prefs as unknown as { characterFilters: boolean }).characterFilters)).toBe(true)
+    })
+
+    it('says so when a filter stays on while they are hidden', async function () {
+      await browser.$('.workspace-leaf.mod-active .entity-filters .search').setValue('Dracula')
+      await browser.waitUntil(async () => (await list()).length === 1, { timeoutMsg: 'the search did not filter the list' })
+      await browser.$(toggle).click()
+      await browser.$(filters).waitForDisplayed({ reverse: true })
+      expect(await list()).toEqual(['Count Dracula'])
+      expect(await label()).toBe('Show filters (some characters are hidden)')
+      expect(await browser.$(toggle).getAttribute('class')).toContain('is-active')
+    })
+  })
+
   it('logs no Zyx Plot errors', async function () {
     expect(await zyxErrors()).toEqual([])
   })

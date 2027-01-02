@@ -288,6 +288,15 @@ describe('On a phone', function () {
     if (SHOTS) await browser.saveScreenshot(`${SHOTS}/mobile-characters.png`)
   })
 
+  it('shows several characters at once, the filters folded away (#185, #198)', async function () {
+    const seen = await browser.execute(() => {
+      const list = document.querySelector<HTMLElement>('.workspace-leaf.mod-active .entity-list')!
+      const bottom = list.getBoundingClientRect().bottom
+      return [...list.querySelectorAll<HTMLElement>('.entity-row')].filter((r) => r.getBoundingClientRect().bottom <= bottom).length
+    })
+    expect(seen).toBeGreaterThanOrEqual(4)
+  })
+
   it('fits Project settings on a phone (#48)', async function () {
     await command('project-settings')
     await browser.$('.modal-container .modal').waitForExist()
