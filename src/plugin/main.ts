@@ -451,11 +451,15 @@ export default class ZyxPlotPlugin extends Plugin {
     // And the calendar view settings (#60).
     const views = movedSwapValues(this.prefs.calendarViews, from, to)
     const viewsMoved = Object.keys(views).some((k) => !(k in this.prefs.calendarViews))
-    if (widthsMoved || datesMoved || viewsMoved || swaps.some((k, i) => k !== this.prefs.swappedBoards[i])) {
+    // And the calendars of the family trees' rulers (#183).
+    const rulers = movedSwapValues(this.prefs.treeRulers, from, to)
+    const rulersMoved = Object.keys(rulers).some((k) => !(k in this.prefs.treeRulers))
+    if (widthsMoved || datesMoved || viewsMoved || rulersMoved || swaps.some((k, i) => k !== this.prefs.swappedBoards[i])) {
       this.prefs.swappedBoards = swaps
       this.prefs.swappedHeaderWidths = widths
       this.prefs.cardDateCalendars = dates
       this.prefs.calendarViews = views
+      this.prefs.treeRulers = rulers
       void this.saveData(this.prefs)
     }
     const moved = (root: string): string | null => {

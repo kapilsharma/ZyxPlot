@@ -6,7 +6,7 @@
  * first of the project's calendars where it is a **whole year** (`210400 BC` is
  * exactly `8313 VC`), and in Gregorian otherwise. A Gregorian year typed by hand
  * is a whole year of a 20-year calendar only once in 20, and even then the date
- * shown is right.
+ * shown is right. On a timeline tree the left ruler's calendar is used instead (#183).
  *
  * A timeline tree places people by their real year, BC and calendar years
  * included. Long empty stretches between them are folded, as in the calendar
@@ -15,7 +15,7 @@
  * work on it unchanged.
  */
 import { formatGregorian, formatInCalendar, toCalendar, type Calendar } from './calendars'
-import { formatPoint, lifeOf, readStoredYear } from './dates'
+import { GREGORIAN, formatPoint, lifeOf, readStoredYear } from './dates'
 import type { Piece, TimeScale } from './timeScale'
 
 /** The calendar a year is shown in: the first where it is a whole year, or null for Gregorian. */
@@ -33,23 +33,31 @@ export interface LifeDateLabel {
   calendar: Calendar | null
 }
 
-/** A stored `birthday` / `died` for the tree: `8313 VC`, `85,000 BC`, `12 Jun 1984`. Null when there is none. */
-export function lifeDateLabel(stored: string | undefined, calendars: readonly Calendar[]): LifeDateLabel | null {
+/**
+ * A stored `birthday` / `died` for the tree: `8313 VC`, `85,000 BC`, `12 Jun 1984`. Null when there is none.
+ * `ruler` (#183) is a timeline tree's left ruler: every year is then shown in that
+ * calendar (null = Gregorian), or in Gregorian when it falls before the calendar's year 1.
+ */
+export function lifeDateLabel(stored: string | undefined, calendars: readonly Calendar[], ruler?: Calendar | null): LifeDateLabel | null {
   const y = readStoredYear(stored, calendars)
   if (y.kind === 'none') return null
   if (y.kind === 'bad') return { text: y.text, calendar: null }
+  if (ruler) {
+    const text = formatInCalendar(y.astro, ruler, y.approx)
+    if (text) return { text, calendar: ruler }
+  }
   // A date to the month or day is an ISO date: Gregorian, as written.
   const point = lifeOf({ birthday: stored }, calendars).born
   if (point && point.month !== undefined) return { text: formatPoint(point, y.approx), calendar: null }
-  const calendar = wholeYearCalendar(y.astro, calendars)
+  const calendar = ruler === undefined ? wholeYearCalendar(y.astro, calendars) : null
   const text = calendar ? formatInCalendar(y.astro, calendar, y.approx) : null
   return { text: text ?? formatGregorian(y.astro, y.approx), calendar: text ? calendar : null }
 }
 
 /** The "b. 8313 VC – d. 8390 VC" line under a name. Empty when both are absent. */
-export function lifeLabel(birthday: string | undefined, died: string | undefined, calendars: readonly Calendar[]): string {
-  const b = lifeDateLabel(birthday, calendars)?.text
-  const d = lifeDateLabel(died, calendars)?.text
+export function lifeLabel(birthday: string | undefined, died: string | undefined, calendars: readonly Calendar[], ruler?: Calendar | null): string {
+  const b = lifeDateLabel(birthday, calendars, ruler)?.text
+  const d = lifeDateLabel(died, calendars, ruler)?.text
   if (b && d) return `${b} – ${d}`
   if (b) return `b. ${b}`
   if (d) return `d. ${d}`
@@ -62,27 +70,24 @@ export function treeYear(birthday: string | undefined, calendars: readonly Calen
   return y.kind === 'ok' || y.kind === 'calendar' ? y.astro : null
 }
 
+/** The calendars picked for a timeline tree's two rulers, by name (`Gregorian` for Gregorian). Absent = the default. */
+export interface RulerChoice {
+  left?: string
+  right?: string
+}
+
 /**
- * The calendar the tree's rulers count in: the one most of its people's births
- * are shown in (ties go to the earlier calendar), or null for Gregorian.
+ * The calendar each ruler counts in (#183); null = Gregorian. By default the
+ * left one is the project's first calendar and the right one its second, or
+ * Gregorian when there is no such calendar. A picked calendar that has since
+ * been deleted or renamed falls back to the default.
  */
-export function rulerCalendar(birthdays: readonly (string | undefined)[], calendars: readonly Calendar[]): Calendar | null {
-  const counts = new Map<Calendar | null, number>()
-  for (const b of birthdays) {
-    const label = lifeDateLabel(b, calendars)
-    if (!label || treeYear(b, calendars) === null) continue
-    counts.set(label.calendar, (counts.get(label.calendar) ?? 0) + 1)
+export function treeRulers(choice: RulerChoice | undefined, calendars: readonly Calendar[]): { left: Calendar | null; right: Calendar | null } {
+  const pick = (name: string | undefined, byDefault: Calendar | null): Calendar | null => {
+    if (name === GREGORIAN) return null
+    return calendars.find((c) => c.name === name) ?? byDefault
   }
-  let best: Calendar | null = null
-  let bestCount = 0
-  for (const c of [...calendars, null]) {
-    const n = counts.get(c) ?? 0
-    if (n > bestCount) {
-      best = c
-      bestCount = n
-    }
-  }
-  return best
+  return { left: pick(choice?.left, calendars[0] ?? null), right: pick(choice?.right, calendars[1] ?? null) }
 }
 
 /** A timeline tree's axis: years down the page, `y(minYear) = 0`. */

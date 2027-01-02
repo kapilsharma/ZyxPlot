@@ -21,11 +21,13 @@ import {
 } from '@renderer/components/tree/layout'
 import { api } from '../../storyline/preload'
 import type { Calendar } from '../../core/calendars'
+import { GREGORIAN } from '../../core/dates'
 import { rulerTicks } from '../../core/timeScale'
-import { lifeLabel, rulerCalendar, treeAxis, treeYear, type TreeAxis } from '../../core/treeTimeline'
+import { lifeLabel, treeAxis, treeRulers, treeYear, type TreeAxis } from '../../core/treeTimeline'
 import type { ProjectStore } from '../store'
 import { askText, confirmAction } from '../ui/prompt'
 import { el } from '../ui/dom'
+import { swapKey } from '../board/swap'
 import { ProjectView } from './projectView'
 import { distance, midpoint, pinchCamera, type PinchStart } from './pinch'
 import { addLinkItems } from '../ui/linkMenu'
@@ -255,10 +257,13 @@ export class FamilyView extends ProjectView {
       families: project.families,
       opts: this.opts(store.calendars),
       calendars: store.calendars,
-      rulerCalendar: rulerCalendar(
-        graph.characters.map((c) => c.birthday),
-        store.calendars
-      ),
+      rulers: treeRulers(this.plugin.prefs.treeRulers[swapKey(store.root, view.id)], store.calendars),
+      pickRuler: (side, name) => {
+        const key = swapKey(store.root, view.id)
+        this.plugin.prefs.treeRulers = { ...this.plugin.prefs.treeRulers, [key]: { ...this.plugin.prefs.treeRulers[key], [side]: name } }
+        void this.plugin.saveSettings()
+        this.refresh()
+      },
       fontSize: this.plugin.prefs.nodeFontSize ?? 13,
       readOnly: ro,
       saveView,
@@ -407,8 +412,10 @@ interface CanvasProps {
   opts: LayoutOptions
   /** #181: the project's calendars, for life dates on the nodes. */
   calendars: readonly Calendar[]
-  /** #181: the calendar the year rulers count in; null = Gregorian. */
-  rulerCalendar: Calendar | null
+  /** #183: the calendar each year ruler counts in; null = Gregorian. */
+  rulers: { left: Calendar | null; right: Calendar | null }
+  /** #183: another calendar was chosen for a ruler, by name. */
+  pickRuler: (side: 'left' | 'right', name: string) => void
   fontSize: number
   readOnly: boolean
   saveView: (v: View) => void
@@ -502,7 +509,7 @@ class TreeCanvas {
     vp.addEventListener('pointercancel', (e) => this.endPointer(e))
     vp.addEventListener('dblclick', (e) => {
       const t = e.target as HTMLElement
-      if (t.closest?.('.node') || (t as unknown as SVGElement).classList?.contains('handle')) return
+      if (t.closest?.('.node, .year-ruler-calendar') || (t as unknown as SVGElement).classList?.contains('handle')) return
       this.fit()
     })
     vp.addEventListener('wheel', (e) => this.onWheel(e), { passive: false })
@@ -608,25 +615,27 @@ class TreeCanvas {
     }
     vp.toggleClass('focused', !!focus)
 
-    // Timeline axis ticks (screen space). #181: in the ruler's calendar, with long gaps folded.
-    let ticks: Array<{ label: string; y: number }> | null = null
+    // Timeline axis ticks (screen space), each side in its own calendar (#183), with long gaps folded (#181).
+    let ticks: Record<'left' | 'right', Array<{ label: string; y: number }>> | null = null
     let folds: Array<{ y: number; height: number }> = []
     const axis = layout.timeline as TreeAxis | undefined
     if (axis?.scale && vp.clientHeight && cam.k > 0) {
       const scale = axis.scale
       const toScreen = (worldY: number): number => cam.y + worldY * cam.k
-      ticks = rulerTicks(scale, this.props.rulerCalendar, 44 / cam.k)
-        .map((t) => ({ label: t.label, y: toScreen(t.x) }))
-        .filter((t) => t.y >= -20 && t.y <= vp.clientHeight + 20)
       folds = scale.pieces
         .filter((p) => p.folded)
         .map((p) => ({ y: toScreen(p.x), height: (scale.x(p.to) - p.x) * cam.k }))
-      // A tick right on a fold's ≈ mark would overlap it.
-      ticks = ticks.filter((t) => folds.every((f) => Math.abs(t.y - (f.y + f.height / 2)) >= 14))
+      const ticksIn = (calendar: Calendar | null): Array<{ label: string; y: number }> =>
+        rulerTicks(scale, calendar, 44 / cam.k)
+          .map((t) => ({ label: t.label, y: toScreen(t.x) }))
+          .filter((t) => t.y >= -20 && t.y <= vp.clientHeight + 20)
+          // A tick right on a fold's ≈ mark would overlap it.
+          .filter((t) => folds.every((f) => Math.abs(t.y - (f.y + f.height / 2)) >= 14))
+      ticks = { left: ticksIn(this.props.rulers.left), right: ticksIn(this.props.rulers.right) }
     }
     if (ticks) {
       const grid = vp.createDiv({ cls: 'year-gridlines', attr: { 'aria-hidden': 'true' } })
-      for (const t of ticks) grid.createDiv({ cls: 'year-gridline' }).style.top = `${t.y}px`
+      for (const t of ticks.left) grid.createDiv({ cls: 'year-gridline' }).style.top = `${t.y}px`
       for (const f of folds) {
         const band = grid.createDiv({ cls: 'year-fold' })
         band.style.top = `${f.y}px`
@@ -696,7 +705,8 @@ class TreeCanvas {
       : layout.nodes
     for (const n of nodes) {
       const colour = colourFor(n.character, families)
-      const span = lifeLabel(n.character.birthday, n.character.died, this.props.calendars)
+      // #183: on a timeline, in the left ruler's calendar.
+      const span = lifeLabel(n.character.birthday, n.character.died, this.props.calendars, layout.timeline ? this.props.rulers.left : undefined)
       // #181: on a timeline, someone without a readable birth year is not on the axis: say so.
       const undated = !!layout.timeline && !n.character.ghost && treeYear(n.character.birthday, this.props.calendars) === null
       const btn = el(
@@ -730,10 +740,9 @@ class TreeCanvas {
     }
 
     if (ticks) {
-      const calendar = this.props.rulerCalendar
-      for (const side of ['left', 'right']) {
+      for (const side of ['left', 'right'] as const) {
         const ruler = vp.createDiv({ cls: `year-ruler ${side}`, attr: { 'aria-hidden': 'true' } })
-        for (const t of ticks) {
+        for (const t of ticks[side]) {
           const s = ruler.createSpan({ cls: 'year-label', text: t.label })
           s.style.top = `${t.y}px`
         }
@@ -741,8 +750,7 @@ class TreeCanvas {
           const s = ruler.createSpan({ cls: 'year-label year-fold-label', text: '≈' })
           s.style.top = `${f.y + f.height / 2}px`
         }
-        // #181: which calendar the numbers count in (a calendar's ticks carry no short name).
-        if (calendar) ruler.createSpan({ cls: 'year-ruler-calendar', text: calendar.short, attr: { title: calendar.name } })
+        if (this.props.calendars.length) this.rulerPicker(vp, side)
       }
     }
 
@@ -767,6 +775,24 @@ class TreeCanvas {
     void this.app
   }
 
+  /**
+   * #183: which calendar a ruler counts in, at its top. Short names, as the ruler
+   * is narrow (a calendar's ticks carry no name of their own). Not inside the
+   * ruler, which is hidden from screen readers and lets clicks through.
+   */
+  private rulerPicker(vp: HTMLElement, side: 'left' | 'right'): void {
+    const now = this.props.rulers[side]
+    const name = now ? now.name : GREGORIAN
+    const select = vp.createEl('select', {
+      cls: `dropdown year-ruler-calendar ${side}`,
+      attr: { 'aria-label': `Calendar of the ${side} ruler: ${name}` }
+    })
+    for (const c of this.props.calendars) select.createEl('option', { text: c.short, value: c.name })
+    select.createEl('option', { text: 'AD/BC', value: GREGORIAN })
+    select.value = name
+    select.addEventListener('change', () => this.props.pickRuler(side, select.value))
+  }
+
   // ── Pointer handling (pan, node drag, edge bends) ──
 
   /** A finger's position in the viewport. */
@@ -776,6 +802,8 @@ class TreeCanvas {
   }
 
   private onPointerDown(e: PointerEvent): void {
+    // #183: a ruler's calendar list is not the canvas: panning would take the press from it.
+    if ((e.target as Element).closest?.('.year-ruler-calendar')) return
     if (e.pointerType === 'touch' && this.viewport) {
       this.touches.set(e.pointerId, this.touchPoint(e))
       // A second finger: pinch to zoom (#48). Whatever the first one started stops.

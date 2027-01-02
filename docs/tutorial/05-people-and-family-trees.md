@@ -70,7 +70,9 @@ Under each name, the tree shows the birth year in the project's own calendar whe
 
 **Convert to timeline** draws the tree with birth years down the side. It can't be undone, so try it on a copy: right-click the tree's tab → **Duplicate…**. On a timeline:
 
-- Everyone is placed by their birth year, BC and calendar years included. The rulers count in the calendar most of the tree's births show in; its short name, such as **VC**, is at the top of the ruler.
+- Everyone is placed by their birth year, BC and calendar years included. There is a ruler of years on each side.
+- **Each ruler counts in its own calendar.** The list at the top of a ruler picks it: **AD/BC**, or one of the project's calendars by its short name, such as **VC**. At first the left ruler shows the project's first calendar, and the right one its second, or AD/BC if it has only one. Zyx Plot remembers the choice for each tree on this device.
+- **The dates under the names** follow the left ruler. A date from before that calendar's year 1 shows in AD/BC.
 - A long empty stretch of years, such as thousands of years between two branches of a family, folds into a hatched band marked **≈**, so the whole tree fits on one screen.
 - Someone without a birth year has a dashed border: they are placed by generation, not on the year axis.
 

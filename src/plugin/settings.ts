@@ -13,6 +13,7 @@ import {
 import type ZyxPlotPlugin from './main'
 import { DEFAULT_SORT, asSortKey, type CharacterSort } from '../core/characterSort'
 import type { Breaks } from '../core/timeScale'
+import type { RulerChoice } from '../core/treeTimeline'
 import { openHelp } from './help'
 
 /**
@@ -64,6 +65,12 @@ export type ZyxSettings = AppSettings & {
   cardDateCalendars: Record<string, string[]>
   /** The calendar view of a board (#60), by the same key. Absent = the grid, with defaults. */
   calendarViews: Record<string, CalendarViewPrefs>
+  /**
+   * #183: the calendars picked for a timeline family tree's rulers, as
+   * `<project folder>::<tree id>`. Absent = the defaults (`treeRulers`). Kept
+   * here, like swap, so the project's files don't change.
+   */
+  treeRulers: Record<string, RulerChoice>
 }
 
 /** How one board's calendar view is set (#60). Kept here, like swap: the project's files don't change. */
@@ -182,7 +189,7 @@ export const NOTE_VIEW_DESC =
 
 export function loadSettings(raw: unknown): ZyxSettings {
   const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<ZyxSettings>
-  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, boardTabs: 'scroll', characterSort: {}, characterFilters: false, lockedProjects: [], progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], swappedHeaderWidths: {}, cardDateCalendars: {}, calendarViews: {}, ...data }
+  const s: ZyxSettings = { ...DEFAULT_SETTINGS, escapeClosesSideNote: true, boardTabs: 'scroll', characterSort: {}, characterFilters: false, lockedProjects: [], progressBarHeight: PROGRESS_BAR_DEFAULT, swappedBoards: [], swappedHeaderWidths: {}, cardDateCalendars: {}, calendarViews: {}, treeRulers: {}, ...data }
   s.progressBarHeight = clampProgressBarHeight(s.progressBarHeight)
   s.cardImageMaxHeight = clampCardImageHeight(s.cardImageMaxHeight)
   s.cardImageTitle = normalizeCardImageTitle(s.cardImageTitle)
@@ -210,6 +217,13 @@ export function loadSettings(raw: unknown): ZyxSettings {
     Object.entries(dates)
       .map(([k, v]): [string, string[]] => [k, Array.isArray(v) ? v.filter((n): n is string => typeof n === 'string') : []])
       .filter(([, v]) => v.length > 0)
+  )
+  const rulers = s.treeRulers && typeof s.treeRulers === 'object' ? s.treeRulers : {}
+  s.treeRulers = Object.fromEntries(
+    Object.entries(rulers).map(([k, v]): [string, RulerChoice] => {
+      const o: RulerChoice = v && typeof v === 'object' ? v : {}
+      return [k, { ...(typeof o.left === 'string' ? { left: o.left } : {}), ...(typeof o.right === 'string' ? { right: o.right } : {}) }]
+    })
   )
   const views = s.calendarViews && typeof s.calendarViews === 'object' ? s.calendarViews : {}
   s.calendarViews = Object.fromEntries(
