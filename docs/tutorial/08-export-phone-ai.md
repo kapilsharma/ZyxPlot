@@ -69,7 +69,7 @@ To open your projects with one tap, add a button to the bar at the bottom of the
 - **Tap** an empty cell to make a card; tap a card to open its note.
 - **Instead of dragging:** a card's menu has **Move card…**, a row's has **Move up** and **Move down**, and a board tab's has **Move left** and **Move right**. In the calendar view, use **Date…** instead of dragging a bar.
 - **Family tree:** drag with one finger to move around, pinch to zoom.
-- Notes open in a new tab.
+- **Back to the board:** on a phone, a card's note opens in place of the board. The phone's **Back** returns to the board, scrolled and filtered as you left it. On a tablet, the note opens in a new tab.
 
 ### Syncing with Obsidian Sync
 

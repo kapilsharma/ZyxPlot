@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { TFile, type App, type WorkspaceLeaf } from 'obsidian'
+import { afterEach, beforeEach, describe, it, expect } from 'vitest'
+import { Platform, TFile, type App, type WorkspaceLeaf } from 'obsidian'
 import { NoteOpener } from '../../src/plugin/notes'
 
 /**
@@ -15,6 +15,8 @@ interface FakeLeaf {
   view: { type: string; getViewType(): string }
   detach(): void
   openFile(): Promise<void>
+  getViewState(): { pinned?: boolean }
+  pinned?: boolean
 }
 
 function workspace() {
@@ -29,7 +31,10 @@ function workspace() {
         l.detached = true
         leaves.splice(leaves.indexOf(l), 1)
       },
-      openFile: async () => {}
+      openFile: async () => {
+        view.type = 'markdown'
+      },
+      getViewState: () => ({ pinned: l.pinned })
     }
     leaves.push(l)
     return l
@@ -108,6 +113,37 @@ describe('a side tab that now shows a board (#157)', () => {
     ws.focus(side)
     await opener.openFile('Q/boards/main/notes/b.md')
     expect(opener.openSideLeaf).not.toBe(side as unknown as WorkspaceLeaf)
+    expect(opener.openSideLeaf).not.toBeNull()
+  })
+})
+
+// #195: Back on a phone returns to the board only if the note took the board's tab.
+describe('a note opened on a phone (#195)', () => {
+  const platform = Platform as { isPhone: boolean }
+  const was = platform.isPhone
+  beforeEach(() => (platform.isPhone = true))
+  afterEach(() => (platform.isPhone = was))
+
+  it.each(['tab', 'panel'] as const)('opens in the board’s own tab (%s), which Escape then leaves alone', async (mode) => {
+    const ws = workspace()
+    const board = ws.leaf('board')
+    ws.focus(board)
+    const opener = new NoteOpener(ws.app, () => mode)
+    await opener.openFile('P/boards/main/notes/a.md')
+    expect(board.view.type).toBe('markdown')
+    expect(opener.openSideLeaf).toBeNull()
+    expect(opener.closeSide()).toBe(false)
+    expect(board.detached).toBe(false)
+  })
+
+  it('leaves a pinned board where it is', async () => {
+    const ws = workspace()
+    const board = ws.leaf('board')
+    board.pinned = true
+    ws.focus(board)
+    const opener = new NoteOpener(ws.app, () => 'tab')
+    await opener.openFile('P/boards/main/notes/a.md')
+    expect(board.view.type).toBe('zyx-plot-board')
     expect(opener.openSideLeaf).not.toBeNull()
   })
 })

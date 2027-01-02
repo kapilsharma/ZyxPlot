@@ -217,6 +217,13 @@ interface Preview {
 const lineRowId = (line: RowLine): string | null =>
   line.kind === 'row' ? line.char.id : line.kind === 'manuscript' ? MANUSCRIPT_ROW_ID : null
 
+/** Where a board is scrolled to, and its selected cards (#195). */
+export interface BoardPlace {
+  left: number
+  top: number
+  selected: string[]
+}
+
 export class BoardGrid {
   readonly scrollEl: HTMLElement
   private gridEl: HTMLElement | null = null
@@ -455,6 +462,16 @@ export class BoardGrid {
       el.scrollLeft = slotScroll
       if (lineScroll !== null) el.scrollTop = lineScroll
     }
+  }
+
+  /** #195: what is on screen and selected, to come back to. */
+  place(): BoardPlace {
+    return { left: this.scrollEl.scrollLeft, top: this.scrollEl.scrollTop, selected: [...this.selected] }
+  }
+  goTo(p: BoardPlace): void {
+    this.select(p.selected)
+    this.scrollEl.scrollLeft = p.left
+    this.scrollEl.scrollTop = p.top
   }
 
   get isSwapped(): boolean {

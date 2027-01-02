@@ -19,6 +19,15 @@ async function tapCard(text: string): Promise<void> {
   )
 }
 
+/** What the phone's Back button does with a note open: back in the tab's history. Waits for the board. */
+async function goBack(): Promise<void> {
+  await browser.executeObsidian(({ app }) => (app as unknown as { commands: { executeCommandById(id: string): boolean } }).commands.executeCommandById('app:go-back'))
+  await browser.waitUntil(
+    () => browser.executeObsidian(({ app }) => !!app.workspace.getLeavesOfType('zyx-plot-board')[0]?.view.containerEl.querySelector('.board-card')),
+    { timeoutMsg: 'Back did not return to the board' }
+  )
+}
+
 /** Hold a finger on the first element matching `selector` (holding `text`) in the board's tab, long enough to be a long-press. */
 async function longPress(selector: string, text = ''): Promise<void> {
   await browser.executeObsidian(({ app }) => app.workspace.setActiveLeaf(app.workspace.getLeavesOfType('zyx-plot-board')[0], { focus: true }))
@@ -74,21 +83,57 @@ describe('On a phone', function () {
     if (SHOTS) await browser.saveScreenshot(`${SHOTS}/mobile-board.png`)
   })
 
-  it('opens a tapped card’s note in a tab, the default', async function () {
+  it('opens a tapped card’s note in the board’s own tab (#195)', async function () {
     expect(await browser.executeObsidian(({ plugins }) => plugins.zyxPlot.prefs.boardNoteView)).toBe('tab')
     await tapCard('Leaves the West behind')
     await browser.waitUntil(async () => (await noteTabs()).files.includes('leaves-the-west-behind'), { timeoutMsg: 'the note did not open in a tab' })
     expect(await browser.$('.modal-container').isExisting()).toBe(false)
+    expect(await browser.executeObsidian(({ app }) => app.workspace.getLeavesOfType('zyx-plot-board').length)).toBe(0)
     if (SHOTS) await browser.saveScreenshot(`${SHOTS}/mobile-note.png`)
   })
 
-  it('reuses that tab for the next card', async function () {
+  it('returns to the board on Back, scrolled and filtered as it was left (#195)', async function () {
+    await goBack()
+    expect((await noteTabs()).files).toEqual([])
+    const look = () =>
+      browser.executeObsidian(({ app }) => {
+        const c = app.workspace.getLeavesOfType('zyx-plot-board')[0].view.containerEl
+        const s = c.querySelector<HTMLElement>('.board-scroll')!
+        const ui = (app.workspace.getLeavesOfType('zyx-plot-board')[0].view as unknown as { ui: { filtersOpen: boolean; rowFilter: Set<string> } }).ui
+        return { left: Math.round(s.scrollLeft), top: Math.round(s.scrollTop), filtersOpen: ui.filtersOpen, rows: [...ui.rowFilter] }
+      })
+    await browser.executeObsidian(({ app }) => {
+      const view = app.workspace.getLeavesOfType('zyx-plot-board')[0].view as unknown as { ui: { filtersOpen: boolean; rowFilter: Set<string>; changed(): void }; containerEl: HTMLElement }
+      view.ui.filtersOpen = true
+      view.ui.rowFilter = new Set(['jonathan-harker', 'dracula'])
+      view.ui.changed()
+      const s = view.containerEl.querySelector<HTMLElement>('.board-scroll')!
+      s.scrollLeft = 130
+      s.scrollTop = 25
+    })
+    await browser.pause(200)
+    const before = await look()
+    expect(before.left).toBeGreaterThan(0)
+    await browser.executeObsidian(({ app }) => app.workspace.getLeavesOfType('zyx-plot-board')[0].view.containerEl.querySelector<HTMLElement>('.board-card')!.click())
+    await browser.waitUntil(async () => (await noteTabs()).files.length === 1, { timeoutMsg: 'the note did not open' })
+    await goBack()
+    await browser.pause(200)
+    expect(await look()).toEqual(before)
+    await browser.executeObsidian(({ app }) => {
+      const ui = (app.workspace.getLeavesOfType('zyx-plot-board')[0].view as unknown as { ui: { filtersOpen: boolean; clearFilters(): void } }).ui
+      ui.filtersOpen = false
+      ui.clearFilters()
+    })
+  })
+
+  it('opens the next card’s note without piling up tabs', async function () {
     await tapCard('A guest with no servants')
     await browser.waitUntil(async () => (await noteTabs()).files.includes('a-guest-with-no-servants-to-serve-him'), { timeoutMsg: 'the second note did not open' })
     expect((await noteTabs()).files).toEqual(['a-guest-with-no-servants-to-serve-him'])
+    await goBack()
   })
 
-  it('opens "to the side" as a tab too: a phone has no split panes', async function () {
+  it('opens "to the side" in the board’s tab too: a phone has no split panes', async function () {
     await browser.executeObsidian(({ plugins }) => {
       plugins.zyxPlot.prefs.boardNoteView = 'panel'
     })
@@ -97,6 +142,7 @@ describe('On a phone', function () {
     const tabs = await noteTabs()
     expect(tabs.files).toEqual(['a-prisoner-in-the-castle'])
     expect(tabs.panes).toBe(1)
+    await goBack()
     await browser.executeObsidian(({ plugins }) => {
       plugins.zyxPlot.prefs.boardNoteView = 'tab'
     })
@@ -107,7 +153,7 @@ describe('On a phone', function () {
     const titles = await menuTitles()
     expect(titles).toEqual(expect.arrayContaining(['Open note', 'Copy path', 'Status…', 'Colour…', 'Delete card']))
     // The long-press didn't also open the note.
-    expect((await noteTabs()).files).toEqual(['a-prisoner-in-the-castle'])
+    expect((await noteTabs()).files).toEqual([])
   })
 
   it('opens a board tab’s menu with a long-press', async function () {

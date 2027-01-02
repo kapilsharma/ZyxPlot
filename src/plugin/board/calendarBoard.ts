@@ -423,6 +423,15 @@ export class CalendarBoard {
     this.zoomTo(this.pinch.ppy * ratio, this.pinch.year, offset)
   }
 
+  /** #195: where the calendar is scrolled to, to come back to. */
+  scrollPlace(): { left: number; top: number } {
+    return { left: this.scrollEl.scrollLeft, top: this.scrollEl.scrollTop }
+  }
+  scrollToPlace(p: { left: number; top: number }): void {
+    this.scrollEl.scrollLeft = p.left
+    this.scrollEl.scrollTop = p.top
+  }
+
   private endPinch(): void {
     if (!this.pinch) return
     this.pinch = null

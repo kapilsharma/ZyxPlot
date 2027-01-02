@@ -176,7 +176,7 @@ export function switchBoardTabs(current: BoardTabs): { next: BoardTabs; notice: 
 }
 
 export const NOTE_VIEW_DESC =
-  'What a click on a card, a row name or a column note opens: the note in a tab next to the board’s (one tab, reused), a read-only popup over the board, or the note in a tab on the right, beside the board. On a phone or tablet, “to the side” opens a tab too.'
+  'What a click on a card, a row name or a column note opens: the note in a tab next to the board’s (one tab, reused), a read-only popup over the board, or the note in a tab on the right, beside the board. On a tablet, “to the side” opens a tab too. On a phone, both open the note in the board’s own tab: Back returns to the board.'
 
 export function loadSettings(raw: unknown): ZyxSettings {
   const data = (raw && typeof raw === 'object' ? raw : {}) as Partial<ZyxSettings>

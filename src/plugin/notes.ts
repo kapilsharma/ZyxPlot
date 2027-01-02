@@ -40,6 +40,8 @@ export function entityPath(root: string, boardId: string, kind: 'note' | EntityB
  *    board (StoryLine's side panel). On a phone or tablet, which has no real
  *    split panes, this opens the reused tab instead.
  *
+ * On a phone, `tab` and `panel` open the note in the board's own tab (#195).
+ *
  * Either way it is "the note Zyx Plot opened": the next note reuses it, and
  * Escape closes it and goes back to the board.
  */
@@ -125,6 +127,19 @@ export class NoteOpener {
   }
 
   /**
+   * #195: on a phone, a note opened from a Zyx Plot tab takes that tab's place,
+   * so the phone's Back button returns to the board. It is not the "side note":
+   * nothing may close it, as that would close the board's tab. A pinned tab
+   * stays as it is, and the note gets a tab of its own.
+   */
+  private ownTab(): WorkspaceLeaf | null {
+    if (!Platform.isPhone) return null
+    const leaf = this.app.workspace.getMostRecentLeaf()
+    if (!leaf || !leaf.view.getViewType().startsWith('zyx-plot-') || leaf.getViewState().pinned) return null
+    return leaf
+  }
+
+  /**
    * Open a file where notes from the board go (reused: split off beside the
    * board, or the note tab, #47), or with `beside` false in a fresh tab.
    * `subpath` (`#Heading`, `#^block`) scrolls to that part of the note.
@@ -138,7 +153,10 @@ export class NoteOpener {
       return
     }
     let leaf: WorkspaceLeaf
-    if (beside) {
+    const own = beside ? this.ownTab() : null
+    if (own) {
+      leaf = own
+    } else if (beside) {
       const current = this.app.workspace.getMostRecentLeaf()
       if (current && current !== this.openSideLeaf) this.origin = current
       const kind = this.placeKind()

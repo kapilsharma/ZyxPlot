@@ -32,12 +32,12 @@ import type { ProjectStore } from '../store'
 import { askBoard, askCardPlace, askDependsOn, askHoverText, askPosition, askText, chooseAction, confirmAction } from '../ui/prompt'
 import { movedBoard } from './moves'
 import { el } from '../ui/dom'
-import { BoardGrid, type GridHost, type GridTarget } from './boardGrid'
+import { BoardGrid, type BoardPlace, type GridHost, type GridTarget } from './boardGrid'
 import type { ResolvedItem } from '../deepLink'
 import { addLinkItems } from '../ui/linkMenu'
 import { longPressToContextMenu } from '../ui/longPress'
 import { isSwapped, swapKey, withSwapped } from './swap'
-import { BoardUi } from './boardUi'
+import { BoardUi, type BoardUiSnapshot } from './boardUi'
 import { renderFilterBar } from './filterBar'
 import { boardForExport, buildBoardLayout, toCsv, toHtmlTable, toTsv, type SheetLayout } from './spreadsheet'
 import { toXlsx } from './xlsx'
@@ -67,6 +67,14 @@ const MIME_BOARD = 'application/x-znstoryline-board'
 interface BoardViewState extends Record<string, unknown> {
   root?: string
   boardId?: string | null
+}
+
+/** #195: how a board was left, for the tab's Back. */
+interface BoardLeft {
+  boardId: string | null
+  ui: BoardUiSnapshot
+  grid: BoardPlace
+  calendar: { left: number; top: number }
 }
 
 /**
@@ -124,6 +132,26 @@ export class BoardView extends ItemView {
       await this.attach(state.root)
     }
     await super.setState(state, result)
+  }
+
+  /**
+   * #195: Obsidian keeps this in the tab's history when a note opens in the
+   * board's tab, and hands it back on Back: the board comes back as it was left.
+   */
+  override getEphemeralState(): Record<string, unknown> {
+    const state = super.getEphemeralState()
+    if (!this.grid || !this.calendar || !this.store) return state
+    const left: BoardLeft = { boardId: this.boardId, ui: this.ui.snapshot(), grid: this.grid.place(), calendar: this.calendar.scrollPlace() }
+    return { ...state, zyxBoard: left }
+  }
+
+  override setEphemeralState(state: unknown): void {
+    super.setEphemeralState(state)
+    const left = (state as { zyxBoard?: BoardLeft } | null)?.zyxBoard
+    if (!left || left.boardId !== this.boardId) return
+    this.ui.restore(left.ui)
+    this.grid?.goTo(left.grid)
+    this.calendar?.scrollToPlace(left.calendar)
   }
 
   override async onOpen(): Promise<void> {
