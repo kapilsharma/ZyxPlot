@@ -196,6 +196,7 @@ empty cell, open a note, live reload, the other views, creating a project. Every
 fails if Zyx Plot logged an error. Your installed Obsidian and your own vaults are never used.
 An Obsidian window opens while they run; leave it alone until they finish.
 
+- On a real phone: [docs/phone-testing.md](docs/phone-testing.md) has the steps to copy a build to an Android phone, drive it from the computer, and see its styles and errors.
 - Run one spec: `npx wdio run ./wdio.conf.mts --spec tests/e2e/specs/board.e2e.ts`
 - Other Obsidian versions: `npm run test:e2e:earliest`, or set `OBSIDIAN_VERSIONS` (e.g. `earliest,latest`; `earliest` is `minAppVersion`).
 - The tutorial run (`tests/e2e/tutorial/`) saves its screenshots to a temporary folder, except from `npm run tutorial:shots`.
