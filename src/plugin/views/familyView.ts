@@ -31,6 +31,7 @@ import { swapKey } from '../board/swap'
 import { ProjectView } from './projectView'
 import { distance, midpoint, pinchCamera, type PinchStart } from './pinch'
 import { addLinkItems } from '../ui/linkMenu'
+import { arrangementOf, isSaved, moveBy, peopleIn, relatives, sameArrangement, selectable, type Arrangement, type Relation, type TreeMove } from './treeMove'
 
 export const FAMILY_VIEW = 'zyx-plot-family'
 
@@ -238,7 +239,7 @@ export class FamilyView extends ProjectView {
     if (!ro && routedCount > 0) bar.append(el('button', { text: `Reset ${routedCount} ${routedCount === 1 ? 'line' : 'lines'}`, on: { click: () => saveView({ ...view, edgeRoutes: {} }) } }))
     bar.append(el('span', { style: { flex: '1' } }))
     if (data.problems.length > 0) bar.append(el('button', { text: `${data.problems.length} ${data.problems.length === 1 ? 'problem' : 'problems'}`, on: { click: () => ((this.showProblems = !this.showProblems), this.refresh()) } }))
-    bar.append(el('span', { cls: 'hint', text: view.arranged ? 'Arranged: positions are kept; add people from the button above' : 'Click a person to trace · click a line to bend it · drag to move · double-click empty space to fit' }))
+    bar.append(el('span', { cls: 'hint', text: view.arranged ? 'Arranged: positions are kept; add people from the button above · Select (or Shift + drag) to move several' : 'Click a person to trace · click a line to bend it · drag to move · Select (or Shift + drag) to move several · double-click empty space to fit' }))
 
     // ── Legend ──
     const present = new Set(graph.characters.filter((c) => !c.ghost).map((c) => familyOf(c)))
@@ -270,6 +271,9 @@ export class FamilyView extends ProjectView {
       nodeMenu: (e, id) => {
         const m = new Menu()
         m.addItem((i) => i.setTitle('Open note').setIcon('file-text').onClick(() => this.plugin.notes.openEntity(store, boardId, 'character', id)))
+        // A second menu, as Obsidian has no public submenu.
+        const at = { x: e.clientX, y: e.clientY }
+        m.addItem((i) => i.setTitle('Select…').setIcon('box-select').setDisabled(ro).onClick(() => window.setTimeout(() => this.openSelectMenu(id, at), 0)))
         m.addSeparator()
         addLinkItems(m, (how) => void this.plugin.links.copyLink(store.root, boardId, { kind: 'character', id }, how))
         m.showAtMouseEvent(e)
@@ -283,6 +287,23 @@ export class FamilyView extends ProjectView {
       data.problems.forEach((p) => panel.createDiv({ cls: 'item', text: p.message }))
       panel.append(el('button', { text: 'Close', on: { click: () => ((this.showProblems = false), this.refresh()) } }))
     }
+  }
+
+  /** #210: who to select with this person, to move them together. */
+  private openSelectMenu(id: string, at: { x: number; y: number }): void {
+    const canvas = this.canvas
+    if (!canvas) return
+    const m = new Menu()
+    const add = (title: string, icon: string, relation: Relation): void => {
+      const ids = canvas.relatives(id, relation)
+      m.addItem((i) => i.setTitle(title).setIcon(icon).setDisabled(ids.length < 2).onClick(() => canvas.pick(id, ids)))
+    }
+    add('Spouse', 'heart', 'spouse')
+    add('Children', 'baby', 'children')
+    add('All descendants', 'git-fork', 'descendants')
+    add('Whole family', 'users', 'family')
+    add('Everyone to the right', 'arrow-right-to-line', 'right')
+    m.showAtPosition(at)
   }
 
   private selectView(id: string): void {
@@ -424,13 +445,17 @@ interface CanvasProps {
 }
 
 interface NodeDrag {
+  /** The person pressed. */
   id: string
+  /** Who moves with them: the selection they are in, or only them (#210). */
+  ids: ReadonlySet<string>
+  /** Pressed with Shift, or in Select: a click selects them instead of tracing. */
+  selecting: boolean
+  /** The layout when the drag began: everyone moves from where they were then. */
+  from: TreeLayout
   startX: number
   startY: number
-  originX: number
-  originY: number
   moved: boolean
-  lockY: boolean
 }
 interface EdgeDrag {
   edgeId: string
@@ -459,9 +484,18 @@ class TreeCanvas {
   private selectedEdge: string | null = null
   private drag: NodeDrag | null = null
   private edgeDrag: EdgeDrag | null = null
-  private preview: { id: string; x: number; y: number } | null = null
+  private preview: TreeMove | null = null
+  /** #210: in Select, dragging and clicking work as with Shift held. */
+  private tool: 'hand' | 'select' = 'hand'
+  /** #210: the people selected to move together. */
+  private picked = new Set<string>()
+  /** #210: the rectangle being drawn, in tree coordinates; `base` was selected before it. Lines have a wide click area, so it may start on one (`edgeId`). */
+  private marquee: { startX: number; startY: number; from: Point; to: Point; base: ReadonlySet<string>; edgeId?: string; moved: boolean } | null = null
+  /** #210: the last move. Offered only while the tree is still as that move left it. */
+  private lastMove: { viewId: string; before: Arrangement; after: Arrangement } | null = null
+  private keys: (() => void) | null = null
   private edgePreview: { edgeId: string; points: Point[] } | null = null
-  private pan: { x: number; y: number; camX: number; camY: number } | null = null
+  private pan: { x: number; y: number; camX: number; camY: number; moved: boolean } | null = null
   private layout: TreeLayout | null = null
   private fitted: string | null = null
   private raf: number | null = null
@@ -472,6 +506,7 @@ class TreeCanvas {
 
   destroy(): void {
     this.observer?.disconnect()
+    this.keys?.()
     if (this.raf !== null) window.cancelAnimationFrame(this.raf)
     if (this.saveTimer !== null) window.clearTimeout(this.saveTimer)
   }
@@ -485,14 +520,14 @@ class TreeCanvas {
       if (this.cameraViewId !== v.id) {
         this.selected = null
         this.selectedEdge = null
+        this.picked.clear()
       }
       this.camera = { x: v.panX, y: v.panY, k: v.zoom }
       this.cameraViewId = v.id
     }
     // Retire previews once the saved view has caught up.
     if (this.preview && !this.drag) {
-      const saved = v.overrides?.[this.preview.id]
-      if (!saved || (Math.abs(saved.x - this.preview.x) < 0.5 && Math.abs(saved.y - this.preview.y) < 0.5)) this.preview = null
+      if (isSaved(this.preview, v) || Object.keys(this.preview.nodes).some((id) => !v.overrides?.[id])) this.preview = null
     }
     if (this.edgePreview && !this.edgeDrag) {
       const saved = v.edgeRoutes?.[this.edgePreview.edgeId]
@@ -505,23 +540,80 @@ class TreeCanvas {
     const vp = parent.createDiv({ cls: 'viewport', attr: { 'data-ignore-swipe': 'true' } })
     this.viewport = vp
     vp.addEventListener('pointerdown', (e) => this.onPointerDown(e))
+    // A press on a person that opens their menu is over: lifting the finger must not also trace or select them (#210).
+    vp.addEventListener('contextmenu', () => this.drag && !this.drag.moved && this.dropPress(), true)
     vp.addEventListener('pointermove', (e) => this.onPointerMove(e))
     vp.addEventListener('pointerup', (e) => this.endPointer(e))
     vp.addEventListener('pointercancel', (e) => this.endPointer(e))
     vp.addEventListener('dblclick', (e) => {
       const t = e.target as HTMLElement
-      if (t.closest?.('.node, .year-ruler-calendar') || (t as unknown as SVGElement).classList?.contains('handle')) return
+      if (t.closest?.('.node, .year-ruler-calendar, .tree-tools') || (t as unknown as SVGElement).classList?.contains('handle')) return
       this.fit()
     })
     vp.addEventListener('wheel', (e) => this.onWheel(e), { passive: false })
     this.observer = new ResizeObserver(() => this.schedule())
     this.observer.observe(vp)
+    this.keys?.()
+    const onKey = (e: KeyboardEvent): void => this.onKey(e)
+    const doc = vp.ownerDocument
+    doc.addEventListener('keydown', onKey)
+    this.keys = () => doc.removeEventListener('keydown', onKey)
     this.render()
+  }
+
+  /** Esc clears the selection (#210), unless something else on screen needs it. */
+  private onKey(e: KeyboardEvent): void {
+    const vp = this.viewport
+    if (e.key !== 'Escape' || e.defaultPrevented || !vp?.isShown() || (!this.picked.size && !this.selected && !this.marquee)) return
+    const focus = vp.doc.activeElement
+    // Nothing focused (a redraw takes the focus with it), or something in this tab that isn't typed in.
+    if (focus && focus !== vp.doc.body && (!vp.closest('.family-view')?.contains(focus) || focus.matches('input, select, textarea'))) return
+    if (vp.doc.querySelector('.modal-container, .menu, .prompt, .suggestion-container')) return
+    if (!vp.closest('.workspace-leaf.mod-active')) return
+    this.clearSelection()
+  }
+
+  /** #210: the people on this tree that go with someone, them included. */
+  relatives(id: string, relation: Relation): string[] {
+    return this.layout ? relatives(this.props.graph, this.layout, id, relation) : []
+  }
+
+  /** #210: selects these people; in addition to the selection when `id`, the person clicked, is already in it. */
+  pick(id: string, ids: string[]): void {
+    this.picked = new Set(this.picked.has(id) ? [...this.picked, ...ids] : ids)
+    this.selected = null
+    this.render()
+  }
+
+  /** A click on a line: shows its handles, or puts them away. */
+  private toggleEdge(id: string): void {
+    this.selectedEdge = this.selectedEdge === id ? null : id
+    this.selected = null
+    this.render()
+  }
+
+  private clearSelection(): void {
+    this.marquee = null
+    this.picked.clear()
+    this.selected = null
+    this.render()
+  }
+
+  /** Forget the press in progress, and anything it was moving or drawing. */
+  private dropPress(): void {
+    this.pan = null
+    this.drag = null
+    this.preview = null
+    this.edgeDrag = null
+    this.edgePreview = null
+    if (this.marquee) this.picked = new Set(this.marquee.base)
+    this.marquee = null
+    this.viewport?.removeClass('panning')
   }
 
   private effectiveView(): View {
     let next = this.props.view
-    if (this.preview) next = { ...next, overrides: { ...next.overrides, [this.preview.id]: { x: this.preview.x, y: this.preview.y } } }
+    if (this.preview) next = { ...next, overrides: { ...next.overrides, ...this.preview.nodes }, edgeRoutes: { ...next.edgeRoutes, ...this.preview.routes } }
     if (this.edgePreview) next = { ...next, edgeRoutes: { ...next.edgeRoutes, [this.edgePreview.edgeId]: this.edgePreview.points } }
     return next
   }
@@ -570,6 +662,12 @@ class TreeCanvas {
     const layout = layoutTree(graph, this.effectiveView(), opts)
     this.layout = layout
     vp.empty()
+    vp.toggleClass('selecting', this.tool === 'select' && !readOnly)
+    // #210: someone no longer on the tree, or a project now locked, leaves the selection.
+    if (this.picked.size) {
+      const here = new Set(readOnly ? [] : selectable(layout).map((n) => n.id))
+      for (const id of this.picked) if (!here.has(id)) this.picked.delete(id)
+    }
 
     if (!layout.nodes.length) {
       const empty = vp.createDiv({ cls: 'tree-empty' })
@@ -713,8 +811,8 @@ class TreeCanvas {
       const btn = el(
         'button',
         {
-          cls: ['node', n.character.ghost && 'ghost', undated && 'undated', this.selected === n.id && 'selected', n.pinned && 'pinned', focus ? (focus.nodeIds.has(n.id) ? 'lit' : 'dim') : ''],
-          attr: { 'data-id': n.id },
+          cls: ['node', n.character.ghost && 'ghost', undated && 'undated', this.selected === n.id && 'selected', this.picked.has(n.id) && 'picked', n.pinned && 'pinned', focus ? (focus.nodeIds.has(n.id) ? 'lit' : 'dim') : ''],
+          attr: { 'data-id': n.id, 'aria-pressed': this.picked.has(n.id) ? 'true' : undefined },
           title: n.character.ghost
             ? 'Referenced but not yet created'
             : `${displayName(n.character)}${undated ? ' (no birth year, so not on the year axis)' : ''} — click to trace their family, drag to move`,
@@ -755,8 +853,24 @@ class TreeCanvas {
       }
     }
 
+    if (this.marquee?.moved) {
+      const { from, to } = this.marquee
+      const box = vp.createDiv({ cls: 'tree-marquee', attr: { 'aria-hidden': 'true' } })
+      box.style.left = `${cam.x + Math.min(from.x, to.x) * cam.k}px`
+      box.style.top = `${cam.y + Math.min(from.y, to.y) * cam.k}px`
+      box.style.width = `${Math.abs(to.x - from.x) * cam.k}px`
+      box.style.height = `${Math.abs(to.y - from.y) * cam.k}px`
+    }
+    if (!readOnly) this.tools(vp, !!ticks)
+
     // Selection bars.
     const bars = vp.createDiv({ cls: 'selection-bars' })
+    if (this.picked.size && !this.marquee) {
+      const b = bars.createDiv({ cls: 'selection-bar' })
+      b.createEl('strong', { text: `${this.picked.size} selected` })
+      b.createSpan({ cls: 'hint', text: this.picked.size === 1 ? 'Drag to move' : 'Drag one of them to move them all' })
+      b.append(el('button', { text: 'Clear', on: { click: () => this.clearSelection() } }))
+    }
     if (editingEdge && !readOnly) {
       const b = bars.createDiv({ cls: 'selection-bar' })
       b.createEl('strong', { text: 'Connector' })
@@ -774,6 +888,37 @@ class TreeCanvas {
       b.append(el('button', { text: 'Clear', on: { click: () => ((this.selected = null), this.render()) } }))
     }
     void this.app
+  }
+
+  /** #210: Hand or Select, and Undo move: on the canvas, as the toolbar takes much of a phone's screen. */
+  private tools(vp: HTMLElement, rulers: boolean): void {
+    const bar = vp.createDiv({ cls: ['tree-tools', rulers ? 'beside-ruler' : ''].filter(Boolean) })
+    const tool = (name: 'hand' | 'select', text: string, title: string): void => {
+      bar.append(
+        el('button', {
+          text,
+          title,
+          cls: this.tool === name ? 'active' : undefined,
+          attr: { 'aria-pressed': this.tool === name ? 'true' : 'false' },
+          on: { click: () => ((this.tool = name), this.render()) }
+        })
+      )
+    }
+    tool('hand', 'Hand', 'Drag empty space to move around; click a person to trace their family')
+    tool('select', 'Select', 'Drag empty space to select the people in a rectangle; click a person to select them. Or hold Shift.')
+    if (this.canUndo()) bar.append(el('button', { text: 'Undo move', title: 'Put back the last move', on: { click: () => this.undoMove() } }))
+  }
+
+  private canUndo(): boolean {
+    const { view } = this.props
+    return !!this.lastMove && !this.preview && this.lastMove.viewId === view.id && sameArrangement(this.lastMove.after, arrangementOf(view))
+  }
+
+  private undoMove(): void {
+    if (!this.lastMove || !this.canUndo()) return
+    const { before } = this.lastMove
+    this.lastMove = null
+    this.props.saveView({ ...this.props.view, ...before })
   }
 
   /**
@@ -802,6 +947,12 @@ class TreeCanvas {
     return { x: e.clientX - rect.left, y: e.clientY - rect.top }
   }
 
+  /** Where a pointer is on the tree itself, whatever the zoom. */
+  private worldPoint(e: PointerEvent): Point {
+    const p = this.touchPoint(e)
+    return { x: (p.x - this.camera.x) / this.camera.k, y: (p.y - this.camera.y) / this.camera.k }
+  }
+
   private onPointerDown(e: PointerEvent): void {
     // #183: a ruler's calendar list is not the canvas: panning would take the press from it.
     if ((e.target as Element).closest?.('.year-ruler-calendar')) return
@@ -810,12 +961,7 @@ class TreeCanvas {
       // A second finger: pinch to zoom (#48). Whatever the first one started stops.
       if (this.touches.size === 2) {
         const [a, b] = [...this.touches.values()]
-        this.pan = null
-        this.drag = null
-        this.preview = null
-        this.edgeDrag = null
-        this.edgePreview = null
-        this.viewport.removeClass('panning')
+        this.dropPress()
         this.pinch = { camera: { ...this.camera }, mid: midpoint(a, b), dist: distance(a, b) }
         // Keep getting this finger's moves if it leaves the canvas; not needed for the pinch itself.
         try {
@@ -829,10 +975,11 @@ class TreeCanvas {
     }
     if (e.button !== 0 || !this.layout || !this.viewport) return
     const target = e.target as Element
-    if (target.closest?.('.selection-bars')) return
+    if (target.closest?.('.selection-bars, .tree-tools')) return
     const owner = (target.closest?.('[data-handle], [data-edge-id]') ?? target) as HTMLElement
     const ds: DOMStringMap = owner.dataset ?? {}
     const readOnly = this.props.readOnly
+    const selecting = !readOnly && (e.shiftKey || this.tool === 'select')
 
     if (ds.handle === 'remove' && !readOnly) {
       const edge = this.layout.edges.find((x) => x.id === ds.edgeId)
@@ -857,10 +1004,8 @@ class TreeCanvas {
         return
       }
     }
-    if (ds.edgeId) {
-      this.selectedEdge = this.selectedEdge === ds.edgeId ? null : ds.edgeId
-      this.selected = null
-      this.render()
+    if (ds.edgeId && !selecting) {
+      this.toggleEdge(ds.edgeId)
       return
     }
     const nodeEl = target.closest<HTMLElement>('.node')
@@ -869,18 +1014,24 @@ class TreeCanvas {
       if (node) {
         this.drag = {
           id: node.id,
+          ids: this.picked.has(node.id) ? new Set(this.picked) : new Set([node.id]),
+          selecting: selecting && !node.character.ghost,
+          from: this.layout,
           startX: e.clientX,
           startY: e.clientY,
-          originX: node.x,
-          originY: node.y,
-          moved: false,
-          lockY: this.props.view.mode === 'timeline' && treeYear(node.character.birthday, this.props.calendars) != null
+          moved: false
         }
         this.viewport.setPointerCapture(e.pointerId)
         return
       }
     }
-    this.pan = { x: e.clientX, y: e.clientY, camX: this.camera.x, camY: this.camera.y }
+    if (selecting) {
+      const at = this.worldPoint(e)
+      this.marquee = { startX: e.clientX, startY: e.clientY, from: at, to: at, base: new Set(this.picked), edgeId: ds.edgeId, moved: false }
+      this.viewport.setPointerCapture(e.pointerId)
+      return
+    }
+    this.pan = { x: e.clientX, y: e.clientY, camX: this.camera.x, camY: this.camera.y, moved: false }
     this.viewport.setPointerCapture(e.pointerId)
     this.viewport.addClass('panning')
   }
@@ -913,11 +1064,23 @@ class TreeCanvas {
       if (!d.moved && Math.hypot(dx, dy) < DRAG_THRESHOLD) return
       if (this.props.readOnly) return
       d.moved = true
-      this.preview = { id: d.id, x: d.originX + dx / k, y: d.lockY ? d.originY : d.originY + dy / k }
+      const { view, calendars } = this.props
+      this.preview = moveBy(d.from, d.ids, dx / k, dy / k, (n) => view.mode === 'timeline' && treeYear(n.character.birthday, calendars) != null)
+      this.schedule()
+      return
+    }
+    if (this.marquee) {
+      const m = this.marquee
+      if (!m.moved && Math.hypot(e.clientX - m.startX, e.clientY - m.startY) < DRAG_THRESHOLD) return
+      m.moved = true
+      m.to = this.worldPoint(e)
+      this.selected = null
+      this.picked = new Set([...m.base, ...(this.layout ? peopleIn(this.layout, m.from, m.to, this.props.opts) : [])])
       this.schedule()
       return
     }
     if (!this.pan) return
+    if (Math.hypot(e.clientX - this.pan.x, e.clientY - this.pan.y) >= DRAG_THRESHOLD) this.pan.moved = true
     this.camera = { ...this.camera, x: this.pan.camX + (e.clientX - this.pan.x), y: this.pan.camY + (e.clientY - this.pan.y) }
     this.schedule()
   }
@@ -941,6 +1104,8 @@ class TreeCanvas {
       }
     }
     const { view, saveView, graph } = this.props
+    // The system took the touch over: not a click.
+    const cancelled = e.type === 'pointercancel'
     if (this.edgeDrag) {
       const d = this.edgeDrag
       this.edgeDrag = null
@@ -955,23 +1120,43 @@ class TreeCanvas {
       if (d.moved && this.preview && this.layout) {
         // The first drag freezes the tree, so adding someone later can't undo the arrangement.
         const frozen = view.arranged ? view.overrides : freeze(this.layout)
-        saveView({
+        const next: View = {
           ...view,
           arranged: true,
           members: [...viewMembers(graph, view)],
-          overrides: { ...frozen, [this.preview.id]: { x: this.preview.x, y: this.preview.y } }
-        })
-      } else {
-        this.selected = this.selected === d.id ? null : d.id
+          overrides: { ...frozen, ...this.preview.nodes },
+          edgeRoutes: { ...view.edgeRoutes, ...this.preview.routes }
+        }
+        this.lastMove = { viewId: view.id, before: arrangementOf(view), after: arrangementOf(next) }
+        saveView(next)
+      } else if (!cancelled) {
+        if (d.selecting) {
+          this.selected = null
+          if (!this.picked.delete(d.id)) this.picked.add(d.id)
+        } else {
+          this.selected = this.selected === d.id ? null : d.id
+        }
         this.preview = null
       }
       this.render()
       return
     }
+    if (this.marquee) {
+      const m = this.marquee
+      this.marquee = null
+      if (cancelled) this.picked = new Set(m.base)
+      else if (!m.moved && m.edgeId) this.toggleEdge(m.edgeId)
+      else if (!m.moved) this.clearSelection()
+      this.render()
+      return
+    }
     if (!this.pan) return
+    const { moved } = this.pan
     this.pan = null
     vp?.removeClass('panning')
     this.persistCamera()
+    // #210: a click on empty space clears the selection, and the traced person.
+    if (!moved && !cancelled && (this.picked.size || this.selected)) this.clearSelection()
   }
 
   private onWheel(e: WheelEvent): void {

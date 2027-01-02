@@ -1197,6 +1197,9 @@
   box-shadow: var(--shadow);
   max-width: 100%;
 }
+.zyx-plot .family-view .selection-bar strong {
+  white-space: nowrap;
+}
 .zyx-plot .family-view .selection-bar .hint {
   margin: 0;
   white-space: nowrap;
@@ -1205,6 +1208,60 @@
 }
 .zyx-plot .family-view .selection-bar button {
   padding: 3px 10px;
+}
+
+/* Above the floating bar Obsidian keeps at the bottom of a phone's screen, which covered it (#210). */
+.is-phone .zyx-plot .family-view .selection-bars {
+  bottom: 84px;
+  width: max-content;
+}
+/* #210: several people selected, to move together. */
+.zyx-plot .family-view .node.picked {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.zyx-plot .family-view .viewport.selecting {
+  cursor: crosshair;
+}
+.zyx-plot .family-view .tree-marquee {
+  position: absolute;
+  z-index: 20;
+  pointer-events: none;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+/* Hand, Select and Undo move, in the canvas's corner. */
+.zyx-plot .family-view .tree-tools {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 30;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  cursor: default;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+/* Clear of a timeline's left ruler. */
+.zyx-plot .family-view .tree-tools.beside-ruler {
+  left: 72px;
+}
+.zyx-plot .family-view .tree-tools button {
+  height: auto;
+  padding: 3px 10px;
+  background: transparent;
+  box-shadow: none;
+}
+.zyx-plot .family-view .tree-tools button.active {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  font-weight: 600;
+}
+.is-mobile .zyx-plot .family-view .tree-tools button {
+  padding: 8px 10px;
 }
 
 /* ── Editable connectors (draw.io style) ───────────────────────────────── */

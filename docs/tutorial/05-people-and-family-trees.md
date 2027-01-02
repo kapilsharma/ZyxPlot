@@ -65,6 +65,11 @@ The new tree shows everyone in the project.
 On the tree:
 
 - **Drag** a person to move them, and **click a line** to bend it.
+- **Move several people together:** hold **Shift** and drag a rectangle over them, or **Shift** + click each one. Then drag any one of them, and they all move.
+- **Select a family:** right-click a person → **Select…** → **Spouse**, **Children**, **All descendants** (with their spouses), **Whole family** (the same **Family**) or **Everyone to the right**. The person you clicked is always included. On someone already selected, it adds to the selection.
+- **Make room for a new person:** right-click the first person who should move → **Select…** → **Everyone to the right**, then drag them to the right.
+- **Hand** and **Select**, in the corner of the tree, do the same without the keyboard, on a phone too: in **Select**, drag a rectangle or tap people; **Hand** moves around again. **Esc**, or a click on an empty spot, clears the selection.
+- **Undo move** appears there after a move, and puts it back. It undoes the last move only, and goes away once you change something else on the tree.
 - **Click a person** to trace their parents.
 - **Ctrl** + scroll (**Cmd** on a Mac) zooms; **double-click** an empty spot fits the tree to the window.
 - **+ Add person** puts someone on the tree. Click a person, then **Remove from this tree** takes them off this tree only.
@@ -86,5 +91,6 @@ To make one, choose **Timeline** as the **Layout** of a new tree, or press **Con
 - **The dates under the names** follow the left ruler. A date from before that calendar's year 1 shows in AD/BC.
 - A long empty stretch of years, such as thousands of years between two branches of a family, folds into a hatched band marked **≈**, so the whole tree fits on one screen.
 - Someone without a birth year has a dashed border: they are placed by generation, not on the year axis.
+- Dragging moves people only sideways, as their birth year sets their height. Someone without a birth year moves freely.
 
 [← Compare with the example](04-the-example-board.md) · [Tutorial home](HOME.md) · Next: [Time →](06-time.md)

@@ -1,5 +1,5 @@
 import { browser, expect } from '@wdio/globals'
-import { PROJECT, command, freshStart, zyxErrors } from '../helpers'
+import { PROJECT, clickText, command, freshStart, zyxErrors } from '../helpers'
 
 const SHOTS = process.env.E2E_SHOTS
 
@@ -415,9 +415,10 @@ describe('On a phone', function () {
       // A height where both ends are empty canvas: no person there, and no bar of Obsidian's over it.
       const free = (x: number, y: number): boolean => {
         const e = document.elementFromPoint(x, y)
-        return !!e && vp.contains(e) && !e.closest('.node')
+        return !!e && vp.contains(e) && !e.closest('.node, .tree-tools')
       }
-      let y = Math.round(r.top) + 10
+      // Well below the Hand and Select buttons: a touch close to a button goes to the button.
+      let y = Math.round(vp.querySelector('.tree-tools')!.getBoundingClientRect().bottom) + 25
       while (y < r.bottom && !(free(left + 40, y) && free(right - 40, y))) y += 10
       return { left, right, y }
     })
@@ -437,6 +438,49 @@ describe('On a phone', function () {
       // A sidebar would have slid in by now: the saved position follows the drag by 0.8 s.
       expect(await open()).toEqual([])
     }
+  })
+
+  it('selects people on a tree with a finger, and a long-press only opens their menu (#210)', async function () {
+    const TREE = '.workspace-leaf.mod-active .family-view'
+    await clickText(`${TREE} .tree-tools button`, 'Select')
+    const picked = (): Promise<number> => browser.execute((sel) => document.querySelectorAll(sel).length, `${TREE} .node.picked`)
+    const at = await browser.execute((sel) => {
+      const vp = document.querySelector(sel)!
+      // Everyone on screen: the tests above zoomed in and moved.
+      vp.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+      for (const n of vp.querySelectorAll('.node:not(.ghost)')) {
+        const r = n.getBoundingClientRect()
+        const [x, y] = [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]
+        if (x > 0 && x < window.innerWidth && n.contains(document.elementFromPoint(x, y))) return { x, y }
+      }
+      return null
+    }, `${TREE} .viewport`)
+    expect(at).not.toBeNull()
+    const press = async (ms: number): Promise<void> => {
+      await browser.action('pointer', { parameters: { pointerType: 'touch' } }).move(at!).down().pause(ms).up().perform()
+    }
+    await press(50)
+    await browser.waitUntil(async () => (await picked()) === 1, { timeoutMsg: 'a tap did not select' })
+    // Here the menu is part of the page and opens under the finger, so lifting it clicks an item.
+    // A phone sends no click after a long-press.
+    await browser.execute(() =>
+      window.addEventListener(
+        'click',
+        (e) => {
+          e.preventDefault()
+          e.stopImmediatePropagation()
+        },
+        { capture: true, once: true }
+      )
+    )
+    await press(900)
+    await browser.$('.menu').waitForExist()
+    expect(await picked()).toBe(1)
+    await browser.keys('Escape')
+    await browser.$('.menu').waitForExist({ reverse: true })
+    await press(50)
+    await browser.waitUntil(async () => (await picked()) === 0, { timeoutMsg: 'a second tap did not take them out' })
+    await clickText(`${TREE} .tree-tools button`, 'Hand')
   })
 
   it('makes cards, rows and names larger when the phone’s text is (#194)', async function () {

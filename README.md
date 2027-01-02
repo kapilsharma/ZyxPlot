@@ -70,7 +70,7 @@ Keep the board short and high level, and put the details in the note. Because ca
 ![A family tree drawn from character properties](./images/04-family-tree.png)
 
 - Set parents, partners and birth dates on characters, and Zyx Plot draws the family tree for you, with a colour for each family.
-- No birth dates? Drag people where you want them and bend the lines yourself.
+- No birth dates? Drag people where you want them and bend the lines yourself. To make room for someone new, select several people and move them together.
 
 ### Settings
 
