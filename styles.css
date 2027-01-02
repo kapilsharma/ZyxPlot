@@ -2919,3 +2919,77 @@
 .zyx-confirm-message {
   white-space: pre-line;
 }
+
+/* ── A phone's board header (#197) ──
+   One row: the board's name, the filters and ☰. */
+.zyx-plot .zyx-phone-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px 6px;
+  border-bottom: 1px solid var(--border);
+}
+.zyx-plot .zyx-phone-board {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  font-size: var(--font-ui-large);
+  font-weight: 600;
+}
+.zyx-plot .zyx-phone-board-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zyx-plot .zyx-phone-caret {
+  display: inline-flex;
+  flex: none;
+  opacity: 0.6;
+}
+.zyx-plot .zyx-phone-btn {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 40px;
+  padding: 0;
+}
+.zyx-plot .zyx-phone-btn.is-active {
+  color: var(--text-accent);
+}
+/* A filter is on, or rows are hidden: cards are not missing. */
+.zyx-plot .zyx-phone-btn.has-dot::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--interactive-accent);
+}
+/* The last row scrolls clear of Obsidian's floating buttons. */
+.is-phone .zyx-plot .board-scroll .board-grid,
+.is-phone .zyx-plot .zyx-cal-scroll .zyx-cal-canvas {
+  margin-bottom: calc(var(--safe-area-inset-bottom, 0px) + 88px);
+}
+/* The names' width follows the screen here, so there is no edge to drag. */
+.is-phone .zyx-plot .header-resize {
+  display: none;
+}
+/* A little smaller, so "Manuscript" and most names fit the narrower column whole. */
+.is-phone .zyx-plot .board-grid:not(.swapped) .row-head .row-name-text {
+  font-size: 13.5px;
+}
+/* The undated cards sit above Obsidian's floating buttons too; the calendar then ends at them. */
+.is-phone .zyx-plot .zyx-cal-tray:not(:empty) {
+  margin-bottom: calc(var(--safe-area-inset-bottom, 0px) + 84px);
+}
+.is-phone .zyx-plot .zyx-cal:has(.zyx-cal-tray:not(:empty)) .zyx-cal-canvas {
+  margin-bottom: 0;
+}

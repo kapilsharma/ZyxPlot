@@ -83,6 +83,44 @@ describe('On a phone', function () {
     if (SHOTS) await browser.saveScreenshot(`${SHOTS}/mobile-board.png`)
   })
 
+  it('has one row above the board: its name, filters and ☰ (#197)', async function () {
+    const head = await browser.execute(() => {
+      const h = document.querySelector<HTMLElement>('.workspace-leaf.mod-active .boards-view .zyx-board-header')!
+      return { height: h.offsetHeight, name: h.querySelector('.zyx-phone-board-name')?.textContent, tabs: h.querySelectorAll('.board-tab, .tabs .tab, .board-toolbar').length, dots: h.querySelectorAll('.has-dot').length }
+    })
+    expect(head).toEqual({ height: expect.any(Number), name: 'Dracula', tabs: 0, dots: 0 })
+    expect(head.height).toBeLessThan(60)
+  })
+
+  it('has everything the tabs and toolbar hold in ☰ (#197)', async function () {
+    await browser.$('.workspace-leaf.mod-active .zyx-phone-menu').click()
+    expect(await menuTitles()).toEqual(
+      expect.arrayContaining(['Family', 'Places', 'Settings', 'Calendar view', 'Swap rows and columns', 'Zoom… (100%)', 'New column…', 'New row…', 'Save preset…', 'Export…', 'Lock project', 'Help…'])
+    )
+  })
+
+  it('leaves most of the screen to the cards: the names take about a quarter (#197)', async function () {
+    const share = await browser.execute(() => {
+      const s = document.querySelector<HTMLElement>('.workspace-leaf.mod-active .board-scroll')!
+      return s.querySelector<HTMLElement>('.row-head')!.offsetWidth / s.clientWidth
+    })
+    expect(share).toBeLessThan(0.3)
+  })
+
+  it('marks the filter button while a filter hides cards (#197)', async function () {
+    const filter = (ids: string[]) =>
+      browser.executeObsidian(({ app }, rows) => {
+        const ui = (app.workspace.getLeavesOfType('zyx-plot-board')[0].view as unknown as { ui: { rowFilter: Set<string>; changed(): void } }).ui
+        ui.rowFilter = new Set(rows)
+        ui.changed()
+      }, ids)
+    const dots = () => browser.execute(() => [...document.querySelectorAll('.workspace-leaf.mod-active .zyx-phone-btn.has-dot')].map((b) => b.getAttribute('aria-label')))
+    await filter(['dracula'])
+    expect(await dots()).toEqual(['Filters (some cards are hidden)'])
+    await filter([])
+    expect(await dots()).toEqual([])
+  })
+
   it('opens a tapped card’s note in the board’s own tab (#195)', async function () {
     expect(await browser.executeObsidian(({ plugins }) => plugins.zyxPlot.prefs.boardNoteView)).toBe('tab')
     await tapCard('Leaves the West behind')
@@ -156,8 +194,8 @@ describe('On a phone', function () {
     expect((await noteTabs()).files).toEqual([])
   })
 
-  it('opens a board tab’s menu with a long-press', async function () {
-    await longPress('.board-tab', 'Dracula')
+  it('opens the board’s menu with a long-press on its name (#197)', async function () {
+    await longPress('.zyx-phone-board', 'Dracula')
     expect(await menuTitles()).toEqual(expect.arrayContaining(['Edit board…', 'Copy path']))
   })
 
@@ -211,7 +249,7 @@ describe('On a phone', function () {
   })
 
   it('offers Move left and Move right on a board tab, off for the only board (#48)', async function () {
-    await longPress('.board-tab', 'Dracula')
+    await longPress('.zyx-phone-board', 'Dracula')
     await browser.$('.menu').waitForExist()
     const items = await browser.execute(() =>
       [...document.querySelectorAll<HTMLElement>('.menu .menu-item')]

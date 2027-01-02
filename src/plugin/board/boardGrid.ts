@@ -1,4 +1,4 @@
-import { Menu, Notice } from 'obsidian'
+import { Menu, Notice, Platform } from 'obsidian'
 import type { Board, Card, Character, Note, Place } from '@shared/types'
 import { ROW_HEADER_W_DEFAULT, ROW_HEADER_W_MAX_FRACTION, ROW_HEADER_W_MIN, isCalendarRow } from '@shared/types'
 import type { BoardData, NewCardInput } from '@shared/ipc'
@@ -217,6 +217,14 @@ interface Preview {
 const lineRowId = (line: RowLine): string | null =>
   line.kind === 'row' ? line.char.id : line.kind === 'manuscript' ? MANUSCRIPT_ROW_ID : null
 
+/**
+ * #197: on a phone the names take at most about a quarter of the screen, so two
+ * columns fit beside them. Only how it is drawn: the saved width is the desktop's.
+ */
+export function phoneHeadWidth(width: number, scrollEl: HTMLElement): number {
+  return Platform.isPhone ? Math.min(width, Math.max(96, Math.round(scrollEl.clientWidth * 0.27))) : width
+}
+
 /** Where a board is scrolled to, and its selected cards (#195). */
 export interface BoardPlace {
   left: number
@@ -330,7 +338,7 @@ export class BoardGrid {
     return (this.pendingZoom ?? this.board.zoom) || 1
   }
   private get headerW(): number {
-    return this.headerDrag ?? this.board.rowHeaderWidth ?? ROW_HEADER_W_DEFAULT
+    return phoneHeadWidth(this.headerDrag ?? this.board.rowHeaderWidth ?? ROW_HEADER_W_DEFAULT, this.scrollEl)
   }
   private get colW(): number {
     return BASE_COL_W * this.zoom
@@ -408,7 +416,7 @@ export class BoardGrid {
   /** The chapter-header band: its height, or on a swapped board the chapter-name column's width (dragged, #43). */
   private get slotHeadSize(): number {
     if (!this.swapped) return COLHEAD_H
-    return this.headerDrag ?? this.host.swappedHeadWidth(this.board.id) ?? ROW_HEADER_W_DEFAULT
+    return phoneHeadWidth(this.headerDrag ?? this.host.swappedHeadWidth(this.board.id) ?? ROW_HEADER_W_DEFAULT, this.scrollEl)
   }
   private cardExpanded(id: string): boolean {
     return this.ui.isExpanded(id)

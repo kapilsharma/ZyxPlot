@@ -2,7 +2,7 @@
 
 [← Tutorial home](HOME.md)
 
-Every button, menu, command and key of Zyx Plot. The tutorial chapters show them in use. On a phone or tablet, a long-press opens the menus that a right-click opens on a desktop.
+Every button, menu, command and key of Zyx Plot. The tutorial chapters show them in use. On a phone or tablet, a long-press opens the menus that a right-click opens on a desktop. On a phone, the project's tabs and the board's toolbar are in the board's **☰** menu ([chapter 8](08-export-phone-ai.md#the-board-on-a-phone)).
 
 ## Moving around
 

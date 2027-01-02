@@ -1,4 +1,5 @@
 import { Menu } from 'obsidian'
+import { phoneHeadWidth } from './boardGrid'
 import type { BoardData } from '@shared/ipc'
 import type { Board, CardStatus, Place } from '@shared/types'
 import { cardPlaceBadge, placesOf } from '@shared/places'
@@ -133,7 +134,7 @@ export class CalendarBoard {
     this.layout = calendarLayout(data, this.effectiveBoard(), calendars, {
       ppy: this.ppy,
       breaks: prefs.breaks ?? DEFAULT_BREAKS,
-      fitWidth: viewLen - HEAD[o] - 24,
+      fitWidth: viewLen - this.head(o) - 24,
       swapped: this.swapped
     })
     const { scale, lines, undated } = this.layout
@@ -149,9 +150,9 @@ export class CalendarBoard {
 
     // Rulers, stuck to the top (or left) as the board scrolls.
     const band = canvas.createDiv({ cls: 'zyx-cal-rulers' })
-    this.size(band, timeLen + HEAD[o], rulers.length * RULER[o])
+    this.size(band, timeLen + this.head(o), rulers.length * RULER[o])
     const corner = band.createDiv({ cls: 'zyx-cal-head zyx-cal-corner' })
-    this.size(corner, HEAD[o], rulers.length * RULER[o])
+    this.size(corner, this.head(o), rulers.length * RULER[o])
     rulers.forEach((cal) => corner.createDiv({ cls: 'zyx-cal-ruler-name', text: cal ? cal.short : 'Gregorian', title: cal ? cal.name : 'Gregorian' }))
     const ticksEl = band.createDiv({ cls: 'zyx-cal-track' })
     this.size(ticksEl, timeLen, rulers.length * RULER[o])
@@ -190,7 +191,7 @@ export class CalendarBoard {
     // A group's header is a thin band; on a swapped board its name runs down it.
     const headerSize = this.swapped ? GROUP_SWAPPED : LANE.normal
     const head = row.createDiv({ cls: 'zyx-cal-head' })
-    this.size(head, HEAD[o], line.line.kind === 'groupHeader' ? headerSize : across)
+    this.size(head, this.head(o), line.line.kind === 'groupHeader' ? headerSize : across)
     const track = row.createDiv({ cls: 'zyx-cal-track' })
     this.size(track, timeLen, line.line.kind === 'groupHeader' ? headerSize : across)
 
@@ -423,6 +424,11 @@ export class CalendarBoard {
     this.zoomTo(this.pinch.ppy * ratio, this.pinch.year, offset)
   }
 
+  /** The size of the line headers: narrower on a phone (#197). */
+  private head(o: 'normal' | 'swapped'): number {
+    return o === 'normal' ? phoneHeadWidth(HEAD.normal, this.scrollEl) : HEAD.swapped
+  }
+
   /** #195: where the calendar is scrolled to, to come back to. */
   scrollPlace(): { left: number; top: number } {
     return { left: this.scrollEl.scrollLeft, top: this.scrollEl.scrollTop }
@@ -442,7 +448,7 @@ export class CalendarBoard {
   private yearAtView(offset: number): number {
     const o = this.swapped ? 'swapped' : 'normal'
     const scroll = this.swapped ? this.scrollEl.scrollTop : this.scrollEl.scrollLeft
-    return this.layout!.scale!.yearAt(scroll + offset - HEAD[o])
+    return this.layout!.scale!.yearAt(scroll + offset - this.head(o))
   }
 
   private zoomAround(ppy: number, offset: number): void {
@@ -456,7 +462,7 @@ export class CalendarBoard {
     // #105: a board with month or day dates zooms in far enough to see days.
     this.ppy = Math.max(PPY_MIN, Math.min(this.layout?.scale?.fine ? PPY_MAX_FINE : PPY_MAX, ppy))
     this.render()
-    const x = this.layout?.scale ? this.layout.scale.x(year) + HEAD[o] - offset : 0
+    const x = this.layout?.scale ? this.layout.scale.x(year) + this.head(o) - offset : 0
     if (this.swapped) this.scrollEl.scrollTop = Math.max(0, x)
     else this.scrollEl.scrollLeft = Math.max(0, x)
   }

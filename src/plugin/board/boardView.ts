@@ -1,4 +1,4 @@
-import { FileView, ItemView, Menu, Notice, Setting, Modal, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
+import { FileView, ItemView, Menu, Notice, Setting, Modal, Platform, TFile, setIcon, type ViewStateResult, type WorkspaceLeaf } from 'obsidian'
 import { cardsOfNote } from './selection'
 import type { Board, Card, Note } from '@shared/types'
 import { isCalendarRow, isPlotRow } from '@shared/types'
@@ -43,7 +43,7 @@ import { boardForExport, buildBoardLayout, toCsv, toHtmlTable, toTsv, type Sheet
 import { toXlsx } from './xlsx'
 import { join, normalize } from '@main/data/paths'
 import { noProjectNotice } from '../views/projectView'
-import { renderProjectNav } from '../views/projectNav'
+import { goToProjectTab, projectTabs, renderProjectBanner, renderProjectNav, type NavTab } from '../views/projectNav'
 import { ImagePicker } from '../notes'
 import { CardDateModal, NewDatedCardModal, type DatePatch } from '../views/cardDate'
 import { GREGORIAN, spanLines, spanOf, spanPatch, type DatePoint } from '../../core/dates'
@@ -68,6 +68,33 @@ interface BoardViewState extends Record<string, unknown> {
   root?: string
   boardId?: string | null
 }
+
+/** #197: how a toolbar action looks in a phone's ☰ menu. */
+interface PhoneLook {
+  section: 'view' | 'add' | 'more'
+  title: string
+  icon: string
+  checked?: boolean
+  /** It says something on the board is hidden: ☰ gets a dot. */
+  hides?: boolean
+}
+interface PhoneItem extends PhoneLook {
+  disabled?: boolean
+  run: (e: MouseEvent, from: HTMLElement) => void
+}
+const TAB_ICONS: Record<NavTab, string> = { boards: 'layout-grid', characters: 'users', family: 'network', places: 'map-pin', timeline: 'list-tree', settings: 'settings' }
+
+/** Under a button, for a menu it opens. */
+const below = (from: HTMLElement): { x: number; y: number } => {
+  const r = from.getBoundingClientRect()
+  return { x: r.left, y: r.bottom }
+}
+const clickAt = (from: HTMLElement): MouseEvent => {
+  const { x, y } = below(from)
+  return new MouseEvent('click', { clientX: x, clientY: y })
+}
+/** A second menu, once the first has closed: Obsidian has no public submenu. */
+const later = (fn: () => void): void => void window.setTimeout(fn, 0)
 
 /** #195: how a board was left, for the tab's Back. */
 interface BoardLeft {
@@ -260,7 +287,9 @@ export class BoardView extends ItemView {
     const data = store.board(this.boardId)
     if (data && data.board.id !== this.boardId) this.boardId = data.board.id
     ;(this.leaf as unknown as { updateHeader?: () => void }).updateHeader?.()
-    renderProjectNav(this.headerEl, { plugin: this.plugin, store, leaf: this.leaf, current: 'boards', boardId: this.boardId })
+    const phone = Platform.isPhone
+    if (phone) renderProjectBanner(this.headerEl, this.plugin, store)
+    else renderProjectNav(this.headerEl, { plugin: this.plugin, store, leaf: this.leaf, current: 'boards', boardId: this.boardId })
 
     // The read-only and #160 locked banners come with the project nav.
     if (store.error) {
@@ -271,13 +300,14 @@ export class BoardView extends ItemView {
         this.refresh()
       })
     }
-    this.renderTabs(store)
+    if (phone) this.renderPhoneBar(store)
+    else this.renderTabs(store)
     if (data) {
       this.ui.keepPlaces(snap.places.map((p) => p.id))
       if (this.ui.filtersOpen) renderFilterBar(this.headerEl, data, cardStatuses(snap.project), snap.places, this.ui, words(snap.project))
-      this.renderToolbar(store)
+      if (!phone) this.renderToolbar(store)
     } else {
-      this.headerEl.createEl('p', { cls: 'muted placeholder', text: 'No boards. Create one with the + above.' })
+      this.headerEl.createEl('p', { cls: 'muted placeholder', text: 'No boards. Create one with the ' + (phone ? 'menu' : '+') + ' above.' })
     }
     this.grid?.setSwapped(this.swapped)
     this.grid?.setData(data)
@@ -624,22 +654,7 @@ export class BoardView extends ItemView {
           dblclick: () => void this.editBoard(b),
           contextmenu: (e) => {
             e.preventDefault()
-            const m = new Menu()
-            m.addItem((i) => i.setTitle('Edit board…').setIcon('pencil').onClick(() => void this.editBoard(b)))
-            // Which calendars the card date line shows (#59). A second menu, as Obsidian has no public submenu.
-            const at = { x: e.clientX, y: e.clientY }
-            m.addItem((i) => i.setTitle('Dates on cards…').setIcon('calendar').onClick(() => window.setTimeout(() => this.openDatesMenu(b.id, at), 0)))
-            // How far along it is (#63): set by hand, never calculated.
-            m.addItem((i) => i.setTitle('% complete…').setIcon('percent').setDisabled(store.readOnly).onClick(() => window.setTimeout(() => this.openProgressMenu(b, at), 0)))
-            // Reorder without dragging (#48), as dragging the tab does.
-            const left = movedBoard(ids, b.id, -1)
-            const right = movedBoard(ids, b.id, 1)
-            m.addItem((i) => i.setTitle('Move left').setIcon('arrow-left').setDisabled(!left || store.readOnly).onClick(() => left && void store.mutate((root) => api.reorderBoards(root, left))))
-            m.addItem((i) => i.setTitle('Move right').setIcon('arrow-right').setDisabled(!right || store.readOnly).onClick(() => right && void store.mutate((root) => api.reorderBoards(root, right))))
-            m.addItem((i) => i.setTitle('Delete').setIcon('trash').setWarning(true).onClick(() => void this.deleteBoard(b)))
-            m.addSeparator()
-            addLinkItems(m, (how) => void this.plugin.links.copyLink(store.root, b.id, { kind: 'board' }, how), { heading: false })
-            m.showAtMouseEvent(e)
+            this.openBoardMenu(store, b, e)
           },
           dragstart: (e) => {
             e.dataTransfer?.setData(MIME_BOARD, b.id)
@@ -676,6 +691,27 @@ export class BoardView extends ItemView {
     if (scroll) this.scrollableTabs(tabs)
   }
 
+  /** A board's own menu: long-press or right-click on its tab, or a phone's "This board…" (#197). */
+  private openBoardMenu(store: ProjectStore, b: Board, e: MouseEvent): void {
+    const ids = store.snapshot!.boards.map((d) => d.board.id)
+    const m = new Menu()
+    m.addItem((i) => i.setTitle('Edit board…').setIcon('pencil').onClick(() => void this.editBoard(b)))
+    // Which calendars the card date line shows (#59). A second menu, as Obsidian has no public submenu.
+    const at = { x: e.clientX, y: e.clientY }
+    m.addItem((i) => i.setTitle('Dates on cards…').setIcon('calendar').onClick(() => window.setTimeout(() => this.openDatesMenu(b.id, at), 0)))
+    // How far along it is (#63): set by hand, never calculated.
+    m.addItem((i) => i.setTitle('% complete…').setIcon('percent').setDisabled(store.readOnly).onClick(() => window.setTimeout(() => this.openProgressMenu(b, at), 0)))
+    // Reorder without dragging (#48), as dragging the tab does.
+    const left = movedBoard(ids, b.id, -1)
+    const right = movedBoard(ids, b.id, 1)
+    m.addItem((i) => i.setTitle('Move left').setIcon('arrow-left').setDisabled(!left || store.readOnly).onClick(() => left && void store.mutate((root) => api.reorderBoards(root, left))))
+    m.addItem((i) => i.setTitle('Move right').setIcon('arrow-right').setDisabled(!right || store.readOnly).onClick(() => right && void store.mutate((root) => api.reorderBoards(root, right))))
+    m.addItem((i) => i.setTitle('Delete').setIcon('trash').setWarning(true).onClick(() => void this.deleteBoard(b)))
+    m.addSeparator()
+    addLinkItems(m, (how) => void this.plugin.links.copyLink(store.root, b.id, { kind: 'board' }, how), { heading: false })
+    m.showAtMouseEvent(e)
+  }
+
   /**
    * #155: a row of board tabs that scrolls sideways. The mouse wheel scrolls it
    * (only while it has somewhere to go, so the page still scrolls otherwise);
@@ -710,18 +746,99 @@ export class BoardView extends ItemView {
     })
   }
 
-  private renderToolbar(store: ProjectStore): void {
+  /**
+   * #197: a phone's header, one row instead of about eight: the board's name
+   * (tap to switch boards, hold for the board's own menu), the filters, and ☰
+   * with everything else the tabs and the toolbar hold.
+   */
+  private renderPhoneBar(store: ProjectStore): void {
+    const project = store.snapshot!.project
+    const boards = store.snapshot!.boards.map((d) => d.board)
+    const board = store.board(this.boardId)?.board ?? null
+    const bar = this.headerEl.createDiv({ cls: 'zyx-phone-bar' })
+
+    const name = bar.createEl('button', { cls: 'zyx-phone-board', attr: { 'aria-label': 'Switch board' } })
+    name.createSpan({ cls: 'zyx-phone-board-name', text: board?.name ?? project.name })
+    setIcon(name.createSpan({ cls: 'zyx-phone-caret' }), 'chevron-down')
+    name.addEventListener('click', () => {
+      const m = new Menu()
+      for (const b of boards) m.addItem((i) => i.setTitle(b.progress === undefined ? b.name : `${b.name} (${b.progress}%)`).setChecked(b.id === this.boardId).onClick(() => this.selectBoard(b.id)))
+      m.addSeparator()
+      if (board) m.addItem((i) => i.setTitle('This board…').setIcon('settings-2').onClick(() => later(() => this.openBoardMenu(store, board, clickAt(name)))))
+      m.addItem((i) => i.setTitle('New board…').setIcon('plus').setDisabled(store.readOnly).onClick(() => void this.addBoard()))
+      m.showAtPosition(below(name))
+    })
+    if (board)
+      name.addEventListener('contextmenu', (e) => {
+        e.preventDefault()
+        this.openBoardMenu(store, board, e)
+      })
+
+    bar.createDiv({ cls: 'zyx-spacer' })
+    const iconBtn = (icon: string, label: string, on: boolean, dot: boolean): HTMLButtonElement => {
+      const b = bar.createEl('button', { cls: ['zyx-phone-btn', 'clickable-icon', on ? 'is-active' : '', dot ? 'has-dot' : ''].join(' '), attr: { 'aria-label': label } })
+      setIcon(b, icon)
+      return b
+    }
+    const items: PhoneItem[] = []
+    if (board) {
+      const filtering = this.ui.filterActive
+      iconBtn('search', filtering ? 'Filters (some cards are hidden)' : 'Filters', this.ui.filtersOpen, filtering).addEventListener('click', () => {
+        this.ui.filtersOpen = !this.ui.filtersOpen
+        this.ui.changed()
+      })
+      this.renderToolbar(store, items)
+    }
+    const hidden = items.some((i) => i.hides)
+    const more = iconBtn('menu', hidden ? 'Menu (some rows or columns are hidden)' : 'Menu', false, hidden)
+    more.addClass('zyx-phone-menu')
+    more.addEventListener('click', () => {
+      const m = new Menu()
+      const nav = { plugin: this.plugin, store, leaf: this.leaf, current: 'boards' as const, boardId: this.boardId }
+      for (const t of projectTabs(project)) if (t.key !== 'boards') m.addItem((i) => i.setTitle(t.label).setIcon(TAB_ICONS[t.key]).onClick(() => goToProjectTab(t.key, nav)))
+      for (const section of ['view', 'add', 'more'] as const) {
+        const list = items.filter((i) => i.section === section)
+        if (list.length > 0) m.addSeparator()
+        for (const it of list)
+          m.addItem((i) => {
+            i.setTitle(it.title).setIcon(it.icon).setDisabled(!!it.disabled).onClick(() => later(() => it.run(clickAt(more), more)))
+            if (it.checked) i.setChecked(true)
+          })
+      }
+      m.addItem((i) =>
+        i.setTitle(store.locked ? 'Unlock project' : 'Lock project').setIcon(store.locked ? 'lock-open' : 'lock').setDisabled(store.newerVersion).onClick(() => void this.plugin.toggleLock(store))
+      )
+      if (!board) m.addItem((i) => i.setTitle('Help').setIcon('circle-help').onClick(() => later(() => showHelpMenu(clickAt(more)))))
+      m.showAtPosition(below(more))
+    })
+  }
+
+  /** The board's toolbar; on a phone (#197) the same actions are put in `phone`, for its menu. */
+  private renderToolbar(store: ProjectStore, phone?: PhoneItem[]): void {
     const snap = store.snapshot!
     const data = store.board(this.boardId)!
     const board = data.board
     const ro = store.readOnly
-    const bar = this.headerEl.createDiv({ cls: 'board-toolbar' })
-    const btn = (text: string, title: string, onClick: () => void, opts: { active?: boolean; disabled?: boolean; cls?: string } = {}): HTMLButtonElement => {
+    const bar = phone ? createDiv() : this.headerEl.createDiv({ cls: 'board-toolbar' })
+    type Run = (e: MouseEvent, from: HTMLElement) => void
+    const btn = (text: string, title: string, onClick: Run, opts: { active?: boolean; disabled?: boolean; cls?: string; menu?: PhoneLook } = {}): HTMLButtonElement => {
+      if (phone && opts.menu) phone.push({ ...opts.menu, disabled: opts.disabled, run: onClick })
       const b = bar.createEl('button', { cls: ['zyx-btn', opts.cls ?? '', opts.active ? 'is-active' : ''].join(' '), text, attr: { title } })
       b.disabled = !!opts.disabled
-      b.addEventListener('click', onClick)
+      b.addEventListener('click', (e) => onClick(e, b))
       return b
     }
+    /** On a phone, a list of choices opens as a second menu. */
+    const choices = (look: PhoneLook, fill: (m: Menu) => void, disabled = false): void =>
+      void phone?.push({
+        ...look,
+        disabled,
+        run: (_e, from) => {
+          const m = new Menu()
+          fill(m)
+          m.showAtPosition(below(from))
+        }
+      })
 
     // Presets / add row and column / off-board characters / hidden chips (BoardsView).
     if (board.presets.length > 0) {
@@ -732,14 +849,19 @@ export class BoardView extends ItemView {
       const known = new Set([...data.characters.map((c) => c.id), ...data.timeline.map((t) => t.id), ...(data.colGroups ?? []).map((g) => g.id)])
       sel.value = presetInUse(board, known) ?? ''
       sel.disabled = ro
-      sel.addEventListener('change', () => {
-        const preset = board.presets.find((p) => p.name === sel.value)
+      const apply = (name: string): void => {
+        const preset = board.presets.find((p) => p.name === name)
         if (preset) this.saveBoard({ ...board, hiddenRows: [...preset.hiddenRows], hiddenCols: [...preset.hiddenCols] })
-      })
+      }
+      sel.addEventListener('change', () => apply(sel.value))
+      const current = sel.value
+      choices({ section: 'more', title: 'Presets…', icon: 'list-checks' }, (m) => {
+        for (const p of board.presets) m.addItem((i) => i.setTitle(p.name).setChecked(p.name === current).onClick(() => apply(p.name)))
+      }, ro)
     }
-    btn('Save preset', 'Save which rows and columns are hidden, by name', () => void this.savePreset(board), { disabled: ro })
-    btn('+ Column', 'New column', () => this.plugin.forms.timeline(store, board.id, null), { disabled: ro })
-    btn('+ Row', 'New row', () => this.plugin.forms.character(store, board.id, null, true), { disabled: ro })
+    btn('Save preset', 'Save which rows and columns are hidden, by name', () => void this.savePreset(board), { disabled: ro, menu: { section: 'more', title: 'Save preset…', icon: 'save' } })
+    btn('+ Column', 'New column', () => this.plugin.forms.timeline(store, board.id, null), { disabled: ro, menu: { section: 'add', title: 'New column…', icon: 'between-vertical-start' } })
+    btn('+ Row', 'New row', () => this.plugin.forms.character(store, board.id, null, true), { disabled: ro, menu: { section: 'add', title: 'New row…', icon: 'between-horizontal-start' } })
     const offBoard = nonMembers(board, data.characters)
     if (offBoard.length > 0 && !ro) {
       const word = rowLabel(snap.project).toLowerCase()
@@ -747,20 +869,25 @@ export class BoardView extends ItemView {
       sel.createEl('option', { text: `Add ${word}… (${offBoard.length})`, value: '' })
       for (const c of offBoard) sel.createEl('option', { text: c.name, value: c.id })
       sel.addEventListener('change', () => sel.value && this.saveBoard(addBoardMember(board, data.characters, sel.value)))
+      choices({ section: 'add', title: `Add ${word}… (${offBoard.length})`, icon: 'user-plus' }, (m) => {
+        for (const c of offBoard) m.addItem((i) => i.setTitle(c.name).onClick(() => this.saveBoard(addBoardMember(board, data.characters, c.id))))
+      })
     }
     const hiddenRows = board.hiddenRows.map((id) => data.characters.find((c) => c.id === id)).filter((c) => !!c)
     const hiddenCols = board.hiddenCols.map((id) => data.timeline.find((t) => t.id === id)).filter((t) => !!t)
     if (hiddenRows.length + hiddenCols.length > 0) {
+      const showRow = (id: string): void => this.saveBoard({ ...board, hiddenRows: board.hiddenRows.filter((r) => r !== id) })
+      const showCol = (id: string): void => this.saveBoard({ ...board, hiddenCols: board.hiddenCols.filter((x) => x !== id) })
+      choices({ section: 'view', title: `Show hidden… (${hiddenRows.length + hiddenCols.length})`, icon: 'eye-off', hides: true }, (m) => {
+        for (const c of hiddenRows) m.addItem((i) => i.setTitle(c.name).onClick(() => showRow(c.id)))
+        for (const t of hiddenCols) m.addItem((i) => i.setTitle(t.label).onClick(() => showCol(t.id)))
+      }, ro)
       const chips = bar.createDiv({ cls: 'hidden-chips' })
       chips.createSpan({ cls: 'muted', text: 'Hidden:' })
       for (const c of hiddenRows)
-        chips.createEl('button', { cls: 'chip', text: `${c.name} ✕` }).addEventListener('click', () =>
-          this.saveBoard({ ...board, hiddenRows: board.hiddenRows.filter((r) => r !== c.id) })
-        )
+        chips.createEl('button', { cls: 'chip', text: `${c.name} ✕` }).addEventListener('click', () => showRow(c.id))
       for (const t of hiddenCols)
-        chips.createEl('button', { cls: 'chip', text: `${t.label} ✕` }).addEventListener('click', () =>
-          this.saveBoard({ ...board, hiddenCols: board.hiddenCols.filter((x) => x !== t.id) })
-        )
+        chips.createEl('button', { cls: 'chip', text: `${t.label} ✕` }).addEventListener('click', () => showCol(t.id))
     }
 
     bar.createDiv({ cls: 'zyx-spacer' })
@@ -787,23 +914,26 @@ export class BoardView extends ItemView {
     })
     if (sections.length > 0) {
       const hidden = anyHidden(sections)
-      const show = btn('👀', hidden ? 'Show or hide rows (some are hidden)' : 'Show or hide rows', () => {}, { active: hidden, cls: 'zyx-show-menu' })
-      show.onclick = () => this.openShowMenu(show, board, sections)
+      btn('👀', hidden ? 'Show or hide rows (some are hidden)' : 'Show or hide rows', (_e, from) => this.openShowMenu(from, board, sections), {
+        active: hidden,
+        cls: 'zyx-show-menu',
+        menu: { section: 'view', title: 'Show or hide rows…', icon: 'eye', hides: hidden }
+      })
     }
     const empty = board.cards.length === 0
     const calendarOn = cal.on === true
     if (!calendarOn) btn('🎓', this.ui.revising ? 'Leave revision mode' : 'Revision mode — hide card titles until clicked', () => this.ui.setRevising(!this.ui.revising), {
       active: this.ui.revising,
-      disabled: empty
+      disabled: empty,
+      menu: { section: 'view', title: 'Revision mode', icon: 'graduation-cap', checked: this.ui.revising }
     })
     if (this.ui.revising && !calendarOn) {
-      btn('👁', 'Reveal every card', () => this.ui.revealAll(true), { disabled: empty })
-      btn('⊘', 'Hide every card again', () => this.ui.revealAll(false), { disabled: empty })
+      btn('👁', 'Reveal every card', () => this.ui.revealAll(true), { disabled: empty, menu: { section: 'view', title: 'Reveal every card', icon: 'eye' } })
+      btn('⊘', 'Hide every card again', () => this.ui.revealAll(false), { disabled: empty, menu: { section: 'view', title: 'Hide every card again', icon: 'eye-off' } })
     }
     const hasRowGroups = rowGroupNames(board, data.characters).length > 0
     const levelItems = columnLevelItems(snap.project, colGroupLevels(data.colGroups))
-    const groupsBtn = btn('⊟', 'Collapse or expand all row and column groups', () => {}, { disabled: store.newerVersion || (!hasRowGroups && levelItems.length === 0) })
-    groupsBtn.onclick = (e) => {
+    btn('⊟', 'Collapse or expand all row and column groups', (e) => {
       const m = new Menu()
       m.addItem((i) => i.setTitle('Collapse all rows').setDisabled(!hasRowGroups).onClick(() => this.saveBoardView(withAllRowGroups(board, data.characters, true))))
       m.addItem((i) => i.setTitle('Expand all rows').setDisabled(!hasRowGroups).onClick(() => this.saveBoardView(withAllRowGroups(board, data.characters, false))))
@@ -814,22 +944,28 @@ export class BoardView extends ItemView {
         i.setTitle('Expand all columns').setDisabled(levelItems.length === 0).onClick(() => this.saveBoardView(withColumnsAtLevel(board, data.colGroups, null)))
       )
       m.showAtMouseEvent(e)
-    }
+    }, {
+      disabled: store.newerVersion || (!hasRowGroups && levelItems.length === 0),
+      menu: { section: 'view', title: 'Collapse or expand groups…', icon: 'fold-vertical' }
+    })
     const swapped = this.swapped
     if (!calendarOn) {
       btn(this.ui.allExpanded ? '⤡' : '⤢', this.ui.allExpanded ? 'Collapse all cards' : 'Expand all cards', () => this.ui.setAll(!this.ui.allExpanded), {
-        disabled: empty
+        disabled: empty,
+        menu: { section: 'view', title: this.ui.allExpanded ? 'Collapse all cards' : 'Expand all cards', icon: this.ui.allExpanded ? 'minimize-2' : 'maximize-2' }
       })
     }
     // Chapters as rows, characters as columns (#42): how this board is drawn, saved per board in Zyx Plot.
     const w = words(snap.project)
     const swapTip = swapped ? `Show ${lower(w.rows)} as rows again` : `Swap rows and columns: ${lower(w.cols)} as rows, ${lower(w.rows)} as columns`
     btn('⇄', swapTip, () => this.toggleSwap(), {
-      active: swapped
+      active: swapped,
+      menu: { section: 'view', title: 'Swap rows and columns', icon: 'arrow-left-right', checked: swapped }
     })
     // The calendar view (#60): the same board with time drawn to scale.
     btn('🗓', calendarOn ? 'Back to the grid' : 'Calendar view: the cards by their dates, time to scale', () => this.saveCalPrefs(board.id, { ...cal, on: !calendarOn }), {
-      active: calendarOn
+      active: calendarOn,
+      menu: { section: 'view', title: 'Calendar view', icon: 'calendar-range', checked: calendarOn }
     })
     btn('🔍', this.ui.filtersOpen ? 'Hide filters' : 'Filters', () => {
       this.ui.filtersOpen = !this.ui.filtersOpen
@@ -840,18 +976,26 @@ export class BoardView extends ItemView {
       btn('−', 'Zoom out', () => this.calendar?.zoom(0.5))
       btn('Fit', 'Fit the dates to the window', () => this.calendar?.zoom(null), { active: cal.ppy === undefined })
       btn('+', 'Zoom in', () => this.calendar?.zoom(2))
-      const options = btn('⚙', 'Calendar view: rulers and empty stretches', () => {})
-      options.onclick = (e) => this.openCalendarMenu(e, board.id)
+      btn('⚙', 'Calendar view: rulers and empty stretches', (e) => this.openCalendarMenu(e, board.id), { menu: { section: 'view', title: 'Calendar options…', icon: 'sliders-horizontal' } })
+      choices({ section: 'view', title: 'Zoom…', icon: 'zoom-in' }, (m) => {
+        m.addItem((i) => i.setTitle('Zoom in').setIcon('zoom-in').onClick(() => this.calendar?.zoom(2)))
+        m.addItem((i) => i.setTitle('Zoom out').setIcon('zoom-out').onClick(() => this.calendar?.zoom(0.5)))
+        m.addItem((i) => i.setTitle('Fit to the screen').setIcon('maximize').onClick(() => this.calendar?.zoom(null)))
+      })
     } else {
       btn('−', 'Zoom out', () => this.zoom('out'), { disabled: store.newerVersion })
       btn(`${Math.round((board.zoom || 1) * 100)}%`, 'Reset zoom (Ctrl/Cmd + scroll also zooms)', () => this.zoom('reset'), { disabled: store.newerVersion })
       btn('+', 'Zoom in', () => this.zoom('in'), { disabled: store.newerVersion })
+      choices({ section: 'view', title: `Zoom… (${Math.round((board.zoom || 1) * 100)}%)`, icon: 'zoom-in' }, (m) => {
+        m.addItem((i) => i.setTitle('Zoom in').setIcon('zoom-in').onClick(() => this.zoom('in')))
+        m.addItem((i) => i.setTitle('Zoom out').setIcon('zoom-out').onClick(() => this.zoom('out')))
+        m.addItem((i) => i.setTitle('100%').setIcon('rotate-ccw').onClick(() => this.zoom('reset')))
+      }, store.newerVersion)
     }
-    btn('📤', 'Export board to a Markdown note or a spreadsheet…', () => new ExportModal(this.plugin, store, board.id, this.ui).open())
+    btn('📤', 'Export board to a Markdown note or a spreadsheet…', () => new ExportModal(this.plugin, store, board.id, this.ui).open(), { menu: { section: 'more', title: 'Export…', icon: 'share' } })
     // Help (#112), always the last button: the tutorial and other pages, in the browser.
-    const help = btn('', 'Help', () => {}, { cls: 'zyx-help' })
+    const help = btn('', 'Help', (e) => showHelpMenu(e), { cls: 'zyx-help', menu: { section: 'more', title: 'Help…', icon: 'circle-help' } })
     setIcon(help, 'circle-help')
-    help.onclick = (e) => showHelpMenu(e)
   }
 
   // ── Board actions (shared with commands) ───────────────────────────────
