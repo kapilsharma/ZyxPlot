@@ -76,8 +76,9 @@ export class ProjectLinks {
     if (r.missing) new Notice(r.missing, 8000)
     const item = r.item
     // #148: followed in a tab beside a board of this project, the link uses that board.
-    const beside = leaf ? this.boardBeside(root, leaf) : null
-    if (leaf && beside) {
+    const beside = leaf ? p.leafShowing(BOARD_VIEW, root, leaf) : null
+    await beside?.loadIfDeferred()
+    if (leaf && beside?.view instanceof BoardView) {
       await this.goBeside(root, r, beside, leaf)
       return
     }
@@ -119,21 +120,14 @@ export class ProjectLinks {
     else p.notes.openEntity(store, r.boardId, item.kind === 'column' ? 'timeline' : item.kind, item.id, r.heading)
   }
 
-  /** A board tab of the project at `root` other than `leaf`, if one is open (#148). */
-  private boardBeside(root: string, leaf: WorkspaceLeaf): WorkspaceLeaf | null {
-    return (
-      this.plugin.app.workspace
-        .getLeavesOfType(BOARD_VIEW)
-        .find((l) => l !== leaf && l.view instanceof BoardView && l.view.root !== null && normalize(l.view.root) === normalize(root)) ?? null
-    )
-  }
-
   /**
    * #148: a link followed in a tab while a board of its project is open in
    * another: that board shows the item (its board, the item centred and
    * highlighted) and the link's own tab opens the item's note, so the note is
    * read where the link was, beside the board. A link to the project or a board
-   * only sends the link's tab back to the note it came from.
+   * only sends the link's tab back to the note it came from; a tab opened just
+   * for the link (a phone opens every file in a new tab) closes, and the board
+   * comes to the front (#202).
    */
   private async goBeside(root: string, r: ReturnType<typeof resolveLink>, boardLeaf: WorkspaceLeaf, leaf: WorkspaceLeaf): Promise<void> {
     const { app } = this.plugin
@@ -151,6 +145,12 @@ export class ProjectLinks {
       // Nothing to read: back to the note the link was clicked in, when Obsidian keeps one.
       const history = (leaf as unknown as { history?: { backHistory?: unknown[]; back?: () => Promise<void> | void } }).history
       if (history?.back && (history.backHistory?.length ?? 0) > 0) await history.back()
+      else {
+        await app.workspace.revealLeaf(boardLeaf)
+        app.workspace.setActiveLeaf(boardLeaf, { focus: true })
+        leaf.detach()
+        return
+      }
     }
     // Keep the board in sight without taking the focus from the note, unless the
     // two share a tab group: then the note stays in front.

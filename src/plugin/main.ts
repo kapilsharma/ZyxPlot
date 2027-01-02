@@ -209,6 +209,19 @@ export default class ZyxPlotPlugin extends Plugin {
     return null
   }
 
+  /**
+   * An open tab of `type` showing the project at `root`, other than `except`.
+   * #202: after a restart Obsidian loads a background tab only when it is shown;
+   * such a tab counts too (call `loadIfDeferred` before using its view). With
+   * several, the one in use, else one already loaded.
+   */
+  leafShowing(type: string, root: string, except: WorkspaceLeaf | null = null): WorkspaceLeaf | null {
+    const key = normalize(root)
+    const open = this.app.workspace.getLeavesOfType(type).filter((l) => l !== except && this.leafRoot(l) === key)
+    const recent = this.app.workspace.getMostRecentLeaf()
+    return open.find((l) => l === recent) ?? open.find((l) => !l.isDeferred) ?? open[0] ?? null
+  }
+
   /** Whether any tab still shows the project at `root` (normalized). */
   private projectInUse(root: string): boolean {
     let used = false
@@ -467,9 +480,8 @@ export default class ZyxPlotPlugin extends Plugin {
 
   /** Show a project view (reusing an open one for this project). */
   async openView(type: string, root: string, state: Record<string, unknown> = {}): Promise<WorkspaceLeaf> {
-    const existing = this.app.workspace
-      .getLeavesOfType(type)
-      .find((l) => normalize((l.view as unknown as { root?: string | null }).root ?? '') === normalize(root))
+    const existing = this.leafShowing(type, root)
+    await existing?.loadIfDeferred()
     // A new project from the welcome tab (#80) takes its place.
     const leaf = existing ?? (type === BOARD_VIEW ? this.welcomeLeaf() : null) ?? this.app.workspace.getLeaf('tab')
     await leaf.setViewState({ type, active: true, state: { root, ...state } })
