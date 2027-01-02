@@ -424,6 +424,61 @@ describe('On a phone', function () {
     }
   })
 
+  it('makes cards, rows and names larger when the phone’s text is (#194)', async function () {
+    // Obsidian on a computer can't enlarge text as Android's Font size does, so this fakes both halves:
+    // what the plugin measures, and the cards' and names' text.
+    const reopen = async (): Promise<void> => {
+      await browser.executeObsidian(async ({ app, plugins }, project) => {
+        app.workspace.detachLeavesOfType('zyx-plot-board')
+        await plugins.zyxPlot.open(project)
+      }, PROJECT)
+      await browser.$('.workspace-leaf.mod-active .board-card').waitForExist()
+    }
+    const look = (): Promise<{ card: number; names: number; column: number; screen: number; cut: string[] }> =>
+      browser.execute(() => {
+        const board = document.querySelector('.workspace-leaf.mod-active .board-main')!
+        const box = (sel: string): DOMRect => board.querySelector(sel)!.getBoundingClientRect()
+        const cards = [...board.querySelectorAll<HTMLElement>('.board-card:not(.expanded)')]
+        return {
+          card: box('.board-card:not(.band-card)').height,
+          names: box('.grid-corner').width,
+          column: box('.col-head').width,
+          screen: window.innerWidth,
+          // Titles that run past the bottom of their card.
+          cut: cards.filter((c) => (c.querySelector('.card-title')?.getBoundingClientRect().bottom ?? 0) > c.getBoundingClientRect().bottom + 1).map((c) => c.innerText)
+        }
+      })
+    await reopen()
+    const normal = await look()
+    await browser.execute(() => {
+      const style = document.head.appendChild(document.createElement('style'))
+      style.id = 'zyx-test-large-text'
+      style.textContent = `.zyx-text-probe { font-size: 170px !important; }
+        .zyx-plot .board-card { font-size: calc(var(--card-font) * 1.7) !important; }`
+    })
+    try {
+      await reopen()
+      const large = await look()
+      expect(normal.cut).toEqual([])
+      expect(large.cut).toEqual([])
+      expect(large.card).toBeGreaterThan(normal.card * 1.6)
+      expect(large.names).toBeGreaterThan(normal.names * 1.2)
+      // A whole column still fits beside the names.
+      expect(large.names + large.column).toBeLessThanOrEqual(large.screen)
+      // Swapped, the cards are as tall, and nothing is cut.
+      await command('swap-rows-columns')
+      await browser.$('.workspace-leaf.mod-active .board-grid.swapped .board-card').waitForExist()
+      const swapped = await look()
+      expect(swapped.cut).toEqual([])
+      expect(swapped.card).toBeGreaterThan(normal.card * 1.6)
+      await command('swap-rows-columns')
+    } finally {
+      await browser.execute(() => document.getElementById('zyx-test-large-text')?.remove())
+      await reopen()
+    }
+    expect((await look()).card).toBe(normal.card)
+  })
+
   it('switches settings saved before 1.7.0 to "In a new tab" once, with a notice', async function () {
     // What the plugin does on load, over settings saved by 1.6.x. (The test
     // harness keeps the plugin's files outside the vault: a restart reinstalls

@@ -2390,6 +2390,13 @@
   color: var(--text-error);
 }
 
+/* Measures how much the device enlarges text (#194): textScale.ts asks for 100px and reads what it gets. */
+.zyx-text-probe {
+  position: absolute;
+  visibility: hidden;
+  font-size: 100px;
+}
+
 /* ── Calendar view (#60): the board drawn to scale in time ─────────────── */
 .zyx-plot .board-main.zyx-cal-on > .board-scroll {
   display: none;

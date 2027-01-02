@@ -1,5 +1,6 @@
 import { Menu, Notice, Platform } from 'obsidian'
 import type { Board, Card, Character, Note, Place } from '@shared/types'
+import { measureTextScale, textScaleOf, type TextScale } from '../textScale'
 import { ROW_HEADER_W_DEFAULT, ROW_HEADER_W_MAX_FRACTION, ROW_HEADER_W_MIN, isCalendarRow } from '@shared/types'
 import type { BoardData, NewCardInput } from '@shared/ipc'
 import type { AppSettings } from '@shared/config'
@@ -223,8 +224,11 @@ const lineRowId = (line: RowLine): string | null =>
  * #197: on a phone the names take at most about a quarter of the screen, so two
  * columns fit beside them. Only how it is drawn: the saved width is the desktop's.
  */
-export function phoneHeadWidth(width: number, scrollEl: HTMLElement): number {
-  return Platform.isPhone ? Math.min(width, Math.max(96, Math.round(scrollEl.clientWidth * 0.27))) : width
+export function phoneHeadWidth(width: number, scrollEl: HTMLElement, text: TextScale = textScaleOf(1)): number {
+  if (!Platform.isPhone) return width
+  // #194: larger text needs wider names, up to a bit over a third of the screen.
+  const share = Math.min(0.38, 0.27 * text.high)
+  return Math.min(Math.round(width * text.wide), Math.max(96, Math.round(scrollEl.clientWidth * share)))
 }
 
 /** Where a board is scrolled to, and its selected cards (#195). */
@@ -236,6 +240,8 @@ export interface BoardPlace {
 
 export class BoardGrid {
   readonly scrollEl: HTMLElement
+  /** How much the device enlarges text (#194): every size that holds text grows with it. */
+  private readonly text: TextScale
   private gridEl: HTMLElement | null = null
   private data: BoardData | null = null
   private layout: BoardLayout | null = null
@@ -299,6 +305,7 @@ export class BoardGrid {
     private readonly ui: BoardUi
   ) {
     this.scrollEl = parent.createDiv({ cls: 'board-scroll' })
+    this.text = measureTextScale(parent)
     this.scrollEl.addEventListener('scroll', () => this.onScroll(), { passive: true })
     this.scrollEl.addEventListener('wheel', (e) => this.onWheel(e), { passive: false })
     this.resizeObserver = new ResizeObserver(() => this.recomputeWindows(true))
@@ -340,23 +347,24 @@ export class BoardGrid {
     return (this.pendingZoom ?? this.board.zoom) || 1
   }
   private get headerW(): number {
-    return phoneHeadWidth(this.headerDrag ?? this.board.rowHeaderWidth ?? ROW_HEADER_W_DEFAULT, this.scrollEl)
+    return phoneHeadWidth(this.headerDrag ?? this.board.rowHeaderWidth ?? ROW_HEADER_W_DEFAULT, this.scrollEl, this.text)
   }
   private get colW(): number {
-    return BASE_COL_W * this.zoom
+    return BASE_COL_W * this.zoom * this.text.wide
   }
   private get rowH(): number {
-    return COMPACT_ROW_H * this.zoom
+    return COMPACT_ROW_H * this.zoom * this.text.high
   }
   private get cardH(): number {
     return Math.round(this.rowH - 16)
   }
+  /** As set in CSS: the device enlarges it by `text.high` when it draws it (#194). */
   private get cardFont(): number {
     return (this.host.settings().cardFontSize ?? 13) * this.zoom
   }
   private get imageCardH(): number {
     const s = this.host.settings()
-    return Math.max(this.cardH, imageCardHeight(s.cardImageMaxHeight, this.zoom, s.cardImageTitle, this.cardFont))
+    return Math.max(this.cardH, imageCardHeight(s.cardImageMaxHeight, this.zoom, s.cardImageTitle, this.cardFont * this.text.high))
   }
   /** A thin line of the timeline band (#71): a calendar row, or a folded group of them. */
   private isBand(lineIndex: number): boolean {
@@ -385,13 +393,13 @@ export class BoardGrid {
   }
   /** A card's size across its line: its height, or on a swapped board its width. */
   private slotHOf(lineIndex: number): number {
-    if (this.isBand(lineIndex)) return (this.swapped ? BAND_COL_W - 2 * BAND_GAP - 2 : BAND_CARD_H) * this.zoom
+    if (this.isBand(lineIndex)) return (this.swapped ? BAND_COL_W * this.text.high - 2 * BAND_GAP - 2 : BAND_CARD_H * this.text.high) * this.zoom
     if (this.swapped) return this.colW - 16
     return this.layout!.imageLines.has(lineIndex) ? this.imageCardH : this.cardH
   }
   /** A line's size: a row's height, or on a swapped board a column's width. */
   private rowHOf(lineIndex: number): number {
-    if (this.isBand(lineIndex)) return (this.swapped ? BAND_COL_W : BAND_ROW_H) * this.zoom
+    if (this.isBand(lineIndex)) return (this.swapped ? BAND_COL_W : BAND_ROW_H) * this.zoom * this.text.high
     if (this.swapped) return this.colW
     return this.layout!.imageLines.has(lineIndex) ? this.imageCardH + 16 : this.rowH
   }
@@ -405,20 +413,27 @@ export class BoardGrid {
    */
   private get lineHeadSize(): number {
     if (!this.swapped) return this.headerW
-    return this.namesGrow() ? Math.max(SWAP_HEAD_H, this.headHeight ?? 0) : SWAP_HEAD_H
+    return this.namesGrow() ? Math.max(this.swapHeadH, this.headHeight ?? 0) : this.swapHeadH
+  }
+  private get swapHeadH(): number {
+    return SWAP_HEAD_H * this.text.high
   }
   /** A swapped board whose name row grows to fit an expanded name (#43). */
   private namesGrow(): boolean {
     return this.swapped && !!this.layout?.rows.lines.some((l) => l.kind === 'row' && !isBandLine(l) && this.ui.isRowExpanded(l.char.id))
   }
+  /** A row group's header line. */
+  private get groupHeadH(): number {
+    return GROUPHEAD_LINE_H * this.zoom * this.text.high
+  }
   /** One chapter-group header band, and the chapter-header band, across the lines. */
   private get groupBand(): number {
-    return this.swapped ? SWAP_GROUP_W : GROUP_H
+    return (this.swapped ? SWAP_GROUP_W : GROUP_H) * this.text.high
   }
   /** The chapter-header band: its height, or on a swapped board the chapter-name column's width (dragged, #43). */
   private get slotHeadSize(): number {
-    if (!this.swapped) return COLHEAD_H
-    return phoneHeadWidth(this.headerDrag ?? this.host.swappedHeadWidth(this.board.id) ?? ROW_HEADER_W_DEFAULT, this.scrollEl)
+    if (!this.swapped) return COLHEAD_H * this.text.high
+    return phoneHeadWidth(this.headerDrag ?? this.host.swappedHeadWidth(this.board.id) ?? ROW_HEADER_W_DEFAULT, this.scrollEl, this.text)
   }
   private cardExpanded(id: string): boolean {
     return this.ui.isExpanded(id)
@@ -640,7 +655,7 @@ export class BoardGrid {
       const line = rows.lines[i]
       const id = lineRowId(line)
       let h: number
-      if (line.kind === 'groupHeader') h = GROUPHEAD_LINE_H * this.zoom
+      if (line.kind === 'groupHeader') h = this.groupHeadH
       else if (id && this.lineGrows(line, expandedLines))
         h = this.rowHeights.get(id) ?? this.rowHOf(line.index)
       else {
@@ -735,7 +750,7 @@ export class BoardGrid {
 
     const rowTracks = rows.lines
       .map((line) => {
-        if (line.kind === 'groupHeader') return `${GROUPHEAD_LINE_H * zoom}px`
+        if (line.kind === 'groupHeader') return `${this.groupHeadH}px`
         const id = lineRowId(line)
         if (id && this.lineGrows(line, expandedLines)) return `minmax(${this.rowHOf(line.index)}px, auto)`
         const depth = stackDepth.get(line.index) ?? 1
@@ -750,7 +765,7 @@ export class BoardGrid {
     // name row) grown by an expanded card (or name) is measured after layout (#43).
     const slotTracks = this.swapped
       ? [
-          this.namesGrow() ? `minmax(${SWAP_HEAD_H}px, auto)` : `${SWAP_HEAD_H}px`,
+          this.namesGrow() ? `minmax(${this.swapHeadH}px, auto)` : `${this.swapHeadH}px`,
           ...cols.slots.map((_, i) => {
             const size = this.slotTops[i + 1] - this.slotTops[i]
             return growingSlots.has(i) ? `minmax(${size}px, auto)` : `${size}px`
@@ -1542,7 +1557,7 @@ export class BoardGrid {
     // Whole title lines that fit the fixed card height (border 2+2, padding 6.4+6.4),
     // so the title ends with an ellipsis instead of a half-cut line.
     // The date line (#59) takes one line of the title's room.
-    if (!isExp && !pictured) style['--card-lines'] = String(Math.max(1, cardTitleLines(titleH, this.cardFont) - (dateLine ? 1 : 0)))
+    if (!isExp && !pictured) style['--card-lines'] = String(Math.max(1, cardTitleLines(titleH, this.cardFont * this.text.high) - (dateLine ? 1 : 0)))
     // #74: a bar starting or ending inside a column is inset by that share of the column.
     if (band && (pc.startFrac > 0 || pc.endFrac < 1)) {
       const size = (slot: number): number => this.slotTops[slot + 1] - this.slotTops[slot]

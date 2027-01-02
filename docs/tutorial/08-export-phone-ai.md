@@ -71,6 +71,8 @@ To leave room for the cards, one row replaces the tabs and the toolbar:
 - **🔍** shows the filters.
 - **☰** holds the rest: the project's other tabs and **Settings**, the calendar view, zoom, **New column…**, **New row…**, presets, **Export…** and **Help…**.
 
+The cards and names follow the phone's own text size (**Font size** in Android's display settings): with larger text, they grow and fewer fit on the screen.
+
 A dot on **🔍** or **☰** says that a filter, or a hidden row or column, keeps something off the board.
 
 ### What touch does

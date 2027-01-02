@@ -1,5 +1,6 @@
 import { Menu } from 'obsidian'
 import { phoneHeadWidth } from './boardGrid'
+import { measureTextScale, type TextScale } from '../textScale'
 import type { BoardData } from '@shared/ipc'
 import type { Board, CardStatus, Place } from '@shared/types'
 import { cardPlaceBadge, placesOf } from '@shared/places'
@@ -57,6 +58,8 @@ const PPY_MAX_FINE = 15000
  */
 export class CalendarBoard {
   readonly rootEl: HTMLElement
+  /** How much the device enlarges text (#194). */
+  private readonly text: TextScale
   private scrollEl: HTMLElement
   private trayEl: HTMLElement
   private data: BoardData | null = null
@@ -77,6 +80,7 @@ export class CalendarBoard {
     private readonly ui: BoardUi
   ) {
     this.rootEl = parent.createDiv({ cls: 'zyx-cal' })
+    this.text = measureTextScale(parent)
     this.scrollEl = this.rootEl.createDiv({ cls: 'zyx-cal-scroll' })
     this.trayEl = this.rootEl.createDiv({ cls: 'zyx-cal-tray' })
     this.scrollEl.addEventListener('wheel', (e) => this.onWheel(e), { passive: false })
@@ -150,27 +154,27 @@ export class CalendarBoard {
 
     // Rulers, stuck to the top (or left) as the board scrolls.
     const band = canvas.createDiv({ cls: 'zyx-cal-rulers' })
-    this.size(band, timeLen + this.head(o), rulers.length * RULER[o])
+    this.size(band, timeLen + this.head(o), rulers.length * this.ruler)
     const corner = band.createDiv({ cls: 'zyx-cal-head zyx-cal-corner' })
-    this.size(corner, this.head(o), rulers.length * RULER[o])
+    this.size(corner, this.head(o), rulers.length * this.ruler)
     rulers.forEach((cal) => corner.createDiv({ cls: 'zyx-cal-ruler-name', text: cal ? cal.short : 'Gregorian', title: cal ? cal.name : 'Gregorian' }))
     const ticksEl = band.createDiv({ cls: 'zyx-cal-track' })
-    this.size(ticksEl, timeLen, rulers.length * RULER[o])
+    this.size(ticksEl, timeLen, rulers.length * this.ruler)
     rulers.forEach((cal, i) => {
-      for (const tick of rulerTicks(scale, cal, this.swapped ? 40 : 90)) {
-        ticksEl.append(this.place(el('div', { cls: 'zyx-cal-tick', text: tick.label }), tick.x, 0, i * RULER[o], RULER[o]))
+      for (const tick of rulerTicks(scale, cal, (this.swapped ? 40 : 90) * this.text.high)) {
+        ticksEl.append(this.place(el('div', { cls: 'zyx-cal-tick', text: tick.label }), tick.x, 0, i * this.ruler, this.ruler))
       }
     })
     for (const p of scale.pieces) {
       if (!p.folded) continue
-      ticksEl.append(this.place(el('div', { cls: 'zyx-cal-fold-label', text: foldLabel(p), title: `Empty stretch folded: ${foldLabel(p)}` }), p.x, scale.x(p.to) - p.x, 0, rulers.length * RULER[o]))
+      ticksEl.append(this.place(el('div', { cls: 'zyx-cal-fold-label', text: foldLabel(p), title: `Empty stretch folded: ${foldLabel(p)}` }), p.x, scale.x(p.to) - p.x, 0, rulers.length * this.ruler))
     }
 
     // Calendar rows (periods) pinned under the rulers, then every other row.
     const pinned = lines.filter((l) => l.pinned)
     if (pinned.length) {
       const pinBand = canvas.createDiv({ cls: 'zyx-cal-pinned' })
-      pinBand.setCssProps({ '--zyx-cal-pin-offset': `${rulers.length * RULER[o]}px` })
+      pinBand.setCssProps({ '--zyx-cal-pin-offset': `${rulers.length * this.ruler}px` })
       for (const line of pinned) this.drawLine(pinBand, data, line, timeLen)
     }
     for (const line of lines.filter((l) => !l.pinned)) this.drawLine(canvas, data, line, timeLen)
@@ -186,10 +190,10 @@ export class CalendarBoard {
 
   private drawLine(parent: HTMLElement, data: BoardData, line: CalLine, timeLen: number): void {
     const o = this.swapped ? 'swapped' : 'normal'
-    const across = line.lanes * LANE[o] + PAD * 2
+    const across = line.lanes * this.lane + PAD * 2
     const row = parent.createDiv({ cls: ['zyx-cal-line', line.pinned ? 'is-calendar-row' : '', line.line.kind === 'groupHeader' ? 'is-group' : ''].filter(Boolean).join(' ') })
     // A group's header is a thin band; on a swapped board its name runs down it.
-    const headerSize = this.swapped ? GROUP_SWAPPED : LANE.normal
+    const headerSize = this.swapped ? GROUP_SWAPPED * this.text.high : this.lane
     const head = row.createDiv({ cls: 'zyx-cal-head' })
     this.size(head, this.head(o), line.line.kind === 'groupHeader' ? headerSize : across)
     const track = row.createDiv({ cls: 'zyx-cal-track' })
@@ -234,7 +238,6 @@ export class CalendarBoard {
   }
 
   private drawItem(data: BoardData, item: CalItem, born: DatePoint | null): HTMLElement {
-    const o = this.swapped ? 'swapped' : 'normal'
     const color = parseCardColor(item.noteColor)
     const node = el('div', {
       cls: [
@@ -247,7 +250,7 @@ export class CalendarBoard {
       attr: { 'data-card': item.cardId }
     })
     const len = item.point ? 14 : Math.max(4, item.len)
-    this.place(node, item.point ? item.t - 7 : item.t, len, PAD + item.lane * LANE[o], LANE[o] - 4)
+    this.place(node, item.point ? item.t - 7 : item.t, len, PAD + item.lane * this.lane, this.lane - 4)
     node.createSpan({ cls: 'zyx-cal-title', text: item.title })
     const lines = spanLines(item.span, this.host.calendars()).map((s) => `${s.name}: ${s.text}`)
     const age = ageAt(born, fromOf(item.span))
@@ -292,7 +295,6 @@ export class CalendarBoard {
     const scale = this.layout.scale
     const step = snapStep(scale.ppy)
     const from = this.swapped ? e.clientY : e.clientX
-    const o = this.swapped ? 'swapped' : 'normal'
     let span = item.span
     let moved = false
     let label: HTMLElement | null = null
@@ -318,10 +320,10 @@ export class CalendarBoard {
       span = precise ?? draggedSpan(item.span, mode, snapYear(raw, step))
       const t = scale.x(span.start)
       const len = item.point && mode === 'move' ? 14 : Math.max(4, scale.x(spanEndExcl(span)) - t)
-      this.place(node, item.point && mode === 'move' ? t - 7 : t, len, PAD + item.lane * LANE[o], LANE[o] - 4)
+      this.place(node, item.point && mode === 'move' ? t - 7 : t, len, PAD + item.lane * this.lane, this.lane - 4)
       label?.setText(spanLines(span, this.host.calendars()).map((l) => l.text).join(' · '))
-      const lane = PAD + item.lane * LANE[o]
-      label?.setCssStyles(this.swapped ? { top: `${t}px`, left: `${lane + LANE[o]}px` } : { left: `${t}px`, top: `${Math.max(0, lane - 22)}px` })
+      const lane = PAD + item.lane * this.lane
+      label?.setCssStyles(this.swapped ? { top: `${t}px`, left: `${lane + this.lane}px` } : { left: `${t}px`, top: `${Math.max(0, lane - 22 * this.text.high)}px` })
     }
     const onUp = (): void => {
       window.removeEventListener('pointermove', onMove)
@@ -426,7 +428,14 @@ export class CalendarBoard {
 
   /** The size of the line headers: narrower on a phone (#197). */
   private head(o: 'normal' | 'swapped'): number {
-    return o === 'normal' ? phoneHeadWidth(HEAD.normal, this.scrollEl) : HEAD.swapped
+    return o === 'normal' ? phoneHeadWidth(HEAD.normal, this.scrollEl, this.text) : HEAD.swapped * this.text.high
+  }
+  /** One ruler, and one lane of cards: a height, or on a swapped board a width (#194). */
+  private get ruler(): number {
+    return this.swapped ? RULER.swapped * this.text.wide : RULER.normal * this.text.high
+  }
+  private get lane(): number {
+    return this.swapped ? LANE.swapped * this.text.wide : LANE.normal * this.text.high
   }
 
   /** #195: where the calendar is scrolled to, to come back to. */
