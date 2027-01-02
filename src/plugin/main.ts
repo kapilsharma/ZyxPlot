@@ -393,19 +393,20 @@ export default class ZyxPlotPlugin extends Plugin {
     }
   }
 
-  /** Ask for a folder, then start a project in it: the same as right-clicking the folder. */
-  pickCreate(): void {
-    new FolderPickerModal(this.app, (folder) => this.promptCreate(folder), 'Create the project inside…').open()
+  /** Ask for a folder; a vault with none besides its root isn't asked (#199, #207). Keep `question` short, so a phone shows all of it. */
+  private pickFolder(question: string, onPick: (folder: TFolder) => void): void {
+    if (hasFolders(this.app)) new FolderPickerModal(this.app, onPick, question).open()
+    else onPick(this.app.vault.getRoot())
   }
 
-  /** Ask for a folder, then write the example project into it (#80). A vault with no folders isn't asked (#199). */
+  /** Ask for a folder, then start a project in it: the same as right-clicking the folder. */
+  pickCreate(): void {
+    this.pickFolder('Choose a folder for the project…', (folder) => this.promptCreate(folder))
+  }
+
+  /** Ask for a folder, then write the example project into it (#80). */
   pickCreateExample(): void {
-    if (!hasFolders(this.app)) {
-      void this.createExample('')
-      return
-    }
-    // Short, so a phone shows all of it.
-    new FolderPickerModal(this.app, (folder) => void this.createExample(folder.isRoot() ? '' : folder.path), 'Choose a folder for the example…').open()
+    this.pickFolder('Choose a folder for the example…', (folder) => void this.createExample(folder.isRoot() ? '' : folder.path))
   }
 
   /** The example is being written: a second tap must not make a second copy (#199). */

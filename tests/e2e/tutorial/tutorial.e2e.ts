@@ -164,7 +164,7 @@ describe('Tutorial', function () {
 
     it('Create project… makes "Thettana" and opens its board', async function () {
       await clickText(`${ACTIVE} .zyx-no-project button`, 'Create project…')
-      await pickVaultRoot()
+      // A new vault has no folders, so it doesn't ask for one (#207).
       await answer('Thettana')
       await browser.waitUntil(async () => (await opened()) === 'Thettana', { timeoutMsg: 'Thettana did not open' })
       expect(await readVaultFile('Thettana/project.json')).not.toBeNull()

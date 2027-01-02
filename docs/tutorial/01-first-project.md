@@ -24,7 +24,7 @@ On a phone? Follow [On a phone](#on-a-phone) below instead: the phone has no rib
 
    Its **tutorial** link opens this tutorial in your browser.
 
-2. Press **Create project…**. A list of your vault's folders opens: choose where the project goes. For this tutorial, choose `/`, the top of your vault.
+2. Press **Create project…**. If your vault has folders, a list of them opens: choose where the project goes. For this tutorial, choose `/`, the top of your vault.
 3. Type the project's name, `Thettana`, and press **Enter**.
 
 You should see:
@@ -38,12 +38,12 @@ You should see:
 1. Open any note, such as **Welcome** in a new vault. If it is long, scroll to its top.
 2. Put a finger in the middle of the note and pull down. A list of commands opens: the command palette.
 3. Type `create project` and tap **Zyx Plot: Create project…**.
-4. Choose where the project goes. For this tutorial, tap `/`, the top of your vault.
+4. If your vault has folders, a list of them opens: choose where the project goes. For this tutorial, tap `/`, the top of your vault.
 5. Type the project's name, `Thettana`, tap **Next** on the keyboard, then **Create**.
 
 ![On a phone: find the command, name the project, and its board opens](images/01-phone-create.png)
 
-The project opens on its board. To look around a finished plot first, choose **Zyx Plot: Create example project…** in step 3. It takes a few seconds; a message says when it is ready. In a vault with no folders, it doesn't ask where to go.
+The project opens on its board. To look around a finished plot first, choose **Zyx Plot: Create example project…** in step 3. It takes a few seconds; a message says when it is ready.
 
 > **Pulling down does nothing?** Tap in the note's text, then tap **⌘** in the bar above the keyboard (swipe the bar sideways if you don't see it).
 

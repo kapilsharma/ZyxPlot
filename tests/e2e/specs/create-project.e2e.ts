@@ -1,5 +1,5 @@
 import { browser, expect } from '@wdio/globals'
-import { clickButton, freshStart, readVaultFile, zyxErrors } from '../helpers'
+import { clickButton, command, freshStart, readVaultFile, zyxErrors } from '../helpers'
 
 /** A new project made in Obsidian gets StoryLine's folder layout and opens on its board. */
 describe('Create project', function () {
@@ -52,6 +52,25 @@ describe('Create project', function () {
     expect(board.structure).toBe('save-the-cat')
     // No columns yet, so every beat waits for Spread beats.
     expect(board.structures![0].beats.every((b) => b.colStart === undefined)).toBe(true)
+  })
+
+  it('the command asks for a folder when the vault has some, and only then (#207)', async function () {
+    await command('create-project')
+    await browser.$('.prompt input').waitForDisplayed()
+    expect(await browser.$('.prompt input').getAttribute('placeholder')).toBe('Choose a folder for the project…')
+    await browser.keys('Escape')
+    await browser.$('.prompt').waitForExist({ reverse: true })
+
+    await browser.executeObsidian(async ({ app }) => {
+      for (const folder of app.vault.getAllFolders(false)) if (folder.parent?.isRoot()) await app.vault.delete(folder, true)
+    })
+    await command('create-project')
+    const input = browser.$('.modal-container input[type="text"]')
+    await input.waitForDisplayed()
+    await expect(browser.$('.prompt')).not.toExist()
+    await input.setValue('First Story')
+    await browser.keys('Enter')
+    await browser.waitUntil(async () => (await readVaultFile('First Story/project.json')) !== null, { timeoutMsg: 'the project was not made at the top of the vault' })
   })
 
   it('logged no errors', async function () {
