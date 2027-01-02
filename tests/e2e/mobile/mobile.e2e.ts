@@ -386,6 +386,44 @@ describe('On a phone', function () {
     if (SHOTS) await browser.saveScreenshot(`${SHOTS}/mobile-tree.png`)
   })
 
+  it('drags the family tree sideways without opening a sidebar (#208)', async function () {
+    await command('show-family')
+    await browser.$('.workspace-leaf.mod-active .family-view .viewport .node').waitForExist()
+    const panX = (): Promise<number> => browser.executeObsidian(({ plugins }) => plugins.zyxPlot.store!.board(null)!.views[0].panX)
+    const open = (): Promise<string[]> =>
+      browser.executeObsidian(({ app }) => [app.workspace.leftSplit.collapsed ? '' : 'left', app.workspace.rightSplit.collapsed ? '' : 'right'].filter(Boolean))
+    expect(await open()).toEqual([])
+    const at = await browser.execute(() => {
+      const vp = document.querySelector<HTMLElement>('.workspace-leaf.mod-active .family-view .viewport')!
+      const r = vp.getBoundingClientRect()
+      const [left, right] = [Math.round(r.left), Math.round(r.right)]
+      // A height where both ends are empty canvas: no person there, and no bar of Obsidian's over it.
+      const free = (x: number, y: number): boolean => {
+        const e = document.elementFromPoint(x, y)
+        return !!e && vp.contains(e) && !e.closest('.node')
+      }
+      let y = Math.round(r.top) + 10
+      while (y < r.bottom && !(free(left + 40, y) && free(right - 40, y))) y += 10
+      return { left, right, y }
+    })
+    for (const [from, to] of [
+      [at.right - 40, at.left + 40],
+      [at.left + 40, at.right - 40]
+    ]) {
+      const before = await panX()
+      await browser
+        .action('pointer', { parameters: { pointerType: 'touch' } })
+        .move({ x: from, y: at.y })
+        .down()
+        .move({ x: to, y: at.y, duration: 250 })
+        .up()
+        .perform()
+      await browser.waitUntil(async () => Math.abs((await panX()) - before) > 50, { timeoutMsg: 'the tree did not move' })
+      // A sidebar would have slid in by now: the saved position follows the drag by 0.8 s.
+      expect(await open()).toEqual([])
+    }
+  })
+
   it('switches settings saved before 1.7.0 to "In a new tab" once, with a notice', async function () {
     // What the plugin does on load, over settings saved by 1.6.x. (The test
     // harness keeps the plugin's files outside the vault: a restart reinstalls

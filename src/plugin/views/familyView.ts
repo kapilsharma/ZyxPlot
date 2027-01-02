@@ -501,7 +501,8 @@ class TreeCanvas {
     }
 
     this.observer?.disconnect()
-    const vp = parent.createDiv({ cls: 'viewport' })
+    // The tree moves without scrolling, so Obsidian is told not to open a sidebar on a sideways drag (#208).
+    const vp = parent.createDiv({ cls: 'viewport', attr: { 'data-ignore-swipe': 'true' } })
     this.viewport = vp
     vp.addEventListener('pointerdown', (e) => this.onPointerDown(e))
     vp.addEventListener('pointermove', (e) => this.onPointerMove(e))
