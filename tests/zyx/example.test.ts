@@ -7,6 +7,7 @@ import { disposeIpc, registerIpc } from '@main/ipc'
 import { familiesIn } from '@shared/families'
 import { ProjectStore } from '../../src/plugin/store'
 import { MANUSCRIPT_ROW_ID, SCHEMA_VERSION } from '@shared/types'
+import { lifeLabel } from '../../src/core/treeTimeline'
 import { EXAMPLE_FILES, EXAMPLE_NAME, exampleFiles, exampleRoot, writeExample } from '../../src/plugin/example/example'
 
 // #80: the built-in example project, bundled into main.js and written into the vault.
@@ -91,6 +92,15 @@ describe('the bundled example (#80)', () => {
     store.dispose()
     // Opening wrote nothing of #108 into the characters.
     expect(readFileSync(join(root, 'characters', 'olwen-drask.md'), 'utf8')).not.toMatch(/^family:/m)
+  })
+
+  it('has Senkor born in 7929 VC, not AD 7929 (#186)', async () => {
+    const store = new ProjectStore(await written(), false)
+    await store.open()
+    await store.loadCalendars()
+    const senkor = store.snapshot!.characters.find((c) => c.id === 'senkor')!
+    expect(lifeLabel(senkor.birthday, senkor.died, store.calendars)).toBe('b. 7929 VC')
+    store.dispose()
   })
 
   it('never writes over a folder that is there', async () => {
