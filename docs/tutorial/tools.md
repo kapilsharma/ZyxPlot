@@ -99,7 +99,7 @@ With several projects open, a command acts on the **current project**: the one i
 | --- | --- |
 | Open project | Open a project of the vault |
 | Create project… | Make a new project in a folder you choose |
-| Create example project… | Write the example, Zyx Stories, into a folder you choose |
+| Create example project… | Write the example, Zyx Stories, into a folder you choose (a vault with no folders isn't asked) |
 | Create link file for the current project | Make the `.zyxp` file beside the project folder |
 | Copy link to the current project | Copy an `obsidian://` link to it |
 | Reload project from disk | Read the current project's files again, when some were changed outside Obsidian and the board didn't follow. Opening the project again does the same |

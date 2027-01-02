@@ -43,7 +43,7 @@ You should see:
 
 ![On a phone: find the command, name the project, and its board opens](images/01-phone-create.png)
 
-The project opens on its board. To look around a finished plot first, choose **Zyx Plot: Create example project…** in step 3.
+The project opens on its board. To look around a finished plot first, choose **Zyx Plot: Create example project…** in step 3. It takes a few seconds; a message says when it is ready. In a vault with no folders, it doesn't ask where to go.
 
 > **Pulling down does nothing?** Tap in the note's text, then tap **⌘** in the bar above the keyboard (swipe the bar sideways if you don't see it).
 

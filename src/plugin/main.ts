@@ -17,7 +17,7 @@ import { ForeignProjects } from './foreignProjects'
 import { CALENDARS_FILE } from '../core/calendars'
 import { SCHEMA_VERSION } from '@shared/types'
 import { createVaultIo } from './vaultIo'
-import { FolderPickerModal, ProjectPickerModal, TextPromptModal, childPath, findProjectRoots, rootLabel } from './projects'
+import { FolderPickerModal, ProjectPickerModal, TextPromptModal, childPath, findProjectRoots, hasFolders, rootLabel } from './projects'
 import { ProjectStore } from './store'
 import { OpenProjects } from './openProjects'
 import { ZyxSettingTab, loadSettings, needsTabSwitch, switchBoardTabs, switchNoteView, type ZyxSettings } from './settings'
@@ -398,10 +398,18 @@ export default class ZyxPlotPlugin extends Plugin {
     new FolderPickerModal(this.app, (folder) => this.promptCreate(folder), 'Create the project inside…').open()
   }
 
-  /** Ask for a folder, then write the example project into it (#80). */
+  /** Ask for a folder, then write the example project into it (#80). A vault with no folders isn't asked (#199). */
   pickCreateExample(): void {
-    new FolderPickerModal(this.app, (folder) => void this.createExample(folder.isRoot() ? '' : folder.path), `Create the example project "${EXAMPLE_NAME}" inside…`).open()
+    if (!hasFolders(this.app)) {
+      void this.createExample('')
+      return
+    }
+    // Short, so a phone shows all of it.
+    new FolderPickerModal(this.app, (folder) => void this.createExample(folder.isRoot() ? '' : folder.path), 'Choose a folder for the example…').open()
   }
+
+  /** The example is being written: a second tap must not make a second copy (#199). */
+  private creatingExample = false
 
   /**
    * Write the built-in example project (#80) into `parent` and open it. Never
@@ -409,6 +417,10 @@ export default class ZyxPlotPlugin extends Plugin {
    * "Zyx Stories (2)", and so on.
    */
   async createExample(parent: string): Promise<string | null> {
+    if (this.creatingExample) return null
+    this.creatingExample = true
+    // Stays until the example is open: on a phone that takes a few seconds (#199).
+    const progress = new Notice(`Creating the example project "${EXAMPLE_NAME}"…`, 0)
     const vaultName = this.app.vault.getName()
     const taken = (root: string): boolean =>
       this.app.vault.getAbstractFileByPath(root) !== null || this.app.vault.getAbstractFileByPath(linkPathFor(root, vaultName)) !== null
@@ -416,12 +428,15 @@ export default class ZyxPlotPlugin extends Plugin {
     try {
       await writeExample(root, new Date().toISOString().slice(0, 10))
       await this.links.ensure(root, false)
-      new Notice(`Created the example project "${rootLabel(root)}".`)
       await this.open(root)
+      new Notice(`Created the example project "${rootLabel(root)}".`)
       return root
     } catch (err) {
       this.fail('Could not create the example project', err)
       return null
+    } finally {
+      progress.hide()
+      this.creatingExample = false
     }
   }
 

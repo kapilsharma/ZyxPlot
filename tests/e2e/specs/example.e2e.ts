@@ -87,22 +87,30 @@ describe('Welcome tab', function () {
     expect(await welcomeTabs()).toBe(1)
   })
 
-  it('Try the example project writes it and opens it in the same tab', async function () {
-    await browser.$('.workspace-leaf.mod-active .zyx-no-project button.mod-cta').click()
-    await browser.$('.prompt input').waitForDisplayed()
-    await browser.waitUntil(
-      () =>
-        browser.execute(() => {
-          const root = [...document.querySelectorAll<HTMLElement>('.prompt .suggestion-item')].find((e) => e.textContent?.trim() === '/')
-          root?.click()
-          return !!root
-        }),
-      { timeoutMsg: 'the folder picker does not list the vault root' }
-    )
+  it('Try the example project writes it and opens it in the same tab, without asking for a folder (#199)', async function () {
+    // Nothing but the root to choose from.
+    expect(await browser.executeObsidian(({ app }) => app.vault.getAllFolders(false).length)).toBe(0)
+    // Pressed twice, as on a phone when nothing seems to happen: still one copy.
+    const now = await browser.execute(() => {
+      const button = document.querySelector<HTMLElement>('.workspace-leaf.mod-active .zyx-no-project button.mod-cta')!
+      button.click()
+      button.click()
+      return { asked: !!document.querySelector('.prompt'), notices: [...document.querySelectorAll('.notice')].map((n) => n.textContent ?? '').filter((t) => t.startsWith('Creating')) }
+    })
+    expect(now).toEqual({ asked: false, notices: ['Creating the example project "Zyx Stories"…'] })
     await browser.waitUntil(async () => (await opened()) === 'Zyx Stories', { timeoutMsg: 'the example did not open' })
     await browser.$('.workspace-leaf.mod-active .board-card').waitForExist()
     // The welcome tab became the example's board.
     expect(await welcomeTabs()).toBe(0)
+    await browser.waitUntil(
+      () =>
+        browser.execute(() => {
+          const notices = [...document.querySelectorAll('.notice')].map((n) => n.textContent ?? '')
+          return notices.includes('Created the example project "Zyx Stories".') && !notices.some((t) => t.startsWith('Creating'))
+        }),
+      { timeoutMsg: 'the progress message did not give way to "Created…"' }
+    )
+    expect(await readVaultFile('Zyx Stories (2)/project.json')).toBeNull()
   })
 
   it('logged no errors', async function () {
