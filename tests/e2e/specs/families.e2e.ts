@@ -133,6 +133,23 @@ describe('Families', function () {
       expect(await readVaultFile(VIEW)).toBe(file)
     })
 
+    it('shows “Show missing people” as a full-size checkbox, ticked and not (#206)', async function () {
+      const box = browser.$('.workspace-leaf.mod-active .tree-toolbar input[type="checkbox"]')
+      const size = async (): Promise<{ width: number; height: number }> => {
+        const { width, height } = await box.getSize()
+        return { width: Math.round(width), height: Math.round(height) }
+      }
+      const was = await box.isSelected()
+      const before = await size()
+      expect(before.width).toBeGreaterThanOrEqual(12)
+      expect(before.width).toBe(before.height)
+      await box.click()
+      await browser.waitUntil(async () => (await box.isSelected()) === !was, { timeoutMsg: 'the click did not change the checkbox' })
+      expect(await size()).toEqual(before)
+      await box.click()
+      await browser.waitUntil(async () => (await box.isSelected()) === was, { timeoutMsg: 'the second click did not change it back' })
+    })
+
     it('a press on the list does not drag the tree', async function () {
       const panning = await browser.execute((sel) => {
         document.querySelector(sel)!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1 }))

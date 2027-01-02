@@ -912,8 +912,10 @@
   white-space: nowrap;
   flex: 0 0 auto;
 }
+/* Obsidian draws the checkbox and gives it its width: leave that alone (#206). */
 .zyx-plot .family-view .tree-toolbar .check input {
-  width: auto;
+  flex: none;
+  margin: 0;
 }
 
 /* The global `.tabs` is the project header's nav, which pushes itself right with
